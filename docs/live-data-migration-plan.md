@@ -137,6 +137,67 @@ listed in `audit_log` by `identity_*` / `guardianship_*` action.
 explained. Owner: signs the two above before `identity_copy_mode` is set to
 `apply`.
 
+## Admissions: runbook (built 2026-11-28, schema v115)
+
+| | |
+|---|---|
+| **Owner** | Academy technical lead runs it; the admissions lead decides the review queue; the owner signs off. |
+| **Version** | 1.0 — 2026-11-28 |
+| **Code** | `api/modules/admissions/lib/admission-model.php`, `admission-convert.php`, `admission-copy.php`, `api/tools/admissions-backfill.php`, console → Admissions → Applications → **All applications**. Tests: `api/tests/test_admissions_model.php`. |
+
+**What was built.** Expand: v115 adds `admission_applications` (one header
+per application, keyed on its old row and its person), `application_choices`,
+`admission_events`, `admission_decisions`, `admission_notices`,
+`admission_review`, `admission_runs`. `applications`, `summer_applications`,
+`scholarship_applications` and `instructor_applications` are untouched as
+tables and keep their status columns in step. Switch (writes): decisions,
+stage moves and conversion go through the model from the new console list
+and from the old forms' wrappers (`mam_admissions_decide`,
+`mam_summer_set_status`); settlement, refunds, the expiry sweep and the
+faculty screen still write the old column and the model follows. Switch
+(reads): /status answers from the model for every kind.
+
+**How to run it.**
+
+1. Step 0 (backup off the server, restore drill). Run the identity copy
+   first: applications are keyed on people.
+2. Deploy; run migrations to v115.
+3. `php api/tools/admissions-backfill.php` — **report**: runs inside a
+   transaction and rolls back. Read the counts (applications per kind and
+   stage, decisions carried from old statuses) and the notes.
+4. `php api/tools/admissions-backfill.php --apply` (or console → All
+   applications → Copy now). A second apply must show every change as 0.
+   The nightly job runs it behind `admission_copy` and `admission_copy_mode`
+   (ships `report`; set `apply` after sign-off). It never writes the old
+   tables, merges, closes or emails.
+5. Work the queue (All applications → "Needs a person"): *old status nobody
+   mapped* (fix it on the old screen, rerun; or dismiss with a note),
+   *application with no applicant record* (dismiss with a note), *possible
+   duplicate* (close the later one as a duplicate — the family is told — or
+   record that they are different).
+6. Checks: every application with a known status has a header (the
+   `test_admissions_model.php` queries, run against the copy); /status
+   answers for one reference of each kind on staging; a decision → enrol
+   run on staging ends with the class, the invoice and "Enrolled".
+
+**The remaining dual path.** A family offered a place before conversion may
+still pay at /tuition (`applications.total_usd`); that path is kept because
+families may be part-way through it. Conversion issues the placement's fee
+invoice only when nothing was paid or is in flight there, and once an
+application has its invoice, /tuition and payment-init refuse and point to
+it. Retire /tuition when no open offer predates the switch.
+
+**Rollback.** Nothing reads the new tables for access. Set
+`admission_copy_mode=off`, and point /status back at the old lookups (they are
+the route's fallback). The old status columns were kept in step throughout,
+so the per-kind screens are correct. Invoices issued by conversion are
+ordinary fee invoices (void them from Invoices if needed); they are listed in
+`audit_log` under `admission_convert`.
+
+**Sign-off.** Technical lead: report and apply counts (`admission_runs`).
+Admissions lead: queue empty or each item explained. Owner: signs both
+before `admission_copy_mode` is set to `apply`.
+
 ## The other faults, and what happens to their data
 
 | Fault | What happens to existing rows |

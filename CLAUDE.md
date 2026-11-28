@@ -2040,6 +2040,58 @@ about the `<form>` element itself.
 - QR badge login is NOT built (owner decision pending); the seam is a second
   credential on `accounts`.
 
+### The admissions model (2026-11-28 — schema v115, `test_admissions_model.php`)
+
+`api/modules/admissions/lib/admission-model.php` (header, stage machine,
+decisions, notices, status view, console list), `admission-convert.php`
+(the one conversion writer), `admission-copy.php` (copy + review queue);
+runbook in `docs/live-data-migration-plan.md`. The rules that are easy to
+"simplify":
+
+- **`admission_applications` is a header BESIDE the old tables, not more
+  columns on `applications`.** 84 queries in 45 files read `applications` as
+  "a year-round student application"; other kinds in it would switch them all.
+  The old tables stay the source; `(source_table, source_id)` is the map.
+  Bursary is not a kind in the copy: it is aid on an enrolled learner's invoice.
+- **One stage machine, one table keyed by kind** (`mam_adm_transitions()`),
+  each a superset of the old machine mapped onto stages. `mam_adm_transition()`
+  is the one writer: stage, `admission_events`, the OLD status column kept in
+  step (`mam_adm_legacy_write`, through each kind's old rules), the family's
+  letter. Old writers (`mam_admissions_transition` — settlement, refund,
+  expiry, app_delete; the faculty screen) write the old column and the header
+  FOLLOWS (`mam_adm_follow`, logs and never throws). "In step" is membership
+  (`mam_adm_compatible`): assessment and under review both read `in_review`;
+  comparing for equality makes the follow undo the assessment.
+- **`mam_admissions_decide()` / `mam_summer_set_status()` are wrappers** over
+  `mam_adm_decide()` (old machine checked first, same refusals). A decision is
+  a row in `admission_decisions`; the earlier one is superseded, never
+  deleted. A decline needs `reason_for_family` and closes (declined).
+- **`mam_admission_convert()` is the ONE writer of an enrolment.** Settlement,
+  Complete enrolment, the Auditer placement and summer "enrolled" all call it;
+  it runs `mam_enrol_complete()` / `mam_summer_enrol()` / the faculty promotion
+  (vetting, identity hold, invites — never a password — unchanged), then the
+  identity sync, the placement's fee invoice, the card and the enrolled letter
+  (once). Don't call `mam_enrol_complete()` from a new path.
+- **The invoice and the old /tuition charge are a DUAL PATH on purpose.**
+  Convert issues the invoice (open → line → aid → issue; aid order is
+  `mam_fee_recalc`'s) only when nothing was paid or is in flight on the
+  application (`mam_adm_tuition_on_application`); once invoiced, payment-init
+  and /tuition refuse and point to the invoice (`mam_adm_tuition_invoice`).
+  Gated by the `admission_invoice` automation, and only for an admin with `fees`.
+- **Duplicates are keyed on the PERSON** (`mam_id_match_person`, read-only;
+  name + birth date + an address before the identity copy reaches them),
+  shown on the card, closed only by a person (`adm_close_duplicate`).
+- **Letters go through `admission_notices`** (queued → sent/failed/skipped,
+  retried by the nightly step). Year-round and summer decisions still use
+  their old letters and mail_log contexts. /status says "we emailed" only for
+  a notice that was sent.
+- **The copy ships in `report`** (`admission_copy_mode`, `admission_copy`
+  automation); a second apply changes nothing; an unknown old status is never
+  copied — it waits in `admission_review`.
+- **Grand Musician is ONE instrument in all three expressions** (owner,
+  2026-11-28): one choice row, expression `all`; no second/third discipline.
+- `choice_rank`, not `rank` (reserved on MySQL 8).
+
 ## The admin console (`admin/console.php`) — the 2026-08 redesign
 
 Thirty-one screens, built 2026-08-20 and **re-navigated 2026-09-17** when the

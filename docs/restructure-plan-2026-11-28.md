@@ -332,11 +332,26 @@ Each was verified against a local copy and is pinned by
 18. **Password-reset single use is atomic** (from the security list below):
     the link is claimed by compare-and-set before the password is written.
 
+19. **Admissions model** — schema v115: one header per application across
+    every way in (year-round, summer, Scholars Initiative, faculty) beside the
+    old tables, one stage machine keyed by kind in family words, decisions
+    with history and aid, a family-letter outbox, the one conversion writer
+    (`mam_admission_convert`: account, guardian, class with the vetting gate,
+    the placement's fee invoice with the aid, card, enrolled) used by
+    settlement, Complete enrolment, summer and the Auditer placement,
+    person-keyed duplicate detection, the copy (report first) with a review
+    queue, /status redesigned as one timeline for every kind, and one
+    Admissions list in the console. Grand Musician is one instrument in all
+    three expressions (owner's decision). `test_admissions_model.php`; runbook
+    in `docs/live-data-migration-plan.md`. Remaining: the old /tuition charge
+    is kept beside the invoice for applications not yet converted; the
+    per-kind console lists still write through their old forms (which the
+    model follows); bursary requests stay in the guardian portal.
+
 Still open from the browser run:
 - **Session times are an hour apart** between the admin timetable (Lagos
   time) and student check-in (read as UTC), so check-in opens at the wrong
   time.
-- **Scholarship applications don't appear in the console.**
 - **Opening an application in the console creates an empty cohort.**
 - **Work marked in a class space never reaches the Marking queue or the
   student's Learn screen.**
