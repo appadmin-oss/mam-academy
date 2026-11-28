@@ -316,6 +316,34 @@ function mam_adm_legacy_target(string $kind, string $stage, ?string $closedReaso
 }
 
 /**
+ * The old statuses a header's stage is consistent with. Two stages can share
+ * one old status (the assessment and under review are both `in_review`; an
+ * accepted offer is `accepted` until it is paid), so "in step" is membership,
+ * not equality — otherwise following the old column would undo a move the old
+ * machine has no word for.
+ */
+function mam_adm_compatible(string $kind, string $stage, ?string $closedReason, ?string $outcome): array {
+    $wl = $outcome === 'waitlist';
+    switch ($kind) {
+        case 'student':
+            return ['draft' => [], 'submitted' => ['', 'pending', 'submitted'], 'under_review' => ['in_review', 'reviewing'],
+                    'assessment' => ['in_review', 'reviewing'], 'decision_made' => $wl ? ['waitlisted'] : ['accepted'],
+                    'offer_accepted' => ['paid', 'accepted'], 'enrolled' => ['enrolled'],
+                    'closed' => $closedReason === 'expired' ? ['expired'] : ['cancelled']][$stage] ?? [];
+        case 'summer':
+            return ['submitted' => ['', 'submitted'], 'under_review' => ['submitted'], 'decision_made' => $wl ? ['waitlisted'] : ['confirmed'],
+                    'enrolled' => ['enrolled'], 'closed' => $closedReason === 'declined' ? ['rejected'] : ['cancelled']][$stage] ?? [];
+        case 'scholarship':
+            return ['submitted' => ['', 'submitted'], 'under_review' => ['reviewing'], 'assessment' => ['reviewing'],
+                    'decision_made' => $wl ? ['reviewing'] : ['awarded'], 'offer_accepted' => ['awarded'], 'closed' => ['declined']][$stage] ?? [];
+        case 'instructor':
+            return ['submitted' => ['', 'submitted'], 'under_review' => ['reviewing'], 'assessment' => ['reviewing'], 'decision_made' => ['reviewing'],
+                    'enrolled' => ['approved'], 'closed' => ['declined']][$stage] ?? [];
+    }
+    return [];
+}
+
+/**
  * Keep the OLD status column in step with a stage move, through each kind's
  * own rules (the old state machines stay enforced). Throws illegal_transition
  * when the old machine refuses, so the header never moves without it.
@@ -582,7 +610,12 @@ function mam_adm_follow(string $table, int $id, ?int $by = null, ?string $reason
         if (!$row) return (int) $h['id'];
         $map = mam_adm_legacy_map((string) $h['kind'], $row, $o['closed_reason'] ?? null);
         if ($map === null) return (int) $h['id'];
-        if ($map['stage'] !== (string) $h['stage'] || ($map['stage'] === 'closed' && $map['closed_reason'] !== $h['closed_reason'])) {
+        $cur = mam_adm_decision((int) $h['id']);
+        $inStep = in_array(strtolower((string) ($row['status'] ?? '')),
+            mam_adm_compatible((string) $h['kind'], (string) $h['stage'], $h['closed_reason'] ?? null, $cur['outcome'] ?? null), true);
+        // A writer that names why it closes overrides the inferred reason.
+        if ($inStep && $map['stage'] === 'closed' && isset($o['closed_reason']) && $o['closed_reason'] !== $h['closed_reason']) $inStep = false;
+        if (!$inStep) {
             mam_adm_transition((int) $h['id'], $map['stage'], ['force' => true, 'legacy' => false, 'notify' => false, 'actor' => $by,
                 'reason' => $reason, 'closed_reason' => $map['closed_reason'], 'what' => 'followed']);
         } elseif ((string) ($h['legacy_status'] ?? '') !== (string) ($row['status'] ?? '')) {

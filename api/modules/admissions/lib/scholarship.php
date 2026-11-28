@@ -167,7 +167,7 @@ function mam_scholarship_status_view(string $reference, string $email): ?array {
     $map = [
         'submitted' => ['received', 'Application received', 'The committee reads every application in full. We will write to you with the outcome.'],
         'reviewing' => ['reviewing', 'With the committee', 'The committee is reading your application. We will write to you with the outcome.'],
-        'awarded'   => ['accepted', 'Awarded', 'Congratulations — watch your email for what happens next.'],
+        'awarded'   => ['accepted', 'Awarded', 'The committee has offered an award. Contact us if you have not had the letter.'],
         'declined'  => ['closed', 'Not awarded this time', 'Thank you for applying. Your email from the committee explains the decision.'],
     ];
     [$stage, $label, $next] = $map[$st['status']] ?? $map['submitted'];

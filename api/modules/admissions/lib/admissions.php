@@ -19,7 +19,7 @@ function mam_application_stage(string $status, string $paymentStatus): array {
         case 'enrolled':
             return ['stage' => 'enrolled', 'label' => 'Enrolled', 'next' => 'You\'re in — sign in to your student portal to begin.'];
         case 'accepted':
-            return ['stage' => 'accepted', 'label' => 'Accepted', 'next' => 'Congratulations! Watch your email for enrolment and onboarding details.'];
+            return ['stage' => 'accepted', 'label' => 'Accepted', 'next' => 'A place is offered. Pay the tuition to hold it; the timetable follows once it is paid.'];
         case 'waitlisted':
             return ['stage' => 'waitlisted', 'label' => 'Waitlisted', 'next' => 'You\'re on our waitlist — we\'ll be in touch if a place opens. Thank you for your patience.'];
         case 'in_review':
@@ -29,7 +29,7 @@ function mam_application_stage(string $status, string $paymentStatus): array {
         case 'declined':
         case 'rejected':
         case 'withdrawn':
-            return ['stage' => 'closed', 'label' => 'Closed', 'next' => 'This application is closed — please check your email, or start a new application.'];
+            return ['stage' => 'closed', 'label' => 'Closed', 'next' => 'This application is closed. You are welcome to apply again; contact us if you have a question.'];
         case 'expired':
             return ['stage' => 'expired', 'label' => 'Expired', 'next' => 'This application expired because the processing fee wasn\'t paid in time. Please start a new application — the full processing fee applies afresh.'];
     }
@@ -295,9 +295,9 @@ function mam_app_draft_mark_submitted(string $draftKey): void {
  */
 function mam_summer_application_stage(string $status): array {
     static $map = [
-        'confirmed'  => ['stage' => 'confirmed',  'label' => 'Confirmed',          'next' => "Your spot is confirmed! Watch your email for the programme schedule, packing list, and what to bring."],
+        'confirmed'  => ['stage' => 'confirmed',  'label' => 'Confirmed',          'next' => "The place is confirmed. The office completes the enrolment before the programme starts, and that email carries the schedule and what to bring."],
         'waitlisted' => ['stage' => 'waitlisted', 'label' => 'On the waitlist',    'next' => "You're on our waitlist. We'll reach out as soon as a spot opens up — thank you for your patience."],
-        'enrolled'   => ['stage' => 'enrolled',   'label' => 'Enrolled',           'next' => "You're officially enrolled! Check your email for arrival instructions and programme materials."],
+        'enrolled'   => ['stage' => 'enrolled',   'label' => 'Enrolled',           'next' => "Enrolled. Sign in to the portal to see the schedule."],
         'cancelled'  => ['stage' => 'closed',     'label' => 'Cancelled',          'next' => "This application has been cancelled. Please contact us if you have any questions."],
         'rejected'   => ['stage' => 'closed',     'label' => 'Not accepted',       'next' => "We're unable to offer a spot this season. Contact us for more information."],
     ];

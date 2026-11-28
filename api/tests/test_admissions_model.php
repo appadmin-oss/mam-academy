@@ -131,6 +131,7 @@ t_ok(mam_db_row("SELECT 1 FROM application_events WHERE application_id = ? AND t
 t_ok(mam_db_row("SELECT 1 FROM admission_events WHERE admission_id = ? AND to_stage = 'under_review'", [$AM_idT]) !== null, 'and an admission_events row');
 mam_adm_transition($AM_idT, 'assessment');
 t_eq($AM_status($AM_aT), 'in_review', 'the assessment stage keeps the old column at in_review (the old machine has no such state)');
+t_eq(mam_adm_refresh($AM_idT)['stage'], 'assessment', 'and following the old column does not undo it (two stages share in_review)');
 t_ok(mam_db_row("SELECT 1 FROM admission_notices WHERE admission_id = ? AND template = 'assessment'", [$AM_idT]) !== null, 'and the family is told the assessment is next (the notice is queued and sent)');
 t_ok($AM_mailed('admission_assessment', $AM_mail('trans')) !== null, 'the letter is in mail_log');
 
@@ -347,7 +348,14 @@ t_ok(str_contains($AM_due['text'], 'We aim to reply by') && $AM_due['by'] !== nu
 t_eq(mam_adm_add_working_days('2026-11-27', 1), '2026-11-30', 'working days skip the weekend');
 $AM_route = $AM_src('api/routes/application/status.php');
 t_ok(str_contains($AM_route, 'mam_adm_status_lookup(') && str_contains($AM_src('api/routes/summer/status.php'), 'mam_adm_status_lookup('), 'both status routes answer from the model');
-/*STATUS-PAGE*/
+$AM_js = $AM_src('assets/js/status.js');
+t_ok(str_contains($AM_js, 'a.timeline') && str_contains($AM_js, 'a.contact') && !str_contains($AM_js, 'REG_STAGES'), 'the page draws the timeline and the contact from the view');
+t_ok(str_contains($AM_js, "'/api/application/status?ref='") && !str_contains($AM_js, 'summer/status'), 'one endpoint for every kind');
+t_ok((bool) preg_match_all('/innerHTML\s*=/', $AM_js) && !preg_match('/\+\s*a\.(?!timeline|offer|contact)[a-z_]+\s*\+/', $AM_js), 'every value the page prints goes through esc()');
+t_ok(str_contains($AM_js, 'function safeHref(') && str_contains($AM_js, 'safeHref(n.action.href)'), 'and a link the server names is scheme-guarded');
+$AM_page = $AM_src('status.php');
+t_ok(str_contains($AM_page, 'FAC-') && str_contains($AM_page, 'SCH-') && str_contains($AM_page, '.st-tl') && str_contains($AM_page, 'aria-live="polite"'), 'the page names every reference and draws an accessible timeline');
+t_ok(!preg_match('/watch your email/i', $AM_src('api/modules/admissions/lib/admissions.php') . $AM_src('api/modules/admissions/lib/scholarship.php')), 'the older stage sentences promise no email either');
 
 /* ── The console ───────────────────────────────────────────────────────── */
 t_group('admissions model — the console: one list across every kind');
