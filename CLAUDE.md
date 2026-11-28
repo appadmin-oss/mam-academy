@@ -2007,6 +2007,39 @@ about the `<form>` element itself.
 - Instructor candidates are told the panel emails an interview time — `/book`
   is the applicant fee page and is not for them.
 
+### The identity module (2026-11-28 — schema v114, `test_identity_module.php`)
+
+`api/modules/identity/lib/people.php` + `identity-copy.php`; runbook in
+`docs/live-data-migration-plan.md`. The rules that are easy to "simplify":
+
+- **`users` is still the auth/session table.** An `accounts` row maps 1:1
+  onto it; `people` is the human. Nothing reads the new tables for access
+  except sign-in by username and the picker.
+- **Every new account-making path must call `mam_id_sync_user()`** (through
+  `mam_id_dual_write()`, which logs and never throws). The test sweeps every
+  `mam_db_insert('users'` in the product against a list.
+- **Never join customers to users on email**: only `users.customer_id`. Never
+  merge people in code; `merged` is a reviewer's decision and deletes nothing.
+- **Usernames come from `identity_sequences` by compare-and-set** and are
+  never reused (a deleted user's account row keeps its username).
+- **A placeholder is never a contact point or a login email.** Use
+  `mam_id_norm_email()`, which returns '' for anything `.invalid`.
+- **Sign-in checks the password FIRST**, then shows "Who's signing in?" only
+  for the accounts whose password matched (`mam_id_login`/`mam_id_pick`; token
+  single-use, 10 min). A wrong password answers identically for any address.
+- **Managed = under 13.** No self-service link, ever; the reset answer is the
+  same for everyone and always carries `MAM_ID_MANAGED_SENTENCE`. Guardian
+  reset needs the `account_recovery` grant (standard, full — not billing);
+  office reset of a managed account goes to its guardians.
+- **At 18 a guardianship goes to `review`**; continuing clears `review_on`
+  so it never returns; ending it also removes `parent_links`.
+- **The copy ships in `report`** (`identity_copy_mode`): it runs in a
+  transaction and rolls back. A second `apply` must change nothing.
+- A child with their own real email gets a copy of admissions mail
+  (`mam_admissions_child_copy()`); never a placeholder, never the guardian's inbox.
+- QR badge login is NOT built (owner decision pending); the seam is a second
+  credential on `accounts`.
+
 ## The admin console (`admin/console.php`) — the 2026-08 redesign
 
 Thirty-one screens, built 2026-08-20 and **re-navigated 2026-09-17** when the

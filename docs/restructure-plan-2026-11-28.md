@@ -322,6 +322,16 @@ Each was verified against a local copy and is pinned by
     their own screen (an instructor has no thread screen yet, so theirs opens
     the portal).
 
+17. **Identity module (step 5) built** — schema v114, the copy (report
+    first), dual-write from every account-making path, sign-in by username
+    or email with "Who's signing in?" after the password, managed (under-13)
+    recovery through the guardian portal or the office, the console Identity
+    review queue, guardianship review at 18, and a child's copy of
+    admissions mail. Runbook in `docs/live-data-migration-plan.md`.
+    `test_identity_module.php`.
+18. **Password-reset single use is atomic** (from the security list below):
+    the link is claimed by compare-and-set before the password is written.
+
 Still open from the browser run:
 - **Session times are an hour apart** between the admin timetable (Lagos
   time) and student check-in (read as UTC), so check-in opens at the wrong
@@ -341,7 +351,6 @@ Still open from the security review (medium and low):
 - Apache may mark API responses as publicly cacheable;
 - integration secrets are stored in plaintext in settings;
 - debug tokens are passed in the query string;
-- password-reset single use is not atomic;
 - any instructor can read every material file.
 
 ### 5.x UX quick wins (2026-11-28, `api/tests/test_ux_quickwins.php`)

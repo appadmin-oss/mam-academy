@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Owner** | Academy technical lead runs it; the academy owner (or a named office lead) signs off each review queue. |
-| **Version** | 1.0 — 2026-11-27 (plan; nothing has been run) |
+| **Version** | 1.1 — 2026-11-28 (identity built; runbook below) |
 | **Applies to** | Production MySQL/MariaDB, every module as it moves (identity first) |
 | **Read with** | `docs/data-model-audit-2026-11-27.md` (what is wrong), `api/modules/README.md` (module map) |
 
@@ -67,6 +67,75 @@ snapshot, not today.
 Every old id is recorded in a **reference map** (old table + old id →
 new id). Invoice links, certificates, ID-card serials, emailed links and the
 audit log keep resolving after the switch.
+
+## Identity: runbook (built 2026-11-28, schema v114)
+
+| | |
+|---|---|
+| **Owner** | Academy technical lead runs it; the office lead named by the owner decides the review queue; the owner signs off. |
+| **Version** | 1.0 — 2026-11-28 |
+| **Code** | `api/modules/identity/lib/people.php` (model, dual-write, sign-in, recovery), `api/modules/identity/lib/identity-copy.php` (copy, queue decisions), `api/tools/identity-backfill.php`, console → Students & families → **Identity review**. Tests: `api/tests/test_identity_module.php`. |
+
+**What was built.** Expand: v114 adds `people`, `contact_points`, `accounts`
+(username, optional shared `login_email`, `managed`, 1:1 with `users`),
+`memberships`, `guardianships`, `identity_ref_map`, `identity_review`,
+`identity_sequences` (the never-reused username counter),
+`identity_pick_tokens` and `identity_runs`. `users`, `customers` and
+`parent_links` are untouched and stay the authority for sessions and access.
+Copy: `mam_id_copy()`. Dual-write: every account-making path (payment,
+Complete enrolment, Auditer, summer enrolment, guardian provision/link/unlink/
+scope, instructor promotion, admin create) writes the new rows too. Switch
+(reads): sign-in by username or email with "Who's signing in?", managed
+(under-13) recovery through the guardian or office, usernames shown to
+guardians and learners.
+
+**How to run it.**
+
+1. Step 0 above (backup off the server, restore drill).
+2. Deploy; run migrations (console → System health → Run migrations) so the
+   schema reaches v114.
+3. `php api/tools/identity-backfill.php` — **report**: runs the copy inside a
+   transaction and rolls it back. Read the before/after/change table and the
+   notes (held applications, erased, role mismatches). Nothing is written but
+   the `identity_runs` row.
+4. `php api/tools/identity-backfill.php --apply` (or console → Identity review
+   → Copy now). Rerunnable: a second apply must show **every change as 0**.
+   The nightly job runs the same copy behind the `identity_copy` automation
+   and `identity_copy_mode` (ships `report`; set `apply` only after step 4
+   has been signed off).
+5. Work the queue in the console. Each reason, and what the decisions do:
+   - *name differs / minor on the guardian's email* — **same person** (no
+     change) or **parent and child** (split: the existing login stays with
+     the parent, who becomes guardian; the child gets a new login on a
+     `@no-email.invalid` placeholder, a username, managed if under 13, the
+     enrolments if ticked, and the applicant record; payments are never moved);
+   - *shared email not linked / one email two names* — same person (the
+     duplicate person is marked `merged`, never deleted), parent and child
+     (a people-level guardianship), or two unrelated people;
+   - *guardian has an account / guardian text only* — **link** (the office's
+     act: `mam_parent_link`, invitation sent) or dismiss;
+   - *no date of birth* — record it (sets `managed`, review dates);
+   - *turned 18* — **continue** (with how the learner agreed) or **end**
+     (removes the `parent_links` access too).
+   Every decision needs the reviewer's session, is recorded on the item
+   (`decided_by`, note) and audited. Dismiss/unrelated/continue/end need a note.
+6. Checks before calling the copy done: the console's "logins not copied
+   yet" is 0; `SELECT COUNT(*) FROM users u WHERE status<>'system' AND NOT
+   EXISTS (SELECT 1 FROM accounts a WHERE a.user_id=u.id)` is 0; every
+   existing user still signs in by email (scripted check on staging); the
+   suite passes against the copy on MySQL.
+
+**Rollback.** Nothing reads the new tables for access except sign-in by
+username and the picker; email sign-in falls back to `users.email`. To back
+out, stop the copy (`identity_copy_mode=off`) and leave the tables — the old
+path is unchanged. Decisions that wrote old tables (split: a new `users` row,
+`parent_links`, moved `course_enrollments`; link; end-at-18 unlink) are
+listed in `audit_log` by `identity_*` / `guardianship_*` action.
+
+**Sign-off.** Technical lead: report and apply counts recorded (paste the
+`identity_runs` row). Office lead: queue empty or each remaining item
+explained. Owner: signs the two above before `identity_copy_mode` is set to
+`apply`.
 
 ## The other faults, and what happens to their data
 
