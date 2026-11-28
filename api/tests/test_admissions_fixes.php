@@ -292,7 +292,10 @@ t_eq($AF_lv['level'], '', '"Not sure" stores no level (it was Pre-Certificate)')
 t_ok(str_contains($AF_route, "'level'               => \$v['level'] !== '' ? \$v['level'] : 'precert',"), 'and the price is estimated at the starting level, so it is never $0');
 t_ok(mam_compute_application_price(['programme' => 'standard', 'level' => 'precert', 'mode' => 'onsite'])['total'] > 0, 'which prices');
 t_ok(str_contains($AF_flow, "level: p.levelled && f.level !== 'unsure' ? f.level : ''"), 'the form sends no level for "Not sure"');
-t_ok(str_contains($AF_flow, "case 'more':") && str_contains($AF_flow, "coursesLabel: p.k === 'grand'"), 'Grand Musician captures its three disciplines (in courses_label)');
+// Owner's decision (2026-11-28): Grand Musician is ONE instrument in all three
+// expressions, not three disciplines — the capture this line used to require is reverted.
+t_ok(!str_contains($AF_flow, "case 'more':") && !str_contains($AF_flow, "coursesLabel: p.k === 'grand'"), 'Grand Musician asks for no second or third discipline');
+t_ok(str_contains($AF_flow, 'One instrument in all three expressions'), 'and says it is one instrument in all three expressions');
 
 /* ── medium ────────────────────────────────────────────────────────────── */
 t_group('admissions — words, not codes; no filter every row matches');

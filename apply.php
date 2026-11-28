@@ -95,6 +95,6 @@ try { $apCourses = array_column(mam_db_all('SELECT code FROM courses WHERE activ
 <script>window.MAM_SITE=<?= json_encode(['fees' => site_fees(), 'intake' => $apIntake, 'courses' => $apCourses], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
 <script src="/assets/js/config.js?v=20261128v"></script>
 <script src="/assets/js/site.js?v=20261123b" defer></script>
-<script src="/assets/js/apply-flow.js?v=20261128v" defer></script>
+<script src="/assets/js/apply-flow.js?v=20261128w" defer></script>
 </body>
 </html>

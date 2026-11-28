@@ -476,7 +476,11 @@ function mam_validate_application(array $in): array {
     // count drives pricing, the label is a human-readable list for the record.
     $minorsCarry = in_array($out['pathway'], ['standard','certified-musician','grand-musician'], true);
     $out['extraCourses'] = $minorsCarry ? max(0, min(12, (int)($in['extraCourses'] ?? 0))) : 0;
-    $out['coursesLabel'] = $minorsCarry ? (mam_str($in, 'coursesLabel', 400) ?: null) : null;
+    // The label lists the EXTRA courses, so it is kept only when there are some.
+    // Grand Musician is one instrument in all three expressions (the owner,
+    // 2026-11-28), not three disciplines: a form that still sends "the other two
+    // disciplines" with no extra courses has its label dropped, not stored.
+    $out['coursesLabel'] = $minorsCarry && $out['extraCourses'] > 0 ? (mam_str($in, 'coursesLabel', 400) ?: null) : null;
 
     // A CHILD — under 18 (NDPA 2023 s.31, Child Rights Act 2003) — applies with a
     // parent or guardian on record, who signs and receives the correspondence. This

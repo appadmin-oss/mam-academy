@@ -22,7 +22,10 @@
  *     is optional, and with none the server gives them a record of their own;
  *   • photo and recording consent is asked (yes / no / decide later);
  *   • "Not sure" of the level stores no level — the assessment sets it;
- *   • Grand Musician asks for its other two disciplines;
+ *   • Grand Musician is ONE instrument in all three expressions (African,
+ *     Contemporary, Classical) at 3x the base — the owner's decision
+ *     (2026-11-28). It is not three disciplines, so no second or third
+ *     instrument is asked; the application carries one course choice;
  *   • the done screen keeps the bank details / card note, and "Book my
  *     assessment" carries the reference /book needs;
  *   • each screen reports to the first-party funnel (/api/track), if the visitor
@@ -51,7 +54,7 @@
   var PROGS = [
     { k: 'standard', srv: 'standard', l: 'Standard', d: 'Your main instrument, graded by level.', unit: 'a term', levelled: true },
     { k: 'certified', srv: 'certified-musician', l: 'Certified Musician', d: 'Instrument plus theory, aural and the certification track.', unit: 'a term', levelled: true, pop: true },
-    { k: 'grand', srv: 'grand-musician', l: 'Grand Musician', d: 'Three disciplines together, ' + pct(F.grandPct) + ' saving.', unit: 'a term', levelled: true },
+    { k: 'grand', srv: 'grand-musician', l: 'Grand Musician', d: 'One instrument in all three expressions, ' + pct(F.grandPct) + ' saving.', unit: 'a term', levelled: true },
     { k: 'crash', srv: 'crash', l: 'Crash Programme', d: 'Six-week intensive in any discipline.', unit: 'flat' },
     { k: 'meta', srv: 'meta-order', l: 'The MetaMusic Order', d: 'Twelve weeks, post-diploma.', unit: 'flat' }
   ];
@@ -68,7 +71,7 @@
   var DOM = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'live.com', 'ymail.com'];
 
   var blank = function () {
-    return { who: '', first: '', last: '', dob: '', sex: '', instrument: '', wind: '', prog: '', second: '', third: '', level: '', style: '', focus: '', mode: '',
+    return { who: '', first: '', last: '', dob: '', sex: '', instrument: '', wind: '', prog: '', level: '', style: '', focus: '', mode: '',
       gname: '', gemail: '', email: '', phone: '', learnerEmail: '', address: '', state: '', lga: '', country: 'Nigeria',
       photo: '', media: '', pay: 'card', terms: false, sign: '' };
   };
@@ -112,15 +115,17 @@
   /* The screens that apply to these answers, in order. */
   function order() {
     var p = prog(), o = ['who', 'name', 'dob', 'sex', 'instrument', 'prog'];
-    if (p && p.k === 'grand') o.push('more');
     if (!p || p.levelled) o.push('level');
     if (!p || (p.k !== 'grand' && p.k !== 'meta')) o.push('style');
     o.push('focus', 'mode', 'contact', 'address', 'consent', 'review', 'pay', 'done');
     return o;
   }
-  var SECTIONS = [['About the learner', ['who', 'name', 'dob', 'sex']], ['The course', ['instrument', 'prog', 'more', 'level', 'style', 'focus', 'mode']], ['Contact', ['contact', 'address', 'consent']], ['Review and pay', ['review', 'pay']]];
+  var SECTIONS = [['About the learner', ['who', 'name', 'dob', 'sex']], ['The course', ['instrument', 'prog', 'level', 'style', 'focus', 'mode']], ['Contact', ['contact', 'address', 'consent']], ['Review and pay', ['review', 'pay']]];
   /* The funnel's step numbers: one per screen, FIXED, so a number means the same
-     screen whichever programme was chosen (console Intake funnel names them). */
+     screen whichever programme was chosen (console Intake funnel names them).
+     'more' (Grand's second and third discipline, retired 2026-11-28: Grand is
+     one instrument in all three expressions) keeps its slot so the numbers
+     after it still mean what they meant in earlier reports. */
   var FUNNEL = ['who', 'name', 'dob', 'sex', 'instrument', 'prog', 'more', 'level', 'style', 'focus', 'mode', 'contact', 'address', 'consent', 'review', 'pay', 'done'];
   function track(event, k) {
     try {
@@ -204,11 +209,6 @@
               + (rec === q.k ? ' · Recommended for ' + b : (!rec && q.pop ? ' · Most chosen' : ''));
             return { v: q.k, l: q.l, d: q.d, price: price };
           }), 250);
-      case 'more':
-        var others = INSTR.filter(function (i) { return i[1] !== 'undecided'; }).map(function (i) { return { v: i[1], l: i[0] }; });
-        return head('The course', 'Grand Musician is three disciplines. Which other two?', 'Your first is ' + esc(instrLabel() || 'the one you chose') + '. The assessment confirms all three.')
-          + '<p style="margin: 0; font-weight: 600">Second discipline</p>' + noErr(tiles('second', 'Second discipline', others, 170))
-          + '<p style="margin: 8px 0 0; font-weight: 600">Third discipline</p>' + tiles('third', 'Third discipline', others, 170);
       case 'level': return head('The course', 'Where would ' + them() + ' start?', 'Choose the nearest. The MAM Auditer assessment confirms it, and the fee follows the level it sets.')
         + tiles('level', 'Starting level', LEVELS.map(function (l) { return { v: l[0], l: l[1], d: l[2] }; }).concat([{ v: 'unsure', l: 'Not sure yet', d: 'The assessment will place ' + (child() ? them() : 'me') + '. The estimate shows the starting level.' }]), 200);
       case 'consent':
@@ -278,7 +278,7 @@
       ['Applying for', child() ? 'My child' : 'Myself', 'who'], ['Name', (first() + ' ' + s.f.last.trim()).trim(), 'name'],
       ['Date of birth', s.f.dob, 'dob'], ['Sex', label([['female', 'Female'], ['male', 'Male'], ['prefer-not-to-say', 'Prefer not to say']], s.f.sex), 'sex'],
       ['Instrument', instrLabel() + (instrCode() && instrCode() !== 'undecided' && COURSES.length && COURSES.indexOf(instrCode()) < 0 ? ' (the course is settled at the assessment)' : ''), 'instrument'], ['Programme', p ? p.l : '', 'prog']];
-    if (order().indexOf('more') >= 0) rows.push(['Other disciplines', [label(INSTR, s.f.second), label(INSTR, s.f.third)].filter(Boolean).join(' · '), 'more']);
+    if (p && p.k === 'grand') rows.push(['Expressions', 'All three — African, Contemporary and Classical, on ' + (instrLabel() || 'the one instrument'), 'prog']);
     if (order().indexOf('level') >= 0) rows.push(['Starting level', s.f.level === 'unsure' ? 'Not sure yet — set at the assessment' : label(LEVELS, s.f.level), 'level']);
     if (order().indexOf('style') >= 0) rows.push(['Style', label(STYLES, s.f.style), 'style']);
     rows.push(['Focus', label(FOCUS, s.f.focus), 'focus'], ['Mode', s.f.mode ? (s.f.mode === 'online' ? 'Online' : 'In person') : '', 'mode']);
@@ -313,10 +313,6 @@
       prog: 'Choose a programme', level: 'Choose a starting level, or “Not sure yet”', style: 'Choose a style', focus: 'Choose a focus', mode: 'Choose how to learn', pay: 'Choose how to pay' };
     if (need[k] && !f[k]) e.tile = need[k];
     if (k === 'instrument' && f.instrument === 'wind' && !f.wind) e.tile = 'Choose which wind or brass instrument';
-    if (k === 'more') {
-      if (!f.second || !f.third) e.tile = 'Choose a second and a third discipline';
-      else if (f.second === f.third || f.second === f.instrument || f.third === f.instrument) e.tile = 'Choose three different disciplines';
-    }
     if (k === 'name') { if (!f.first.trim()) e.first = 'Enter a first name'; if (!f.last.trim()) e.last = 'Enter a last name'; }
     if (k === 'dob') { var a = age(); if (/^\d{4}-\d{2}-\d{2}$/.test(s.f.dob) && new Date(s.f.dob + 'T00:00:00') > new Date()) e.dob = 'Date of birth can\'t be in the future.'; else if (a == null) e.dob = 'Enter a date of birth, like 2015-03-24'; else if (a < 3) e.dob = 'Learners start from age 4'; else if (a > 110) e.dob = 'Check the year'; }
     if (k === 'contact') {
@@ -441,13 +437,12 @@
       extraCourses: 0, address: f.address.trim(), lga: f.lga.trim(), state: f.state.trim(), country: f.country.trim(),
       experience: f.level === 'unsure' ? 'unsure' : '', parentName: g ? f.gname.trim() : '', parentPhone: g ? f.phone.trim() : '',
       parentEmail: g ? f.gemail.trim() : '', auditer: true, includeRegistration: true, includeCertification: false,
-      coursesLabel: p.k === 'grand' ? [instrLabel(), label(INSTR, f.second), label(INSTR, f.third)].filter(Boolean).join(', ') : '',
       photoConsent: tri(f.photo), mediaConsent: tri(f.media), payMethod: f.pay === 'transfer' ? 'transfer' : 'card',
       policyMode: f.mode, policyAgreed: !!f.terms, policySignedName: f.sign.trim()
     };
   }
   var SERVER_SCREEN = { firstName: 'name', lastName: 'name', dob: 'dob', sex: 'sex', discipline: 'instrument', pathway: 'prog', level: 'level', expression: 'style', program: 'focus',
-    mode: 'mode', email: 'contact', phone: 'contact', parentName: 'contact', parentEmail: 'contact', address: 'address', lga: 'address', state: 'address', policyAgreed: 'pay', policySignedName: 'pay', coursesLabel: 'more' };
+    mode: 'mode', email: 'contact', phone: 'contact', parentName: 'contact', parentEmail: 'contact', address: 'address', lga: 'address', state: 'address', policyAgreed: 'pay', policySignedName: 'pay' };
   function submit() {
     var api = window.MAM_API;
     if (!api) { s.payNote = 'The form could not reach us. Please check your connection and try again.'; paint(false); return; }
