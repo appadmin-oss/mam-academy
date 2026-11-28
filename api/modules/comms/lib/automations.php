@@ -159,6 +159,17 @@ function mam_automations_registry(): array {
             'default' => true,
             'live'    => true,
         ],
+        // The identity copy (identity-copy.php). The rule is ON, but the copy
+        // still obeys `identity_copy_mode`, which ships in `report`: two
+        // switches, like data_retention — "run it at all", and "write".
+        'identity_copy' => [
+            'group'   => 'Identity',
+            'trigger' => 'The job runner runs',
+            'action'  => 'Copy people, accounts and guardianships into the identity model (report only until set to apply) and send guardianships whose learner turned 18 to review',
+            'icon'    => 'people-arrows',
+            'default' => true,
+            'live'    => true,
+        ],
         'waitlist_autopromote' => [
             'group'   => 'Learning',
             'trigger' => 'A place frees up in a full class (withdrawal or completion)',

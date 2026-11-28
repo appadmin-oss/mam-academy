@@ -13,8 +13,8 @@ $userId = (int)($in['user_id'] ?? 0);
 if (!$userId) mam_fail('validation', 422, ['fields' => ['user_id']]);
 if (!mam_db_row('SELECT id FROM users WHERE id = ?', [$userId])) mam_fail('user_not_found', 404);
 
-$sent = mam_auth_send_invite($userId, 'portal', 'admin_password_reset');
-if (!$sent) mam_fail('not_sent', 409, ['message' => 'The account must be active and have an email address.']);
-mam_member_revoke_sessions($userId);
-mam_audit('admin_reset_password', 'user', $userId, ['link' => true]);
-mam_ok(['reset' => true, 'link_sent' => true]);
+// A managed (under-13) account's link goes to its guardians (people.php).
+$actor = mam_admin_actor();
+$r = mam_id_office_reset($userId, $actor ? (int) $actor['id'] : null);
+if (empty($r['made'])) mam_fail('not_sent', 409, ['message' => 'The account must be active and have an email address, or (for a child) a linked guardian with one.']);
+mam_ok(['reset' => true, 'link_sent' => $r['sent'] > 0, 'route' => $r['route']]);

@@ -160,6 +160,7 @@ $CN_providers = [
     'assessment' => fn() => mam_console_assessment(),
     'attendance' => fn() => mam_console_attendance([]),
     'guardians' => fn() => mam_console_guardians(),
+    'identity' => fn() => mam_console_identity([]),
     'calendar' => fn() => mam_console_calendar(),
     'events' => fn() => mam_console_events([]),
     'files' => fn() => mam_console_files(),

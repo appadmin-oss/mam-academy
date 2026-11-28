@@ -22,5 +22,7 @@ return [
         'datarights',
         'dataprotection',
         'cards',
+        'people',
+        'identity-copy',
     ],
 ];

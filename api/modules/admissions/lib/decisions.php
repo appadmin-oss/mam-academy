@@ -77,11 +77,35 @@ function mam_application_contact(array $app): array {
     $learner = mam_admissions_first_word($learnerFirst, 'your child');
     if (($minor || $placeholder) && $pe !== '' && filter_var($pe, FILTER_VALIDATE_EMAIL)) {
         return ['email' => $pe, 'greet' => mam_admissions_first_word((string) ($app['parent_name'] ?? '')),
-                'guardian' => true, 'learner' => $learner];
+                'guardian' => true, 'learner' => $learner,
+                'child_email' => mam_admissions_child_address($own, $pe)];
     }
     return ['email' => ($own !== '' && !$placeholder) ? $own : null,
             'greet' => mam_admissions_first_word($learnerFirst), 'guardian' => false,
             'learner' => mam_admissions_first_word($learnerFirst, 'you')];
+}
+
+/**
+ * The child's own address, when they have a REAL one that is not the
+ * guardian's — the owner's decision (2026-11-28): a child with their own email
+ * also receives a copy of the admissions mail the guardian is sent. Never a
+ * `@no-email.invalid` placeholder, never an erasure tombstone, never the
+ * guardian's own inbox (a family that applied from one address gets one copy).
+ */
+function mam_admissions_child_address(?string $own, ?string $guardian): ?string {
+    $o = strtolower(trim((string) $own));
+    if ($o === '' || !filter_var($o, FILTER_VALIDATE_EMAIL) || str_ends_with($o, '.invalid')) return null;
+    if ($o === strtolower(trim((string) $guardian))) return null;
+    return $o;
+}
+
+/** Send the child their copy of a guardian's admissions mail. False when there is no copy to send. */
+function mam_admissions_child_copy(array $contact, string $subject, string $html, string $context): bool {
+    $to = $contact['guardian'] ? ($contact['child_email'] ?? null) : null;
+    if ($to === null) return false;
+    $ok = mam_send($to, $subject, $html, $context . '_child_copy', true);
+    mam_audit('admissions_child_copy', 'email', 0, ['context' => $context, 'sent' => $ok]);
+    return $ok;
 }
 
 /**
@@ -136,7 +160,9 @@ function mam_admissions_decision_email(int $appId, string $status, ?string $reas
     $c = mam_application_contact($app);
     if ($c['email'] === null) { mam_log('warn', 'decision_no_recipient', ['app' => $appId, 'status' => $status]); return false; }
     $m = mam_admissions_decision_message($app, $status, $reason, $c);
-    return mam_send($c['email'], $m['subject'], $m['html'], 'application_decision_' . $status, true);
+    $sent = mam_send($c['email'], $m['subject'], $m['html'], 'application_decision_' . $status, true);
+    mam_admissions_child_copy($c, $m['subject'], $m['html'], 'application_decision_' . $status);
+    return $sent;
 }
 
 /**
@@ -185,7 +211,8 @@ function mam_summer_contact(array $s): array {
     $learner = mam_admissions_first_word((string) ($s['first_name'] ?? ''), 'your child');
     $ge = strtolower(trim((string) ($s['guardian_email'] ?? '')));
     if ($age !== null && $age < MAM_ADULT_AGE && $ge !== '' && filter_var($ge, FILTER_VALIDATE_EMAIL)) {
-        return ['email' => $ge, 'greet' => mam_admissions_first_word((string) ($s['guardian_name'] ?? '')), 'guardian' => true, 'learner' => $learner];
+        return ['email' => $ge, 'greet' => mam_admissions_first_word((string) ($s['guardian_name'] ?? '')), 'guardian' => true, 'learner' => $learner,
+                'child_email' => mam_admissions_child_address((string) ($s['email'] ?? ''), $ge)];
     }
     $own = strtolower(trim((string) ($s['email'] ?? '')));
     return ['email' => $own !== '' ? $own : null, 'greet' => $learner === 'your child' ? 'there' : $learner, 'guardian' => false, 'learner' => 'you'];
@@ -238,7 +265,9 @@ function mam_summer_decision_email(int $id, string $status, ?string $reason = nu
     $c = mam_summer_contact($s);
     if ($c['email'] === null) return false;
     $m = mam_summer_decision_message($s, $status, $reason, $c);
-    return mam_send($c['email'], $m['subject'], $m['html'], 'summer_decision_' . $status, true);
+    $sent = mam_send($c['email'], $m['subject'], $m['html'], 'summer_decision_' . $status, true);
+    mam_admissions_child_copy($c, $m['subject'], $m['html'], 'summer_decision_' . $status);
+    return $sent;
 }
 
 /**

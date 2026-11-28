@@ -2,11 +2,13 @@
 declare(strict_types=1);
 
 $in = mam_json_input();
-$email = mam_str($in, 'email', 120);
+// `identifier` is a username (MAM-26-0014) or an email; `email` is the old
+// field name, still accepted so a cached login page keeps working.
+$email = mam_str($in, 'identifier', 120) ?: mam_str($in, 'email', 120);
 $password = mam_secret($in, 'password');
 $remember = isset($in['remember']) ? (bool)$in['remember'] : true;
 
-if (!$email || !$password) mam_fail('validation', 422, ['fields' => ['email', 'password']]);
+if (!$email || !$password) mam_fail('validation', 422, ['fields' => ['identifier', 'password']]);
 
 // Per-account throttle, on top of the per-IP limit in the router: a distributed
 // attacker rotating source IPs still can't brute-force a single account. Fails
@@ -31,7 +33,16 @@ if (mam_user_count() === 0) {
     mam_fail('setup_required', 409, ['setup_url' => '/api/setup']);
 }
 
-$user = mam_login($email, $password, $remember);
+/* Username or email (identity module, people.php). The password is checked
+   FIRST: a shared family address opens straight into the one account whose
+   password matched, and only when one password matches several does
+   "Who's signing in?" appear — listing those accounts and no others. A wrong
+   password answers the same however many accounts the address holds. */
+$res = mam_id_login($email, $password, $remember);
+if ($res !== null && isset($res['pick'])) {
+    mam_ok(['pick' => $res['pick'], 'pick_token' => $res['pick_token'], 'pick_minutes' => $res['pick_minutes']]);
+}
+$user = $res['user'] ?? null;
 if (!$user) {
     // The only outcome that counts. A malformed request, a fresh install with no
     // accounts, or a rate-limit rejection are not failed guesses, and charging
@@ -51,6 +62,7 @@ mam_ok([
         'name' => $user['name'],
         'role' => $user['role'],
         'roles' => $roles,
+        'username' => mam_id_username((int) $user['id']),
         'must_change_password' => (int)$user['must_change_password'] === 1,
     ],
     'redirect' => mam_post_login_redirect($roles),

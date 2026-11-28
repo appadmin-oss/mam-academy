@@ -631,6 +631,15 @@ function mam_summer_enrol(int $summerAppId, ?int $actorId = null, array $opts = 
         mam_log('warn', 'summer_customer_link_failed', ['summer_app' => $summerAppId, 'err' => $e->getMessage()]);
     }
 
+    // 1c. Dual-write (identity module): the child's own person, account and
+    //     username, and this application mapped to them.
+    mam_id_dual_write(static function () use ($userId, $summerAppId) {
+        $r = mam_id_sync_user($userId, 'summer_enrol');
+        if ($r['person_id']) mam_id_ref_map('summer_applications', $summerAppId, $r['person_id'], 'enrolled');
+        return $r;
+    }, 'summer_enrol', ['summer_app' => $summerAppId, 'user' => $userId]);
+    $out['username'] = function_exists('mam_id_username') ? mam_id_username($userId) : null;
+
     // 2. The guardian. Best-effort by design: a summer child must still be
     //    enrolled if the guardian's address is missing or malformed, and an
     //    admin can link one later from ?v=guardians.

@@ -30,6 +30,8 @@ $id = mam_db_insert('users', [
 // agree from creation (mam_user_has_role folds in the primary today, but any
 // code reading user_roles alone would otherwise miss this user).
 mam_user_ensure_role($id, $role);
+// Dual-write (identity module): person, account, username, membership.
+mam_id_dual_write(fn() => mam_id_sync_user((int) $id), 'admin_create_user', ['user' => (int) $id]);
 
 if ($role === 'instructor') {
     mam_db_insert('instructor_profiles', ['user_id' => $id]);

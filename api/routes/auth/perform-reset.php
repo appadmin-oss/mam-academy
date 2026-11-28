@@ -35,16 +35,20 @@ if (!$reset) {
     mam_fail('invalid_or_expired', 400);
 }
 
+// Claim the token FIRST, by compare-and-set: two requests racing with the same
+// link must not both set a password (the security review's "single use is not
+// atomic"). Only the request whose UPDATE took the row goes on.
+$claim = mam_db()->prepare('UPDATE password_resets SET used_at = ? WHERE token_hash = ? AND used_at IS NULL');
+$claim->execute([date('Y-m-d H:i:s'), $hash]);
+if ($claim->rowCount() !== 1) {
+    mam_fail('invalid_or_expired', 400);
+}
+
 mam_db_update('users', [
     'password_hash'        => password_hash($password, PASSWORD_BCRYPT),
     'must_change_password' => 0,
     'updated_at'           => date('Y-m-d H:i:s'),
 ], ['id' => (int)$reset['user_id']]);
-
-mam_db_update('password_resets',
-    ['used_at' => date('Y-m-d H:i:s')],
-    ['token_hash' => $hash]
-);
 
 // Kill any existing sessions for this user — force a fresh sign-in.
 mam_db()->prepare('DELETE FROM sessions WHERE user_id = ?')->execute([(int)$reset['user_id']]);

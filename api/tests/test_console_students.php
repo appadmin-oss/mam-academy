@@ -113,14 +113,20 @@ t_ok((bool) preg_match("/action === 'user_create'.{0,1400}mam_auth_unusable_pass
     'user_create makes an unusable password and sends an invitation');
 t_ok(str_contains($CS_index, "header('Location: ?v=users&' . (\$flash[0] === 'ok' ? 'ok=' : 'err=') . urlencode(\$flash[1]))"),
     'user_create reports WHETHER the invitation was sent, not a bare ok=1');
-t_ok((bool) preg_match("/action === 'user_reset'.{0,200}mam_auth_send_invite\\(/s", $CS_index),
-    'the reset button sends a link (user_reset → mam_auth_send_invite)');
+/* Changed deliberately (identity module, 2026-11-28): user_reset goes through
+   mam_id_office_reset(), which sends the same mam_auth_send_invite() link to a
+   learner with their own address and, for a MANAGED (under-13) account or one
+   with no address of its own, a link to each guardian who may recover it. */
+$CS_people = (string) file_get_contents(MAM_API_ROOT . '/modules/identity/lib/people.php');
+t_ok((bool) preg_match("/action === 'user_reset'.{0,700}mam_id_office_reset\\(/s", $CS_index)
+    && (bool) preg_match('/function mam_id_office_reset\\(.{0,600}mam_auth_send_invite\\(/s', $CS_people),
+    'the reset button sends a link (user_reset → mam_id_office_reset → mam_auth_send_invite)');
 $CS_before = (string) mam_db_row('SELECT password_hash FROM users WHERE id = ?', [$CS_course])['password_hash'];
 $CS_sent = mam_auth_send_invite($CS_course, 'portal', 'admin_password_reset');
 t_eq((string) mam_db_row('SELECT password_hash FROM users WHERE id = ?', [$CS_course])['password_hash'], $CS_before,
     'sending an invite leaves the password hash untouched — the person sets it, nobody else');
 t_ok(is_bool($CS_sent) || $CS_sent === null || is_array($CS_sent), 'the invite reports an outcome the handler turns into a sentence');
-foreach (['user_create' => "\$mailed = !empty(mam_auth_send_invite(", 'user_reset' => "if (!empty(\$sent['sent']))", 'guardian_link' => "'guardian_invite')['sent'])"] as $CS_a => $CS_needle) {
+foreach (['user_create' => "\$mailed = !empty(mam_auth_send_invite(", 'user_reset' => "if (!empty(\$r['sent']))", 'guardian_link' => "'guardian_invite')['sent'])"] as $CS_a => $CS_needle) {
     t_ok(str_contains($CS_index, $CS_needle), "$CS_a reports the invite's `sent` — whether the email LEFT — not merely that a link exists");
 }
 t_ok(str_contains($CS_stu, "ac_action_btn('user_reset', 'students'") && str_contains($CS_acc, "ac_action_btn('user_reset', 'access'"),

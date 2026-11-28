@@ -44,6 +44,7 @@ function mam_create_admin(string $email, string $password, string $name = 'Admin
         'name' => $name, 'status' => 'active', 'must_change_password' => 0,
     ]);
     mam_user_ensure_role($id, 'admin');
+    mam_id_dual_write(fn() => mam_id_sync_user($id), 'create_admin', ['user' => $id]);
     return ['id' => $id, 'email' => $email, 'created' => true];
 }
 
@@ -467,6 +468,7 @@ function mam_ensure_student_user(int $customerId): array {
         // Backfill the avatar if the account never had one and a headshot exists.
         if ($avatar && empty($existing['avatar_url'])) $patch['avatar_url'] = $avatar;
         if ($patch) { mam_db_update('users', $patch, ['id' => (int)$existing['id']]); $existing = mam_db_row('SELECT * FROM users WHERE id = ?', [(int)$existing['id']]); }
+        mam_id_dual_write(fn() => mam_id_sync_user((int) $existing['id']), 'ensure_student_user', ['user' => (int) $existing['id']]);
         return ['user' => $existing, 'password' => null, 'created' => false];
     }
 
@@ -488,6 +490,8 @@ function mam_ensure_student_user(int $customerId): array {
     ]);
     $user = mam_db_row('SELECT * FROM users WHERE id = ?', [$userId]);
     mam_audit('create', 'user', $userId, ['role' => 'student', 'auto' => true]);
+    // Dual-write (identity module): the person, account and username behind it.
+    mam_id_dual_write(fn() => mam_id_sync_user($userId), 'ensure_student_user', ['user' => $userId]);
     return ['user' => $user, 'password' => null, 'created' => true];
 }
 
@@ -578,13 +582,33 @@ function mam_auth_send_invite(int $userId, string $role = 'student', string $con
     // own account and invitation; a set-password link for the CHILD's account
     // sent to the guardian would set a password nobody could sign in with, since
     // the username is the placeholder.
+    // Identity module: a placeholder account that has a sign-in address of its own
+    // on its account (a family inbox a reviewer set, never for a managed child)
+    // is invited THERE. Otherwise a placeholder is still skipped, as above.
     $who = mam_db_row('SELECT email FROM users WHERE id = ?', [$userId]);
+    $to = null;
     if ($who && function_exists('mam_email_is_placeholder') && mam_email_is_placeholder((string) $who['email'])) {
-        mam_log('info', 'invite_skipped_no_email', ['user' => $userId, 'context' => $context]);
-        return null;
+        $acct = function_exists('mam_id_account_for_user') ? mam_id_account_for_user($userId) : null;
+        $alt = $acct && (int) $acct['managed'] !== 1 ? mam_id_norm_email((string) ($acct['login_email'] ?? '')) : '';
+        if ($alt === '') {
+            mam_log('info', 'invite_skipped_no_email', ['user' => $userId, 'context' => $context]);
+            return null;
+        }
+        $to = $alt;
     }
     $inv = mam_auth_invite($userId);
     if (!$inv) return null;
+    if ($to !== null) $inv['email'] = $to;
+    // The username always works (identity module): the invitation says it, and a
+    // guardian's says their children's, so a child with no email of their own
+    // has a way in that the family can see.
+    $extra = ['username' => function_exists('mam_id_username') ? mam_id_username($userId) : null, 'children' => []];
+    if ($role === 'parent' && function_exists('mam_id_username')) {
+        foreach (mam_db_all('SELECT u.id, u.name FROM parent_links pl JOIN users u ON u.id = pl.student_id WHERE pl.parent_id = ? ORDER BY u.name', [$userId]) as $c) {
+            $un = mam_id_username((int) $c['id']);
+            if ($un) $extra['children'][] = ['name' => (string) $c['name'], 'username' => $un];
+        }
+    }
     // `sent` says whether the email actually left. The link exists either way
     // (and is returned, as before), but a caller reporting to an operator must
     // not say "invitation sent" about a message that failed.
@@ -592,7 +616,7 @@ function mam_auth_send_invite(int $userId, string $role = 'student', string $con
     if (!function_exists('mam_send') || !function_exists('mam_email_account_invite')) return $inv;
     try {
         $ok = mam_send($inv['email'], 'Set up your MAM Academy account',
-            mam_email_account_invite($inv['name'], $inv['link'], $role, $inv['ttl_days']), $context);
+            mam_email_account_invite($inv['name'], $inv['link'], $role, $inv['ttl_days'], $extra), $context);
         $inv['sent'] = (bool) $ok;
         if (!$ok) mam_log('warn', 'invite_email_failed', ['user' => $userId, 'context' => $context]);
     } catch (Throwable $e) {

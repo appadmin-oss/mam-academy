@@ -2423,8 +2423,25 @@ function mam_email_recital_programme(array $recital, array $items, array $o = []
  * academy enrolled them), and tell them to ignore it if unexpected (an
  * unexpected enrolment mail is something to query, not discard).
  */
-function mam_email_account_invite(string $name, string $inviteUrl, string $role = 'student', int $days = 7): string {
+function mam_email_account_invite(string $name, string $inviteUrl, string $role = 'student', int $days = 7, array $extra = []): string {
     $n = htmlspecialchars($name ?: 'there', ENT_QUOTES);
+    /* The username (identity module) always works, whatever happens to email. A
+       guardian is told each child's, because a child with no email of their own
+       signs in with it — and their guardian sets that child's password from the
+       guardian portal. Every value is escaped. */
+    $h = static fn($x) => htmlspecialchars((string) $x, ENT_QUOTES);
+    $logins = '';
+    if (!empty($extra['username']) && $role !== 'parent') {
+        $logins .= "<p style='color:#4A3624;font-size:15px;margin:0 0 14px'>Your username is <strong style='font-family:monospace'>" . $h($extra['username']) . "</strong>. You can sign in with it or with your email.</p>";
+    }
+    if (!empty($extra['children']) && is_array($extra['children'])) {
+        $rows = '';
+        foreach ($extra['children'] as $c) {
+            $rows .= "<li style='margin:0 0 4px'>" . $h($c['name'] ?? '') . " — <strong style='font-family:monospace'>" . $h($c['username'] ?? '') . '</strong></li>';
+        }
+        $logins .= "<p style='color:#4A3624;font-size:15px;margin:0 0 6px'>Each child signs in with their own username:</p><ul style='color:#4A3624;font-size:15px;margin:0 0 10px;padding-left:20px'>$rows</ul>"
+            . "<p style='color:#4A3624;font-size:14px;margin:0 0 14px'>Once you are in, set a child's password from <strong>Children → Reset password</strong>. A child under 13 cannot reset their own; you or the academy office do it.</p>";
+    }
     $u = htmlspecialchars($inviteUrl, ENT_QUOTES);
     $d = max(1, $days);
     $window = $d === 1 ? '24 hours' : ($d . ' days');
@@ -2435,6 +2452,7 @@ function mam_email_account_invite(string $name, string $inviteUrl, string $role 
             : "You'll be able to see your classes, check in to sessions, log practice and follow your results.");
     $inner = "<h2 class='h1' style='font-family:Georgia,serif;margin:0 0 12px;font-size:22px;color:#1A120B'>Welcome to MAM Academy, $n</h2>
       <p style='color:#4A3624;font-size:15px;margin:0 0 14px'>Your place is confirmed. Choose your own password to open your portal — we never send passwords by email. $what</p>
+      $logins
       " . mam_email_button($inviteUrl, 'Create your password') . "
       <p style='font-size:13px;color:#7A5C3D;line-height:1.65;margin:0'>If the button doesn't work, copy and paste this link into your browser:<br><span style='word-break:break-all;color:#B8721B'>$u</span></p>
       <p style='font-size:13px;color:#9A8264;margin:24px 0 0'>The link works once and expires in <strong>$window</strong>. If it has already expired, use “Forgot password” on the sign-in page and we'll send a fresh one — or reply to this email and we'll help.</p>";

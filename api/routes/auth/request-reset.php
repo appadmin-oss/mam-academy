@@ -1,47 +1,31 @@
 <?php
 /**
  * POST /api/auth/request-reset
- * Body: { email }
+ * Body: { identifier }  — a username (MAM-26-0014) or an email. `email` is the
+ * old field name and is still accepted.
  *
- * Generates a one-hour reset token and emails the user a link.
- * To prevent account enumeration, the endpoint ALWAYS returns
- * success — whether the email matched a real account or not.
+ * Emails a one-hour link to each account the identifier names that can be
+ * recovered by email (mam_id_request_reset(): a shared family address gets one
+ * link per account, each greeting its holder). A MANAGED account — a learner
+ * under 13 — never gets one: the guardian resets it from their portal, or the
+ * office does (Google Workspace for Education, Microsoft, Clever and Khan
+ * Academy all work this way for young children).
+ *
+ * To prevent account enumeration the answer is ALWAYS the same — whether the
+ * identifier matched, matched a managed account, or matched nothing — and it
+ * always carries the sentence that tells a child who resets their account.
  */
 declare(strict_types=1);
 
 $in = mam_json_input();
-$email = mam_email(mam_str($in, 'email', 120));
+$identifier = trim((string) (mam_str($in, 'identifier', 120) ?: mam_str($in, 'email', 120)));
 
-if ($email) {
-    $user = mam_db_row("SELECT id, email, name FROM users WHERE email = ? AND status = 'active'", [$email]);
-    if ($user) {
-        $token   = bin2hex(random_bytes(20));
-        $hash    = hash('sha256', $token);
-        $expires = date('Y-m-d H:i:s', time() + 3600);
-        try {
-            mam_db_insert('password_resets', [
-                'token_hash' => $hash,
-                'user_id'    => (int)$user['id'],
-                'expires_at' => $expires,
-            ]);
-
-            $appUrl = rtrim((string)mam_env('APP_URL', ''), '/');
-            $link   = $appUrl . '/portal/reset?token=' . $token;
-            $body   = mam_email_password_reset(
-                (string)($user['name'] ?? explode('@', $user['email'])[0]),
-                $link
-            );
-
-            mam_send($user['email'], 'Reset your MAM Academy password', $body, 'password_reset', true);
-            mam_audit('request_reset', 'user', (int)$user['id']);
-        } catch (Throwable $e) {
-            mam_log('warn', 'reset_request_failed', ['err' => $e->getMessage()]);
-        }
-    } else {
-        // Log for monitoring but don't tell the client.
-        mam_log('info', 'reset_request_unknown_email', ['email_hash' => sha1($email)]);
+if ($identifier !== '') {
+    $r = mam_id_request_reset($identifier);
+    if (!$r['sent'] && !$r['managed']) {
+        mam_log('info', 'reset_request_unknown', ['id_hash' => sha1(strtolower($identifier))]);
     }
 }
 
-// Always tell the client we sent it — anti-enumeration.
-mam_ok(['sent' => true]);
+// Always the same answer — anti-enumeration — and always the guardian sentence.
+mam_ok(['sent' => true, 'managed_note' => MAM_ID_MANAGED_SENTENCE]);

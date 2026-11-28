@@ -234,6 +234,10 @@ function mam_console_nav(): array {
             ['key' => 'files',     'label' => 'Files & ID cards',     'cap' => 'media'],
             ['key' => 'comms',     'label' => 'Communications',       'cap' => null],
             ['key' => 'support',   'label' => 'Support',              'cap' => 'support'],
+            /* The identity module's review queue (identity-copy.php): every
+               person the copy could not decide, with the evidence side by side.
+               `users`, like the handlers that act on people. */
+            ['key' => 'identity',  'label' => 'Identity review',      'cap' => 'users'],
         ]],
         ['key' => 'teaching', 'label' => 'Teaching', 'icon' => 'fa-chalkboard-user', 'sections' => [
             ['key' => 'cohorts',    'label' => 'Cohorts',            'cap' => null],
@@ -349,6 +353,7 @@ function mam_console_badges(): array {
         "SELECT COUNT(*) FROM store_orders WHERE status = 'pending'");
     $b['events'] = mam_console_int('badge.events',
         "SELECT COUNT(*) FROM recital_items WHERE status = 'submitted'");
+    $b['identity'] = mam_console_int('badge.identity', "SELECT COUNT(*) FROM identity_review WHERE status = 'open'");
     $b['guardians'] = mam_console_int('badge.guardians',
         "SELECT COUNT(*) FROM users u WHERE u.role = 'student' AND u.status = 'active'
            AND NOT EXISTS (SELECT 1 FROM parent_links pl WHERE pl.student_id = u.id)");
@@ -2022,6 +2027,36 @@ function mam_console_attendance(array $q = []): array {
 /* ─────────────────────────────────────────────────────────────────────────────
    14. Guardians & consent
    ───────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Identity review — the queue the identity copy fills (identity-copy.php).
+ * Each item carries its evidence and the decisions it admits; the counts say
+ * how far the move to the identity model has got.
+ */
+function mam_console_identity(array $q = []): array {
+    $status = in_array((string) ($q['status'] ?? ''), ['open', 'decided', 'dismissed'], true) ? (string) $q['status'] : 'open';
+    $reason = isset(MAM_ID_REVIEW_REASONS[(string) ($q['reason'] ?? '')]) ? (string) $q['reason'] : null;
+    $counts = [];
+    foreach (mam_console_rows('id.counts', "SELECT reason, COUNT(*) n FROM identity_review WHERE status = 'open' GROUP BY reason") as $r) {
+        $counts[(string) $r['reason']] = (int) $r['n'];
+    }
+    $last = mam_console_row('id.run', 'SELECT * FROM identity_runs ORDER BY id DESC LIMIT 1');
+    return [
+        'status' => $status, 'reason' => $reason,
+        'items' => mam_console_try('id.list', fn() => mam_id_review_list($status, $reason, 100), []),
+        'open_by_reason' => $counts,
+        'open' => array_sum($counts),
+        'decided' => mam_console_int('id.decided', "SELECT COUNT(*) FROM identity_review WHERE status IN ('decided','dismissed')"),
+        'people' => mam_console_int('id.people', "SELECT COUNT(*) FROM people WHERE status = 'active'"),
+        'accounts' => mam_console_int('id.accounts', "SELECT COUNT(*) FROM accounts WHERE status = 'active'"),
+        'unsynced' => mam_console_int('id.unsynced', "SELECT COUNT(*) FROM users u WHERE u.status <> 'system' AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id)"),
+        'guardianships' => mam_console_int('id.gs', "SELECT COUNT(*) FROM guardianships WHERE status IN ('active','review')"),
+        'mode' => mam_console_try('id.mode', fn() => mam_id_copy_mode(), 'report'),
+        'last_run' => $last ? ['mode' => (string) $last['mode'], 'at' => (string) ($last['finished_at'] ?? ''),
+            'counts' => json_decode((string) ($last['counts'] ?? ''), true) ?: []] : null,
+        'reasons' => MAM_ID_REVIEW_REASONS,
+    ];
+}
 
 function mam_console_guardians(): array {
     $links = mam_console_rows('gd.links',

@@ -18,6 +18,7 @@ function mam_parent_provision(string $email, ?string $name = null, ?string $phon
     $existing = mam_db_row('SELECT * FROM users WHERE email = ?', [$email]);
     if ($existing) {
         mam_user_ensure_role((int) $existing['id'], 'parent');
+        mam_id_dual_write(fn() => mam_id_sync_user((int) $existing['id']), 'parent_provision', ['user' => (int) $existing['id']]);
         return ['user' => $existing, 'password' => null, 'created' => false];
     }
     // No password is generated: the caller sends the invitation (see
@@ -34,6 +35,7 @@ function mam_parent_provision(string $email, ?string $name = null, ?string $phon
     ]);
     mam_user_ensure_role($userId, 'parent');
     mam_audit('create', 'user', $userId, ['role' => 'parent']);
+    mam_id_dual_write(fn() => mam_id_sync_user($userId), 'parent_provision', ['user' => $userId]);
     return ['user' => mam_db_row('SELECT * FROM users WHERE id = ?', [$userId]), 'password' => null, 'created' => true];
 }
 
@@ -58,6 +60,8 @@ function mam_parent_link(string $parentEmail, int $studentId, string $relationsh
         $created = true;
         mam_audit('parent_link', 'user', $studentId, ['parent' => $parentId, 'by' => $by]);
     }
+    // Dual-write (identity module): the guardianship mirrors the link.
+    mam_id_dual_write(fn() => mam_id_sync_link($parentId, $studentId, $by), 'parent_link', ['parent' => $parentId, 'student' => $studentId]);
     return ['parent_id' => $parentId, 'student_id' => $studentId, 'created' => $created, 'account_created' => !empty($prov['created'])];
 }
 
@@ -65,6 +69,8 @@ function mam_parent_link(string $parentEmail, int $studentId, string $relationsh
 function mam_parent_unlink(int $parentId, int $studentId): void {
     mam_db()->prepare('DELETE FROM parent_links WHERE parent_id = ? AND student_id = ?')->execute([$parentId, $studentId]);
     mam_audit('parent_unlink', 'user', $studentId, ['parent' => $parentId]);
+    // The guardianship ends with the link (its access already has).
+    mam_id_dual_write(fn() => mam_id_sync_link($parentId, $studentId), 'parent_unlink', ['parent' => $parentId, 'student' => $studentId]);
 }
 
 /** True if this parent is linked to this student. */
@@ -103,14 +109,18 @@ const MAM_PARENT_SCOPES = [
         'label'  => 'Standard',
         'blurb'  => 'Invoices and receipts, plus ratified reports, attendance and the timetable.',
         'grants' => ['invoices', 'receipts', 'payments', 'announcements',
-                     'reports', 'attendance', 'timetable', 'messages_staff', 'class_space'],
+                     'reports', 'attendance', 'timetable', 'messages_staff', 'class_space',
+                     // Setting a new password for the child's own login (identity
+                     // module, people.php): a guardian who follows the child's
+                     // learning can help them sign in; a billing-only contact cannot.
+                     'account_recovery'],
     ],
     'full'     => [
         'label'  => 'Full access',
         'blurb'  => 'Everything Standard reaches, plus consents, and can act for the child.',
         'grants' => ['invoices', 'receipts', 'payments', 'announcements',
                      'reports', 'attendance', 'timetable', 'messages_staff',
-                     'consents', 'act_for_child', 'data_requests', 'class_space'],
+                     'consents', 'act_for_child', 'data_requests', 'class_space', 'account_recovery'],
     ],
 ];
 
@@ -167,6 +177,7 @@ function mam_parent_scope_set(int $parentId, int $studentId, string $scope, ?int
         'scope_set_at' => date('Y-m-d H:i:s'),
     ], ['parent_id' => $parentId, 'student_id' => $studentId]);
     mam_audit('parent_scope', 'user', $studentId, ['parent' => $parentId, 'from' => $before, 'to' => $scope, 'by' => $by]);
+    mam_id_dual_write(fn() => mam_id_sync_link($parentId, $studentId, $by), 'parent_scope', ['parent' => $parentId, 'student' => $studentId]);
 }
 
 /**
@@ -240,7 +251,16 @@ function mam_parent_children(int $parentId): array {
           WHERE pl.parent_id = ? ORDER BY u.name",
         [$parentId]
     );
-    foreach ($rows as &$r) $r['weekly'] = mam_parent_weekly_status((int) $r['student_id']);
+    // How each child signs in (identity module): their username, whether the
+    // account is managed (under 13), and whether this guardian may reset it.
+    $logins = function_exists('mam_id_guardian_child_logins') ? mam_id_guardian_child_logins($parentId) : [];
+    foreach ($rows as &$r) {
+        $r['weekly'] = mam_parent_weekly_status((int) $r['student_id']);
+        $lg = $logins[(int) $r['student_id']] ?? ['username' => null, 'managed' => false, 'can_reset' => false];
+        $r['username'] = $lg['username'];
+        $r['managed'] = $lg['managed'];
+        $r['can_reset_password'] = $lg['can_reset'];
+    }
     unset($r);
     return $rows;
 }

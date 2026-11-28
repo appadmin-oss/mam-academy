@@ -172,6 +172,7 @@ $r->group('/payment', function (MamRouter $r) use ($f) {
 $r->group('/auth', function (MamRouter $r) use ($f) {
     $r->get ('/me',                $f('auth/me.php'));
     $r->post('/login',             $f('auth/login.php'),            [mw_csrf(), mw_rate_limit_failures('login', 8)]);
+    $r->post('/pick',              $f('auth/pick.php'),             [mw_csrf(), mw_rate_limit_failures('login', 8)]);
     $r->post('/logout',            $f('auth/logout.php'),           [mw_csrf()]);
     $r->post('/change-password',   $f('auth/change-password.php'),  [mw_csrf(), mw_user()]);
     $r->post('/request-reset',     $f('auth/request-reset.php'),    [mw_csrf(), mw_rate_limit('reset_request',  5,  600)]);
@@ -310,6 +311,8 @@ $r->group('/student', function (MamRouter $r) use ($f) {
 $r->group('/parent', function (MamRouter $r) use ($f) {
     $r->get('/children', $f('parent/children.php'), [mw_role('parent')]);
     $r->get('/child',    $f('parent/child.php'),    [mw_role('parent')]);
+    // Reset my child's password (identity module): scope-checked, audited, a link.
+    $r->post('/child-reset', $f('parent/child-reset.php'), [mw_csrf(), mw_role('parent'), mw_rate_limit('child_reset', 10, 3600)]);
     $r->get('/collectors', $f('parent/collectors.php'), [mw_role('parent')]);   // v104, read-only
     $r->post('/consent', $f('parent/consent.php'),  [mw_csrf(), mw_role('parent', 'admin')]);
     // Ratified termly reports (guardian redesign §3.3). The design writes these

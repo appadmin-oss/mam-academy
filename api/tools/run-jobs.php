@@ -101,6 +101,19 @@ $step('week_drip', function () {
     if (function_exists('mam_automation_week_drip_sweep')) printf("week drip  : modules released %d\n", mam_automation_week_drip_sweep());
 });
 
+// The identity copy (restructure step 5, identity-copy.php). Gated twice, like
+// retention below: the `identity_copy` automation says whether to run at all,
+// and `identity_copy_mode` (shipped as `report`) says whether to WRITE. Report
+// runs the copy inside a transaction and rolls it back, so its counts are what
+// apply would do. Also moves guardianships whose learner turned 18 to review.
+$step('identity_copy', function () {
+    if (!function_exists('mam_id_copy_sweep')) return;
+    $r = mam_id_copy_sweep();
+    if ($r === null) { echo "identity   : off\n"; return; }
+    printf("identity   : mode %s, people +%d, accounts +%d, guardianships +%d, review open %d\n",
+        $r['mode'], $r['delta']['people'] ?? 0, $r['delta']['accounts'] ?? 0, $r['delta']['guardianships'] ?? 0, $r['after']['review_open'] ?? 0);
+});
+
 // NDPA retention. Gated twice on purpose: the `data_retention` automation says
 // whether to scan at all, and `dp_retention_mode` (shipped as `report`) says
 // whether anything is allowed to act on the result. In `report` this line prints

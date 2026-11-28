@@ -561,6 +561,7 @@ function mam_faculty_promote_to_instructor(int $appId, ?int $by = null): ?array 
         mam_user_ensure_role($uid, 'instructor');
         if ($photoOk && empty($user['avatar_url'])) mam_db_update('users', ['avatar_url' => $shot], ['id' => $uid]);
         mam_audit('faculty_promote', 'user', $uid, ['app' => $appId, 'existing' => true, 'by' => $by]);
+        mam_id_dual_write(fn() => mam_id_sync_user($uid), 'faculty_promote', ['user' => $uid]);
         return ['user_id' => $uid, 'created' => false, 'invite' => false, 'active' => (string) $user['status'] === 'active'];
     }
 
@@ -576,6 +577,7 @@ function mam_faculty_promote_to_instructor(int $appId, ?int $by = null): ?array 
     ]);
     mam_user_ensure_role($uid, 'instructor');
     mam_audit('faculty_promote', 'user', $uid, ['app' => $appId, 'created' => true, 'by' => $by]);
+    mam_id_dual_write(fn() => mam_id_sync_user($uid), 'faculty_promote', ['user' => $uid]);
     return ['user_id' => $uid, 'created' => true, 'invite' => true, 'active' => true];
 }
 

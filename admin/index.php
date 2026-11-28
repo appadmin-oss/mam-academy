@@ -143,6 +143,8 @@ function mam_admin_console_return(string $screen): void {
             }
         }
         /* ── end scheduling ── */
+        // Identity review: the queue filter the reviewer was on.
+        if ($screen === 'identity' && isset($q['reason']) && is_string($q['reason']) && preg_match('/^[a-z0-9_]{1,40}$/', $q['reason'])) $keep['reason'] = $q['reason'];
         /* ── Classes & enrolment (console Teaching → Enrol & staffing) ──
            The cohort the form was posted from, so an action lands back on the
            record it was taken on rather than on the first cohort in the list.
@@ -706,6 +708,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         'guardian_scope_set' => 'enrollments', // student management: change a guardian's access scope
         'resource_add' => 'media', 'resource_delete' => 'media', 'avatar_clear' => 'media',
         'datarights_erase' => 'users',
+        // Identity review (identity module, identity-copy.php): deciding who a
+        // person is acts on people, like the member actions. Running the copy
+        // writes the whole identity model, so it is configuration-level.
+        'identity_review_decide' => 'users', 'identity_copy_run' => 'settings',
         'save_settings' => 'settings',
         'save_email_branding' => 'settings',
         'save_promo_banner' => 'settings',
@@ -905,6 +911,44 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
     }
     /* ── end student management ── */
+    /* ── Identity review (identity module) ──
+       A person's decision on one queue item: same person / parent and child
+       (split) / two unrelated people / dismiss, record a date of birth, and at
+       18 continue or end. mam_id_review_decide() validates, applies inside one
+       transaction, records who decided and audits; nothing is applied by code. */
+    if ($action === 'identity_review_decide') {
+        $rid = (int) ($_POST['review_id'] ?? 0);
+        $decision = (string) ($_POST['decision'] ?? '');
+        $keepQ = '&status=open' . (($_POST['reason_filter'] ?? '') !== '' ? '&reason=' . urlencode((string) $_POST['reason_filter']) : '');
+        try {
+            $res = mam_id_review_decide($rid, $decision, [
+                'note' => mam_str($_POST, 'note', 500), 'child_name' => mam_str($_POST, 'child_name', 120),
+                'child_dob' => mam_str($_POST, 'child_dob', 10), 'dob' => mam_str($_POST, 'dob', 10),
+                'move_enrolments' => !empty($_POST['move_enrolments']), 'share_email' => !empty($_POST['share_email']),
+            ], $adminUser ? (int) $adminUser['id'] : (int) (mam_admin_actor()['id'] ?? 0));
+            $said = (MAM_ID_DECISION_LABELS[$decision] ?? 'Decided') . ': saved.';
+            if (!empty($res['username'])) $said .= ' The child signs in as ' . $res['username'] . ($res['managed'] ?? false ? ' (managed: their guardian sets the password from the guardian portal).' : '.');
+            if (!empty($res['account_created'])) {
+                $inv = mam_auth_send_invite((int) $res['parent_id'], 'parent', 'guardian_invite');
+                $said .= !empty($inv['sent']) ? ' The guardian was emailed an invitation.' : ' The guardian\'s invitation could not be sent.';
+            }
+            header('Location: ?v=identity' . $keepQ . '&ok=' . urlencode($said)); exit;
+        } catch (\Throwable $e) {
+            header('Location: ?v=identity' . $keepQ . '&err=' . urlencode(mam_id_review_refusal($e->getMessage()))); exit;
+        }
+    }
+    if ($action === 'identity_copy_run') {
+        $mode = ($_POST['mode'] ?? '') === 'apply' ? 'apply' : 'report';
+        try {
+            $r = mam_id_copy(['mode' => $mode, 'actor' => $adminUser ? (int) $adminUser['id'] : null]);
+            header('Location: ?v=identity&ok=' . urlencode(sprintf('%s: people %+d, accounts %+d, guardianships %+d, review items open %d.',
+                $mode === 'apply' ? 'Copied' : 'Report only (nothing written)', $r['delta']['people'] ?? 0, $r['delta']['accounts'] ?? 0,
+                $r['delta']['guardianships'] ?? 0, $r['after']['review_open'] ?? 0))); exit;
+        } catch (\Throwable $e) {
+            mam_log('error', 'identity_copy_failed', ['err' => $e->getMessage()]);
+            header('Location: ?v=identity&err=' . urlencode('The copy did not run: ' . $e->getMessage())); exit;
+        }
+    }
     if ($action === 'guardian_unlink') {
         $pid = (int)($_POST['parent_id'] ?? 0);
         $sid = (int)($_POST['student_id'] ?? 0);
@@ -1155,6 +1199,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 'must_change_password' => 0,
             ]);
             mam_user_ensure_role($uid, $role);
+            // Dual-write (identity module): person, account, username, membership.
+            mam_id_dual_write(fn() => mam_id_sync_user((int) $uid), 'admin_user_create', ['user' => (int) $uid]);
             if ($role === 'instructor') {
                 try { mam_db_insert('instructor_profiles', ['user_id' => $uid]); } catch (Throwable $e) {}
             }
@@ -1179,19 +1225,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
        in plain text — a credential that sat in an inbox, known to two people. */
     if ($action === 'user_reset') {
         $uid = (int)($_POST['user_id'] ?? 0);
-        $sent = $uid ? mam_auth_send_invite($uid, 'portal', 'admin_password_reset') : null;
-        if ($sent) {
-            mam_member_revoke_sessions($uid);
-            mam_audit('admin_reset_password', 'user', $uid, ['link' => true, 'sent' => !empty($sent['sent'])]);
-            /* Student management: report whether the email actually left
-               (mam_auth_send_invite()'s `sent`), not merely that a link exists. */
-            if (!empty($sent['sent'])) {
+        /* identity module (people.php): a learner with their own address gets
+           the link; a MANAGED account (under 13), or one with no address of its
+           own, has its link sent to each guardian who may recover it. Never a
+           password; never to a placeholder. mam_id_office_reset() audits. */
+        $r = $uid ? mam_id_office_reset($uid, $adminUser ? (int) $adminUser['id'] : null) : ['route' => 'none', 'sent' => 0, 'made' => false];
+        if ($r['route'] === 'guardians') {
+            header('Location: ?v=users&' . ($r['sent'] > 0
+                ? 'ok=' . urlencode('This account is managed by a guardian: ' . $r['sent'] . ' guardian' . ($r['sent'] === 1 ? ' was' : 's were') . ' emailed a link to set the child’s password. Their sessions have ended.')
+                : 'err=' . urlencode('A link was made for the guardian but the email could not be sent — check Mail on System health.')));
+        } elseif (!empty($r['made'])) {
+            /* Student management: report whether the email actually left, not
+               merely that a link exists. */
+            if (!empty($r['sent'])) {
                 header('Location: ?v=users&ok=' . urlencode('A link to set a new password was emailed. Their sessions have ended.'));
             } else {
                 header('Location: ?v=users&err=' . urlencode('A link was made but the email could not be sent — check Mail on System health. Their sessions have ended.'));
             }
         } else {
-            header('Location: ?v=users&err=' . urlencode('No link was sent: the account must be active and have an email address.'));
+            header('Location: ?v=users&err=' . urlencode('No link was sent: the account must be active and have an email address, or (for a child) a linked guardian with one.'));
         }
         exit;
     }

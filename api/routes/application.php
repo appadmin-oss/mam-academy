@@ -209,13 +209,11 @@ mam_after_response(function () use ($v, $app, $customer, $tier, $invoiceNumber, 
     // browser, print clean, save-as-PDF in one shortcut. The previous
     // approach attached .html which most mail clients (Gmail mobile in
     // particular) render as source code.
-    mam_send(
-        $toEmail,
-        'MAM Academy — Application received (' . $reference . ')',
-        mam_email_application_confirmation($app, $customer, $tier, $invoiceNumber, $confirmOpts),
-        'application_confirmation',
-        true
-    );
+    $confirmSubject = 'MAM Academy — Application received (' . $reference . ')';
+    $confirmHtml = mam_email_application_confirmation($app, $customer, $tier, $invoiceNumber, $confirmOpts);
+    mam_send($toEmail, $confirmSubject, $confirmHtml, 'application_confirmation', true);
+    // A child with their own real email also gets a copy (owner, 2026-11-28).
+    mam_admissions_child_copy($contact, $confirmSubject, $confirmHtml, 'application_confirmation');
     if (!empty($v['policyMode'])) {
         mam_send(
             $toEmail,
