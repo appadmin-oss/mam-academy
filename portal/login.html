@@ -46,6 +46,16 @@
   .forgot-sub-msg{margin-top:14px;padding:12px 14px;border-radius:8px;font-size:0.85rem;display:none;align-items:flex-start;gap:10px;line-height:1.55}
   .forgot-sub-msg.success{display:flex;background:rgba(16,185,129,0.10);border:1px solid rgba(16,185,129,0.4);color:#34D399}
   .forgot-sub-msg.error{display:flex;background:rgba(244,63,94,0.10);border:1px solid rgba(244,63,94,0.4);color:#FB7185}
+  /* "Who's signing in?" — shown only after the password matched several accounts on one address */
+  .pick-list{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:10px}
+  .pick-btn{width:100%;display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.04);color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:56px}
+  .pick-btn:hover,.pick-btn:focus-visible{border-color:var(--gold-bright,#F2A93B);background:rgba(242,169,59,0.08);outline:none}
+  .pick-av{flex:0 0 40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:rgba(242,169,59,0.18);color:var(--gold-bright,#F2A93B)}
+  .pick-who{display:flex;flex-direction:column;gap:2px}
+  .pick-name{font-weight:700}
+  .pick-meta{font-size:0.82rem;opacity:0.75}
+  .field-hint{margin-top:6px;font-size:0.8rem;opacity:0.7}
+  .managed-note{margin-top:14px;font-size:0.85rem;line-height:1.55;opacity:0.85}
 
   /* Subtle entrance for the whole panel */
   @keyframes panelIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
@@ -79,8 +89,9 @@
           <div class="login-error" id="loginError"><i class="fa-solid fa-circle-exclamation"></i><span>Invalid email or password</span></div>
 
           <div class="field">
-            <label for="email">Email</label>
-            <input type="email" id="email" name="email" autocomplete="username" required>
+            <label for="email">Email or username</label>
+            <input type="text" id="email" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" inputmode="email" required aria-describedby="idHint">
+            <div class="field-hint" id="idHint">Children sign in with their username, e.g. MAM-26-0014.</div>
           </div>
 
           <div class="field">
@@ -112,16 +123,30 @@
         </form>
       </div>
 
+      <!-- ============ "Who's signing in?" (same card) ============
+           Shown only after the password matched more than one account on a
+           shared family address, and lists only those accounts. -->
+      <div class="login-panel hidden" id="pickPanel">
+        <h1>Who’s signing in?</h1>
+        <p class="lede">This password opens more than one account on this email. Choose yours.</p>
+        <ul class="pick-list" id="pickList"></ul>
+        <div class="login-error" id="pickError"><i class="fa-solid fa-circle-exclamation"></i><span></span></div>
+        <div class="alt-actions">
+          <button type="button" class="link-inline" id="pickBack"><i class="fa-solid fa-arrow-left" style="margin-right:6px"></i>Back to sign in</button>
+        </div>
+      </div>
+
       <!-- ============ Forgot-password panel (same card) ============ -->
       <div class="login-panel hidden" id="forgotPanel">
         <h1>Reset your password</h1>
-        <p class="lede">Enter your account email. We'll send a one-time link that expires in 60 minutes.</p>
+        <p class="lede">Enter your email or username. We'll send a one-time link that expires in 60 minutes.</p>
 
         <form class="login-form" id="forgotForm" novalidate>
           <div class="field">
-            <label for="forgotEmail">Email</label>
-            <input type="email" id="forgotEmail" autocomplete="email" required>
+            <label for="forgotEmail">Email or username</label>
+            <input type="text" id="forgotEmail" autocomplete="username" autocapitalize="none" spellcheck="false" required>
           </div>
+          <p class="managed-note">A child under 13 cannot reset their own password: their parent or guardian does it from the guardian portal (Children → Reset password), or the academy office does.</p>
 
           <button type="submit" id="forgotBtn"><i class="fa-solid fa-paper-plane"></i>Send reset link</button>
 
@@ -205,16 +230,24 @@
     var remember = $('#remember').checked;
 
     if (!email || !password) {
-      showError('Email and password are required.');
+      showError('Your email or username, and your password, are required.');
       return;
     }
     try { localStorage.setItem('mam.lastEmail', email); } catch (e) {}
 
     setLoading(true);
     window.MAM_API.request('auth/login', {
-      method: 'POST', body: { email: email, password: password, remember: remember }
+      method: 'POST', body: { identifier: email, password: password, remember: remember }
     })
       .then(function (r) {
+        // One password opened several accounts on a shared family address.
+        if (r && r.pick && r.pick_token) { setLoading(false); showPick(r.pick, r.pick_token); return; }
+        goOn(r);
+      })
+      .catch(onLoginError);
+  }
+
+  function goOn(r) {
         var next = new URLSearchParams(location.search).get('next');
         // Avoid open redirects: only honor site-relative paths — a single
         // leading slash. "//evil.com" is protocol-relative and must not pass.
@@ -224,8 +257,9 @@
            account chip pointing at the right portal. Guessing sends a
            guardian to somebody else's. */
         window.location.href = next || r.redirect || '/';
-      })
-      .catch(function (e) {
+  }
+
+  function onLoginError(e) {
         setLoading(false);
         var status = e && e.status;
         var code = e && e.body && e.body.error;
@@ -237,7 +271,8 @@
           return;
         }
         var msg;
-        if (code === 'invalid_credentials')  msg = "We couldn't sign you in with that email & password.";
+        if (code === 'invalid_credentials')  msg = "We couldn't sign you in with that email or username and password.";
+        else if (code === 'pick_expired')    msg = 'That choice expired. Please sign in again.';
         else if (status === 429) {
           // The server sends retry_after in seconds. A locked-out person needs
           // to know whether to wait or to go and do something else; "a few
@@ -252,8 +287,40 @@
         else if (code === 'csrf_invalid')    msg = 'Session expired — please refresh the page and try again.';
         else                                 msg = 'Could not sign you in. Please try again.';
         showError(msg);
-      });
   }
+
+  // ─── "Who's signing in?" ───
+  var pickPanel = $('#pickPanel');
+  var pickList = $('#pickList');
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function showPick(people, token) {
+    pickList.innerHTML = people.map(function (p) {
+      return '<li><button type="button" class="pick-btn" data-uid="' + esc(p.user_id) + '">'
+        + '<span class="pick-av" aria-hidden="true">' + esc(p.initials) + '</span>'
+        + '<span class="pick-who"><span class="pick-name">' + esc(p.name) + '</span>'
+        + '<span class="pick-meta">' + esc(p.kind) + (p.username ? ' · ' + esc(p.username) : '') + '</span></span></button></li>';
+    }).join('');
+    $('#signinPanel').classList.add('hidden');
+    pickPanel.classList.remove('hidden');
+    Array.prototype.forEach.call(pickList.querySelectorAll('.pick-btn'), function (b) {
+      b.addEventListener('click', function () {
+        Array.prototype.forEach.call(pickList.querySelectorAll('.pick-btn'), function (x) { x.disabled = true; });
+        window.MAM_API.request('auth/pick', { method: 'POST', body: { pick_token: token, user_id: Number(b.getAttribute('data-uid')) } })
+          .then(goOn)
+          .catch(function (e) {
+            pickPanel.classList.add('hidden');
+            $('#signinPanel').classList.remove('hidden');
+            onLoginError(e);
+          });
+      });
+    });
+    var first = pickList.querySelector('.pick-btn'); if (first) first.focus();
+  }
+  $('#pickBack').addEventListener('click', function () {
+    pickPanel.classList.add('hidden');
+    $('#signinPanel').classList.remove('hidden');
+    pickList.innerHTML = '';
+  });
 
   // Hand validation to JustValidate when reachable — gets us aria-live
   // errors, focus on the first invalid field, and consistent styling.
@@ -262,7 +329,7 @@
     window.MAM_LOAD_JUSTVALIDATE().then(function (JV) {
       if (!JV) { form.addEventListener('submit', function (e) { e.preventDefault(); doLogin(); }); return; }
       var v = new JV(form, { errorFieldCssClass: 'jv-error', errorLabelCssClass: 'jv-error-label', focusInvalidField: true });
-      v.addField('#email',    [{ rule: 'required', errorMessage: 'Email required' }, { rule: 'email' }])
+      v.addField('#email',    [{ rule: 'required', errorMessage: 'Email or username required' }])
        .addField('#password', [{ rule: 'required', errorMessage: 'Password required' }, { rule: 'minLength', value: 6 }])
        .onSuccess(function (e) { e.preventDefault(); doLogin(); });
     });
@@ -304,11 +371,11 @@
     forgotBtn.disabled = true;
     forgotBtn.innerHTML = '<span class="spinner" style="width:16px;height:16px;border-width:2px"></span><span>Sending…</span>';
 
-    window.MAM_API.request('auth/request-reset', { method: 'POST', body: { email: email } })
+    window.MAM_API.request('auth/request-reset', { method: 'POST', body: { identifier: email } })
       .then(function () {
         forgotBtn.disabled = false;
         forgotBtn.innerHTML = origForgotBtn;
-        forgotMsg.innerHTML = '<i class="fa-solid fa-circle-check"></i><span><strong>Check your inbox.</strong> If that email is on file, you\'ll receive a reset link within a minute. The link expires in 60 minutes.</span>';
+        forgotMsg.innerHTML = '<i class="fa-solid fa-circle-check"></i><span><strong>Check your inbox.</strong> If that account can be reset by email, a link is on its way and expires in 60 minutes. A child\'s account is reset by their parent or guardian from the guardian portal, or by the academy office.</span>';
         forgotMsg.className = 'forgot-sub-msg success';
       })
       .catch(function (e) {

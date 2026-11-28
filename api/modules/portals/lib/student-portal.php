@@ -541,7 +541,10 @@ function mam_sportal_repertoire(int $studentId): array {
  */
 /** The student's own ID card (identity/lib/cards.php). Read-only: claiming one is a POST. */
 function mam_sportal_card(int $studentId): array {
-    return function_exists('mam_card_portal_view') ? mam_card_portal_view($studentId) : ['card' => null, 'eligible' => false];
+    $out = function_exists('mam_card_portal_view') ? mam_card_portal_view($studentId) : ['card' => null, 'eligible' => false];
+    // The username sits with the card: both are how the academy knows you.
+    $out['username'] = function_exists('mam_id_username') ? mam_id_username($studentId) : null;
+    return $out;
 }
 
 function mam_sportal_more(int $studentId): array {

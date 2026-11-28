@@ -21,6 +21,8 @@ mam_ok([
         'role' => $u['role'],
         'roles' => $roles,
         'avatar_url' => $u['avatar_url'],
+        // The system-issued username (identity module): always a way in.
+        'username' => function_exists('mam_id_username') ? mam_id_username((int) $u['id']) : null,
         'must_change_password' => (int)$u['must_change_password'] === 1,
     ],
 ]);

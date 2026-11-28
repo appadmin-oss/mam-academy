@@ -1250,6 +1250,12 @@
       } else {
         html += '<section class="p-card">' + empty('id-card', 'Your card is issued once you are enrolled in a class.') + '</section>';
       }
+      // The system-issued username: always a way to sign in, email or not.
+      if (d.username) {
+        html += '<section class="p-card"><div class="p-label">Your username</div>'
+          + '<p class="p-title p-num">' + esc(d.username) + '</p>'
+          + '<p class="p-caption">Sign in with this or with your email. It never changes.</p></section>';
+      }
       paint(html);
     }).catch(function (err) { paint(backTo('home', 'Home') + h1('Your ID card') + empty('triangle-exclamation', errOf(err, 'Could not load your card.'))); });
   }

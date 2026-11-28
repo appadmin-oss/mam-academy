@@ -416,3 +416,17 @@ $IM_sc = mam_summer_contact(['first_name' => 'Kid', 'dob' => $IM_dob(12), 'email
 t_eq((string) ($IM_sc['child_email'] ?? ''), $IM_mail('sumkid'), 'a summer child with their own email is copied too');
 t_ok(str_contains((string) file_get_contents("$IM_root/api/routes/application.php"), "mam_admissions_child_copy(\$contact, \$confirmSubject"),
     'the application-received confirmation sends the child their copy');
+
+/* ── The pages ─────────────────────────────────────────────────────────── */
+t_group('pages — the sign-in page takes a username, shows the picker, and tells a child who resets');
+
+$IM_login = (string) file_get_contents("$IM_root/portal/login.html");
+t_ok(str_contains($IM_login, 'Email or username') && str_contains($IM_login, "body: { identifier: email, password: password"), 'the sign-in form asks for an email OR username and sends `identifier`');
+t_ok(!str_contains($IM_login, "<input type=\"email\" id=\"email\""), 'and no longer refuses a username as an invalid email');
+t_ok(str_contains($IM_login, 'id="pickPanel"') && str_contains($IM_login, "API.request('auth/pick'"), '"Who\'s signing in?" is a panel that posts the choice to /api/auth/pick');
+t_ok(str_contains($IM_login, "esc(p.name)") && str_contains($IM_login, "esc(p.username)"), 'every picker value is escaped');
+t_ok(str_contains($IM_login, 'A child under 13 cannot reset their own password'), 'the reset panel says who resets a child\'s password');
+$IM_gjs = (string) file_get_contents("$IM_root/assets/js/portal-guardian.js");
+t_ok(str_contains($IM_gjs, 'data-child-reset') && str_contains($IM_gjs, "API.request('parent/child-reset'"), "the guardian portal's child card has Reset password, posting to /api/parent/child-reset");
+t_ok(str_contains($IM_gjs, "Signs in as <strong class=\"p-num\">' + esc(c.username)"), "and shows the child's username, escaped");
+t_ok(str_contains((string) file_get_contents("$IM_root/assets/js/portal-student.js"), "Your username</div>"), 'a learner sees their own username beside their ID card');

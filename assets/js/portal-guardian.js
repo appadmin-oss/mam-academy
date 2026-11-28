@@ -299,7 +299,8 @@
         +   '<div class="p-who-main"><div class="p-name">' + esc(c.student_name) + '</div>'
         +     '<div class="p-caption">'
         +     esc([c.course_name, c.level_name].filter(Boolean).join(', ') || c.cohort_title || (c.relationship || 'guardian'))
-        +     (c.enrollment_ref ? '<br>Student number ' + esc(c.enrollment_ref) : '') + '</div></div>'
+        +     (c.enrollment_ref ? '<br>Student number ' + esc(c.enrollment_ref) : '')
+        +     (c.username ? '<br>Signs in as <strong class="p-num">' + esc(c.username) + '</strong>' : '') + '</div></div>'
         + '</div>'
         + '<div class="p-kpis">' + attTile + bandTile + credTile + '</div>'
         + (band.headline ? '<p class="p-caption p-gap-t">' + esc(band.headline) + '</p>' : '')
@@ -307,6 +308,15 @@
         + 'Open ' + esc(c.student_name) + '’s report</button>'
         + '<button type="button" class="p-action is-alt" data-screen="finance" data-child="' + esc(c.student_id) + '">'
         + 'Fees for ' + esc(c.student_name) + '</button>'
+        /* Identity module: the child's own sign-in. A managed account (under 13)
+           cannot reset itself, so this is how a forgotten password is fixed. */
+        + (c.username && c.can_reset_password
+            ? '<button type="button" class="p-action is-alt" data-child-reset="' + esc(c.student_id) + '">'
+              + 'Reset ' + esc(String(c.student_name).split(/\s+/)[0]) + '’s password</button>'
+              + (c.managed ? '<p class="p-caption p-gap-t">' + esc(String(c.student_name).split(/\s+/)[0])
+                + ' is under 13, so their password is reset by you or the academy office — never by email to them.</p>' : '')
+            : '')
+        + '<div data-reset-slot="' + esc(c.student_id) + '"></div>'
         + '</section>';
     });
     paint(h1('Children') + '<div class="p-stack">' + cards.join('') + '</div>');
@@ -1190,8 +1200,30 @@
     var t = e.target.closest('[data-screen],[data-sheet-open],[data-sheet-close],[data-child],'
       + '[data-thread],[data-reply],[data-consent],[data-channel],[data-plan],[data-pay],'
       + '[data-appeal],[data-ask],[data-bursary],[data-new-thread],[data-compose-cancel],[data-print],[data-transfer-open],[data-transfer-send],'
-      + '[data-text-size],[data-theme-set],[data-toggle],[data-qsend],[data-qcode],[data-qrespond],#signOut');
+      + '[data-text-size],[data-theme-set],[data-toggle],[data-qsend],[data-qcode],[data-qrespond],[data-child-reset],#signOut');
     if (!t) return;
+
+    /* Reset my child's password (POST /api/parent/child-reset). The server
+       checks the scope and mints a single-use LINK — no password is made,
+       typed or emailed. It is emailed to the guardian and shown here, so it
+       can be opened on the child's own device. */
+    if (t.hasAttribute('data-child-reset')) {
+      e.preventDefault();
+      var sid = t.getAttribute('data-child-reset');
+      write(t, API.request('parent/child-reset', { method: 'POST', body: { student_id: Number(sid) } }), function (r) {
+        var slot = document.querySelector('[data-reset-slot="' + sid + '"]');
+        if (!slot || !r || !r.link) return;
+        var safe = /^https?:\/\//i.test(r.link) || r.link.charAt(0) === '/' ? r.link : '';
+        slot.innerHTML = '<div class="p-notice p-gap-t" role="status">'
+          + '<p class="p-body"><strong>Open this link on ' + esc(r.name || 'your child') + '’s device</strong> to choose a new password'
+          + (r.username ? ' for <strong class="p-num">' + esc(r.username) + '</strong>' : '') + '. It works once'
+          + (r.emailed ? ', and we have emailed it to you too.' : '.') + '</p>'
+          + (safe ? '<p class="p-body p-gap-t"><a href="' + esc(safe) + '" rel="noopener">' + esc(safe) + '</a></p>' : '')
+          + '</div>';
+        toast('A reset link is ready.', 'good');
+      });
+      return;
+    }
 
     if (t.id === 'signOut') {
       e.preventDefault();
