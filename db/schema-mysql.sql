@@ -4078,3 +4078,158 @@ ALTER TABLE applications ADD COLUMN fee_waiver TEXT NULL;
 ALTER TABLE summer_applications ADD COLUMN identity_hold TEXT NULL;
 ALTER TABLE summer_applications ADD COLUMN decision_reason TEXT NULL;
 INSERT INTO schema_version (version) VALUES (113) ON DUPLICATE KEY UPDATE version = version;
+
+-- v114 — the identity module (restructure step 5). EXPAND only: new tables
+-- beside users/customers/parent_links, which stay the live authority for
+-- sessions and access. See api/modules/identity/lib/people.php and
+-- docs/live-data-migration-plan.md. Nothing here rewrites an old row.
+CREATE TABLE IF NOT EXISTS people (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  full_name    VARCHAR(255) NOT NULL,
+  given_name   VARCHAR(120) NULL,
+  family_name  VARCHAR(120) NULL,
+  dob          DATE NULL,
+  status       VARCHAR(12) NOT NULL DEFAULT 'active',
+  merged_into  INT NULL,
+  source       VARCHAR(40) NULL,
+  created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT chk_people_status CHECK (status IN ('active','erased','merged')),
+  CONSTRAINT fk_people_merged FOREIGN KEY (merged_into) REFERENCES people(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS contact_points (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  person_id   INT NOT NULL,
+  kind        VARCHAR(12) NOT NULL,
+  value       VARCHAR(190) NOT NULL,
+  value_norm  VARCHAR(190) NOT NULL,
+  verified    TINYINT(1) NOT NULL DEFAULT 0,
+  source      VARCHAR(40) NULL,
+  created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_contact_person (person_id, kind, value_norm),
+  KEY idx_contact_lookup (kind, value_norm),
+  CONSTRAINT chk_contact_kind CHECK (kind IN ('email','phone','whatsapp')),
+  CONSTRAINT fk_contact_person FOREIGN KEY (person_id) REFERENCES people(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS accounts (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  person_id    INT NOT NULL,
+  user_id      INT NULL,
+  username     VARCHAR(32) NOT NULL,
+  login_email  VARCHAR(190) NULL,
+  managed      TINYINT(1) NOT NULL DEFAULT 0,
+  status       VARCHAR(12) NOT NULL DEFAULT 'active',
+  created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_accounts_username (username),
+  UNIQUE KEY uq_accounts_user (user_id),
+  KEY idx_accounts_login_email (login_email),
+  KEY idx_accounts_person (person_id),
+  CONSTRAINT chk_accounts_status CHECK (status IN ('active','closed')),
+  CONSTRAINT fk_accounts_person FOREIGN KEY (person_id) REFERENCES people(id) ON DELETE CASCADE,
+  CONSTRAINT fk_accounts_user   FOREIGN KEY (user_id)   REFERENCES users(id)  ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS memberships (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  person_id   INT NOT NULL,
+  kind        VARCHAR(12) NOT NULL,
+  status      VARCHAR(12) NOT NULL DEFAULT 'active',
+  started_at  DATETIME NULL,
+  ended_at    DATETIME NULL,
+  source      VARCHAR(40) NULL,
+  created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_membership (person_id, kind),
+  CONSTRAINT chk_membership_kind   CHECK (kind IN ('learner','guardian','staff')),
+  CONSTRAINT chk_membership_status CHECK (status IN ('active','ended')),
+  CONSTRAINT fk_membership_person FOREIGN KEY (person_id) REFERENCES people(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS guardianships (
+  id                 INT AUTO_INCREMENT PRIMARY KEY,
+  guardian_person_id INT NOT NULL,
+  learner_person_id  INT NOT NULL,
+  relationship       VARCHAR(32) NOT NULL DEFAULT 'guardian',
+  scope              VARCHAR(16) NOT NULL DEFAULT 'standard',
+  status             VARCHAR(12) NOT NULL DEFAULT 'active',
+  bill_payer         TINYINT(1) NOT NULL DEFAULT 0,
+  starts_on          DATE NULL,
+  ends_on            DATE NULL,
+  review_on          DATE NULL,
+  ended_reason       VARCHAR(120) NULL,
+  consent_note       TEXT NULL,
+  source             VARCHAR(40) NULL,
+  created_by         INT NULL,
+  created_at         DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at         DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_guardianship (guardian_person_id, learner_person_id),
+  KEY idx_guardianship_learner (learner_person_id, status),
+  CONSTRAINT chk_guardianship_scope  CHECK (scope IN ('billing','standard','full')),
+  CONSTRAINT chk_guardianship_status CHECK (status IN ('proposed','active','review','ended')),
+  CONSTRAINT chk_guardianship_self   CHECK (guardian_person_id <> learner_person_id),
+  CONSTRAINT fk_guardianship_guardian FOREIGN KEY (guardian_person_id) REFERENCES people(id) ON DELETE CASCADE,
+  CONSTRAINT fk_guardianship_learner  FOREIGN KEY (learner_person_id)  REFERENCES people(id) ON DELETE CASCADE,
+  CONSTRAINT fk_guardianship_by       FOREIGN KEY (created_by)         REFERENCES users(id)  ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS identity_ref_map (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  old_table   VARCHAR(40) NOT NULL,
+  old_id      INT NOT NULL,
+  person_id   INT NOT NULL,
+  relation    VARCHAR(20) NOT NULL DEFAULT 'same',
+  decided_by  INT NULL,
+  created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_refmap_old (old_table, old_id),
+  KEY idx_refmap_person (person_id),
+  CONSTRAINT fk_refmap_person FOREIGN KEY (person_id)  REFERENCES people(id) ON DELETE CASCADE,
+  CONSTRAINT fk_refmap_by     FOREIGN KEY (decided_by) REFERENCES users(id)  ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS identity_review (
+  id              INT AUTO_INCREMENT PRIMARY KEY,
+  reason          VARCHAR(40) NOT NULL,
+  subject_key     VARCHAR(190) NOT NULL,
+  status          VARCHAR(12) NOT NULL DEFAULT 'open',
+  evidence        MEDIUMTEXT NULL,
+  person_id       INT NULL,
+  other_person_id INT NULL,
+  user_id         INT NULL,
+  customer_id     INT NULL,
+  application_id  INT NULL,
+  decision        VARCHAR(20) NULL,
+  decision_note   TEXT NULL,
+  decided_by      INT NULL,
+  decided_at      DATETIME NULL,
+  created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_idreview_subject (subject_key),
+  KEY idx_idreview_status (status, reason),
+  CONSTRAINT chk_idreview_status CHECK (status IN ('open','decided','dismissed')),
+  CONSTRAINT fk_idreview_person   FOREIGN KEY (person_id)       REFERENCES people(id)    ON DELETE SET NULL,
+  CONSTRAINT fk_idreview_other    FOREIGN KEY (other_person_id) REFERENCES people(id)    ON DELETE SET NULL,
+  CONSTRAINT fk_idreview_user     FOREIGN KEY (user_id)         REFERENCES users(id)     ON DELETE SET NULL,
+  CONSTRAINT fk_idreview_customer FOREIGN KEY (customer_id)     REFERENCES customers(id) ON DELETE SET NULL,
+  CONSTRAINT fk_idreview_by       FOREIGN KEY (decided_by)      REFERENCES users(id)     ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS identity_sequences (
+  scope       VARCHAR(40) NOT NULL PRIMARY KEY,
+  last_value  INT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS identity_pick_tokens (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  token_hash  VARCHAR(64) NOT NULL,
+  user_ids    VARCHAR(255) NOT NULL,
+  remember    TINYINT(1) NOT NULL DEFAULT 1,
+  expires_at  DATETIME NOT NULL,
+  used_at     DATETIME NULL,
+  created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_pick_token (token_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS identity_runs (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  mode         VARCHAR(8) NOT NULL,
+  counts       TEXT NULL,
+  run_by       INT NULL,
+  started_at   DATETIME NULL,
+  finished_at  DATETIME NULL,
+  CONSTRAINT chk_idrun_mode CHECK (mode IN ('report','apply')),
+  CONSTRAINT fk_idrun_by FOREIGN KEY (run_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_version (version) VALUES (114) ON DUPLICATE KEY UPDATE version = version;

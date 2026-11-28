@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 113;
+const MAM_SCHEMA_TARGET = 114;
 
 /**
  * Open (and cache) the PDO connection.
@@ -4399,6 +4399,156 @@ function mam_db_migrate(PDO $db): void {
             ALTER TABLE applications ADD COLUMN fee_waiver TEXT;
             ALTER TABLE summer_applications ADD COLUMN identity_hold TEXT;
             ALTER TABLE summer_applications ADD COLUMN decision_reason TEXT;
+        ",
+        // v114 — the identity module (restructure step 5, docs/restructure-plan
+        // §2.1, docs/live-data-migration-plan.md). EXPAND only: new tables beside
+        // users/customers/parent_links, which stay the live authority for
+        // sessions and access. Nothing here rewrites an old row.
+        //  • people: one row per human, the name exactly as typed, DOB. A person
+        //    is never keyed by an address. `merged_into` is set only by a
+        //    reviewer's decision (identity_review), never by a script.
+        //  • contact_points: email / phone / whatsapp, NOT unique across people,
+        //    so a family inbox can sit on several. A `@no-email.invalid`
+        //    placeholder is never a contact point.
+        //  • accounts: one per person who signs in, 1:1 with a users row (users
+        //    stays the auth/session table). `username` is system-issued
+        //    (MAM-26-0014), unique and never reused (identity_sequences is the
+        //    counter, so a deleted account cannot free its number). `login_email`
+        //    is optional and may be shared; `managed` = under 13, no
+        //    self-service recovery.
+        //  • memberships: learner / guardian / staff; one person can be all three.
+        //  • guardianships: guardian person -> learner person, scope
+        //    (billing/standard/full, parent_links.access_scope semantics),
+        //    bill payer, dates, and review_on (the learner's 18th birthday):
+        //    at 18 a guardianship goes to `review`, never silently on.
+        //  • identity_ref_map: old table + old id -> person, so links keep
+        //    resolving after the switch.
+        //  • identity_review: the queue. Everything the copy cannot decide is a
+        //    row here with its evidence; nothing is applied until a person decides.
+        //  • identity_pick_tokens: "Who's signing in?" — a short-lived, single-use
+        //    token naming only the accounts whose password matched.
+        //  • identity_runs: every copy run (report or apply) and its counts.
+        114 => "
+            CREATE TABLE IF NOT EXISTS people (
+              id           INTEGER PRIMARY KEY AUTOINCREMENT,
+              full_name    TEXT NOT NULL,
+              given_name   TEXT,
+              family_name  TEXT,
+              dob          TEXT,
+              status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','erased','merged')),
+              merged_into  INTEGER REFERENCES people(id) ON DELETE SET NULL,
+              source       TEXT,
+              created_at   TEXT DEFAULT CURRENT_TIMESTAMP,
+              updated_at   TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS contact_points (
+              id          INTEGER PRIMARY KEY AUTOINCREMENT,
+              person_id   INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+              kind        TEXT NOT NULL CHECK (kind IN ('email','phone','whatsapp')),
+              value       TEXT NOT NULL,
+              value_norm  TEXT NOT NULL,
+              verified    INTEGER NOT NULL DEFAULT 0,
+              source      TEXT,
+              created_at  TEXT DEFAULT CURRENT_TIMESTAMP,
+              UNIQUE (person_id, kind, value_norm)
+            );
+            CREATE INDEX IF NOT EXISTS idx_contact_lookup ON contact_points(kind, value_norm);
+            CREATE TABLE IF NOT EXISTS accounts (
+              id           INTEGER PRIMARY KEY AUTOINCREMENT,
+              person_id    INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+              user_id      INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+              username     TEXT NOT NULL UNIQUE,
+              login_email  TEXT,
+              managed      INTEGER NOT NULL DEFAULT 0,
+              status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','closed')),
+              created_at   TEXT DEFAULT CURRENT_TIMESTAMP,
+              updated_at   TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_accounts_login_email ON accounts(login_email);
+            CREATE INDEX IF NOT EXISTS idx_accounts_person ON accounts(person_id);
+            CREATE TABLE IF NOT EXISTS memberships (
+              id          INTEGER PRIMARY KEY AUTOINCREMENT,
+              person_id   INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+              kind        TEXT NOT NULL CHECK (kind IN ('learner','guardian','staff')),
+              status      TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','ended')),
+              started_at  TEXT,
+              ended_at    TEXT,
+              source      TEXT,
+              created_at  TEXT DEFAULT CURRENT_TIMESTAMP,
+              UNIQUE (person_id, kind)
+            );
+            CREATE TABLE IF NOT EXISTS guardianships (
+              id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+              guardian_person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+              learner_person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+              relationship       TEXT NOT NULL DEFAULT 'guardian',
+              scope              TEXT NOT NULL DEFAULT 'standard' CHECK (scope IN ('billing','standard','full')),
+              status             TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('proposed','active','review','ended')),
+              bill_payer         INTEGER NOT NULL DEFAULT 0,
+              starts_on          TEXT,
+              ends_on            TEXT,
+              review_on          TEXT,
+              ended_reason       TEXT,
+              consent_note       TEXT,
+              source             TEXT,
+              created_by         INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              created_at         TEXT DEFAULT CURRENT_TIMESTAMP,
+              updated_at         TEXT DEFAULT CURRENT_TIMESTAMP,
+              CHECK (guardian_person_id <> learner_person_id),
+              UNIQUE (guardian_person_id, learner_person_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_guardianship_learner ON guardianships(learner_person_id, status);
+            CREATE TABLE IF NOT EXISTS identity_ref_map (
+              id          INTEGER PRIMARY KEY AUTOINCREMENT,
+              old_table   TEXT NOT NULL,
+              old_id      INTEGER NOT NULL,
+              person_id   INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+              relation    TEXT NOT NULL DEFAULT 'same',
+              decided_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              created_at  TEXT DEFAULT CURRENT_TIMESTAMP,
+              UNIQUE (old_table, old_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_refmap_person ON identity_ref_map(person_id);
+            CREATE TABLE IF NOT EXISTS identity_review (
+              id              INTEGER PRIMARY KEY AUTOINCREMENT,
+              reason          TEXT NOT NULL,
+              subject_key     TEXT NOT NULL UNIQUE,
+              status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','decided','dismissed')),
+              evidence        TEXT,
+              person_id       INTEGER REFERENCES people(id) ON DELETE SET NULL,
+              other_person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+              user_id         INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              customer_id     INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+              application_id  INTEGER,
+              decision        TEXT,
+              decision_note   TEXT,
+              decided_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              decided_at      TEXT,
+              created_at      TEXT DEFAULT CURRENT_TIMESTAMP,
+              updated_at      TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_idreview_status ON identity_review(status, reason);
+            CREATE TABLE IF NOT EXISTS identity_sequences (
+              scope       TEXT PRIMARY KEY,
+              last_value  INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS identity_pick_tokens (
+              id          INTEGER PRIMARY KEY AUTOINCREMENT,
+              token_hash  TEXT NOT NULL UNIQUE,
+              user_ids    TEXT NOT NULL,
+              remember    INTEGER NOT NULL DEFAULT 1,
+              expires_at  TEXT NOT NULL,
+              used_at     TEXT,
+              created_at  TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS identity_runs (
+              id           INTEGER PRIMARY KEY AUTOINCREMENT,
+              mode         TEXT NOT NULL CHECK (mode IN ('report','apply')),
+              counts       TEXT,
+              run_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              started_at   TEXT,
+              finished_at  TEXT
+            );
         ",
     ];
 
