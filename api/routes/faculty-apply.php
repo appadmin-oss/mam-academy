@@ -68,6 +68,10 @@ if ($v['errors']) mam_fail('validation', 422, ['fields' => $v['errors']]);
 
 $id = mam_faculty_application_save($email, $v, mam_client_ip());
 if ($inv) mam_faculty_consume((int)$inv['id']);     // single-use: this link is now dead
+// The admissions model (schema v115): this application's header, choices and
+// people, beside the old row. Dual-write: logged, never fails the submission.
+try { mam_adm_capture('instructor_applications', (int) $id); }
+catch (Throwable $e) { mam_log('warn', 'admission_capture_failed', ['table' => 'instructor_applications', 'err' => $e->getMessage()]); }
 
 mam_after_response(function () use ($email, $v, $id) {
     // The console's Faculty applications screen (the old ?v=users#faculty link
@@ -128,7 +132,8 @@ mam_after_response(function () use ($email, $v, $id) {
             'body' => "<h2 style='font-family:Georgia,serif;margin:0 0 12px;font-size:20px'>Thank you, " . htmlspecialchars($name) . "</h2>"
                 . "<p style='margin:0 0 10px'>Your instructor application (reference <strong>FAC-{$id}</strong>) is with our faculty panel. The panel meets every candidate before an offer, and <strong>we will email you a time for your interview</strong>. There is nothing to book.</p>"
                 . "<p style='margin:0 0 10px;font-size:14px;color:#6B5B49'>Because you would be teaching children, an offer follows safer-recruitment checks: we take up both references and confirm your clearances before any teaching begins.</p>"
-                . "<p style='margin:0 0 10px;font-size:14px;color:#6B5B49'>We have also sent you the <strong>" . htmlspecialchars(MAM_POLICY_INSTRUCTOR_TITLE) . "</strong> in a separate email — the policy you agreed to when you applied. Please keep it.</p>"]),
+                . "<p style='margin:0 0 10px;font-size:14px;color:#6B5B49'>We have also sent you the <strong>" . htmlspecialchars(MAM_POLICY_INSTRUCTOR_TITLE) . "</strong> in a separate email — the policy you agreed to when you applied. Please keep it.</p>"
+                . mam_adm_email_status_block_for('instructor_applications', (int) $id)]),
         'faculty_application_ack', true);
 });
 

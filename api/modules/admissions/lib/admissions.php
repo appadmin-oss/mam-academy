@@ -65,8 +65,26 @@ function mam_admissions_can_transition(string $from, string $to): bool {
  * Move an application through the admissions pipeline (enforced + audited).
  * Idempotent on the current status. Throws application_not_found /
  * illegal_transition. Returns ['ok','changed','from','to'].
+ *
+ * Since the admissions model (schema v115) this is the OLD column's writer plus
+ * a follow: the header in admission_applications is brought into step
+ * (mam_adm_follow), so settlement, the refund, the invoice expiry sweep and
+ * app_delete keep working unchanged and the new model never drifts.
+ * $o['closed_reason'] says why a 'cancelled' closes (withdrawn / declined …)
+ * when the caller knows.
  */
-function mam_admissions_transition(int $appId, string $to, ?int $by = null, ?string $reason = null): array {
+function mam_admissions_transition(int $appId, string $to, ?int $by = null, ?string $reason = null, array $o = []): array {
+    $res = mam_admissions_legacy_write($appId, $to, $by, $reason);
+    if ($res['changed'] && function_exists('mam_adm_follow')) mam_adm_follow('applications', $appId, $by, $reason, $o);
+    return $res;
+}
+
+/**
+ * The old `applications.status` write alone, with its application_events row —
+ * the year-round half of mam_adm_transition()'s compatibility copy. Anything
+ * else calls mam_admissions_transition() (which also keeps the header in step).
+ */
+function mam_admissions_legacy_write(int $appId, string $to, ?int $by = null, ?string $reason = null): array {
     $row = mam_db_row('SELECT status FROM applications WHERE id = ?', [$appId]);
     if (!$row) throw new RuntimeException('application_not_found');
     $from = (string)$row['status'];

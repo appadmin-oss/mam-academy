@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 114;
+const MAM_SCHEMA_TARGET = 115;
 
 /**
  * Open (and cache) the PDO connection.
@@ -4542,6 +4542,157 @@ function mam_db_migrate(PDO $db): void {
               created_at  TEXT DEFAULT CURRENT_TIMESTAMP
             );
             CREATE TABLE IF NOT EXISTS identity_runs (
+              id           INTEGER PRIMARY KEY AUTOINCREMENT,
+              mode         TEXT NOT NULL CHECK (mode IN ('report','apply')),
+              counts       TEXT,
+              run_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              started_at   TEXT,
+              finished_at  TEXT
+            );
+        ",
+        // v115 — the admissions model (restructure §5, docs/live-data-migration-plan.md
+        // "Admissions"). EXPAND only: new tables beside applications /
+        // summer_applications / scholarship_applications / instructor_applications,
+        // which stay the old source (strangler) and keep their status columns in
+        // step. Why a new header table and not more columns on `applications`:
+        // 84 queries in 45 files read `applications` as "a year-round student
+        // application" (finance, payments, the identity copy, the enrol backlog,
+        // console counts, the v2 ETL). Copying summer, scholarship and instructor
+        // rows into it would change every one of them at once, which is exactly
+        // the switch an expand must not make. The header is read only by new code.
+        //  • admission_applications: one row per way in, keyed (source_table,
+        //    source_id) — the map back to the old row is the row itself. `kind`,
+        //    the applicant and submitting PERSON (identity module), relationship,
+        //    the intake, per-kind extras as answers_json, and ONE stage machine
+        //    (draft → submitted → under_review → assessment → decision_made →
+        //    offer_accepted → enrolled | closed with a reason).
+        //  • application_choices: course / level (NULL = the assessment sets it) /
+        //    programme / choice_rank (`rank` is reserved on MySQL 8) / mode; no course + needs_assessment for an
+        //    instrument that is not a course. Grand is ONE choice row.
+        //  • admission_events: every stage move (application_events keeps the
+        //    year-round history too; its application_id cannot hold other kinds).
+        //  • admission_decisions: outcome, placement, aid, the reason the family
+        //    reads, who/when, expiry, acceptance; earlier decisions are kept
+        //    (superseded_at), the current one has it NULL.
+        //  • admission_notices: the family-notification outbox (queued → sent /
+        //    failed), so a failed message is retried rather than lost.
+        //  • admission_review: what the copy would not decide, with its evidence.
+        //  • admission_runs: every copy run (report or apply) and its counts.
+        115 => "
+            CREATE TABLE IF NOT EXISTS admission_applications (
+              id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+              kind                   TEXT NOT NULL CHECK (kind IN ('student','summer','scholarship','bursary','instructor')),
+              reference              TEXT NOT NULL UNIQUE,
+              source_table           TEXT NOT NULL,
+              source_id              INTEGER NOT NULL,
+              applicant_person_id    INTEGER REFERENCES people(id) ON DELETE SET NULL,
+              submitted_by_person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+              relationship           TEXT CHECK (relationship IN ('self','guardian')),
+              applicant_name         TEXT,
+              applicant_email        TEXT,
+              guardian_name          TEXT,
+              guardian_email         TEXT,
+              applicant_dob          TEXT,
+              intake_term_id         INTEGER REFERENCES academic_terms(id) ON DELETE SET NULL,
+              intake_label           TEXT,
+              answers_json           TEXT,
+              stage                  TEXT NOT NULL DEFAULT 'submitted'
+                                     CHECK (stage IN ('draft','submitted','under_review','assessment','decision_made','offer_accepted','enrolled','closed')),
+              closed_reason          TEXT CHECK (closed_reason IN ('declined','withdrawn','expired','duplicate','not_this_intake')),
+              duplicate_of           INTEGER REFERENCES admission_applications(id) ON DELETE SET NULL,
+              legacy_status          TEXT,
+              needs_assessment       INTEGER NOT NULL DEFAULT 0,
+              fee_invoice_id         INTEGER REFERENCES fee_invoices(id) ON DELETE SET NULL,
+              submitted_at           TEXT,
+              stage_at               TEXT,
+              created_at             TEXT DEFAULT CURRENT_TIMESTAMP,
+              updated_at             TEXT DEFAULT CURRENT_TIMESTAMP,
+              UNIQUE (source_table, source_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_adm_kind_stage ON admission_applications(kind, stage);
+            CREATE INDEX IF NOT EXISTS idx_adm_person ON admission_applications(applicant_person_id);
+            CREATE INDEX IF NOT EXISTS idx_adm_applicant_email ON admission_applications(applicant_email);
+            CREATE INDEX IF NOT EXISTS idx_adm_guardian_email ON admission_applications(guardian_email);
+            CREATE TABLE IF NOT EXISTS application_choices (
+              id               INTEGER PRIMARY KEY AUTOINCREMENT,
+              admission_id     INTEGER NOT NULL REFERENCES admission_applications(id) ON DELETE CASCADE,
+              choice_rank      INTEGER NOT NULL DEFAULT 1,
+              course_id        INTEGER REFERENCES courses(id) ON DELETE SET NULL,
+              level_id         INTEGER REFERENCES levels(id) ON DELETE SET NULL,
+              programme_id     INTEGER REFERENCES programs(id) ON DELETE SET NULL,
+              mode             TEXT,
+              expression       TEXT,
+              instrument_text  TEXT,
+              needs_assessment INTEGER NOT NULL DEFAULT 0,
+              UNIQUE (admission_id, choice_rank)
+            );
+            CREATE TABLE IF NOT EXISTS admission_events (
+              id            INTEGER PRIMARY KEY AUTOINCREMENT,
+              admission_id  INTEGER NOT NULL REFERENCES admission_applications(id) ON DELETE CASCADE,
+              from_stage    TEXT,
+              to_stage      TEXT NOT NULL,
+              closed_reason TEXT,
+              what          TEXT NOT NULL DEFAULT 'stage',
+              reason        TEXT,
+              actor_id      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              created_at    TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_adm_events ON admission_events(admission_id, id);
+            CREATE TABLE IF NOT EXISTS admission_decisions (
+              id                INTEGER PRIMARY KEY AUTOINCREMENT,
+              admission_id      INTEGER NOT NULL REFERENCES admission_applications(id) ON DELETE CASCADE,
+              outcome           TEXT NOT NULL CHECK (outcome IN ('offer','waitlist','decline')),
+              course_id         INTEGER REFERENCES courses(id) ON DELETE SET NULL,
+              level_id          INTEGER REFERENCES levels(id) ON DELETE SET NULL,
+              programme_id      INTEGER REFERENCES programs(id) ON DELETE SET NULL,
+              cohort_id         INTEGER REFERENCES cohorts(id) ON DELETE SET NULL,
+              aid_kind          TEXT CHECK (aid_kind IN ('scholarship','bursary','sibling','waiver')),
+              aid_pct           REAL,
+              aid_amount        TEXT,
+              aid_note          TEXT,
+              reason_for_family TEXT,
+              decided_by        INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              decided_at        TEXT NOT NULL,
+              expires_at        TEXT,
+              accepted_at       TEXT,
+              superseded_at     TEXT,
+              source            TEXT,
+              created_at        TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_adm_decisions ON admission_decisions(admission_id, superseded_at);
+            CREATE TABLE IF NOT EXISTS admission_notices (
+              id            INTEGER PRIMARY KEY AUTOINCREMENT,
+              admission_id  INTEGER NOT NULL REFERENCES admission_applications(id) ON DELETE CASCADE,
+              event_id      INTEGER,
+              template      TEXT NOT NULL,
+              to_email      TEXT,
+              status        TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','sent','failed','skipped')),
+              attempts      INTEGER NOT NULL DEFAULT 0,
+              last_error    TEXT,
+              sent_at       TEXT,
+              created_at    TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_adm_notices ON admission_notices(status, id);
+            CREATE INDEX IF NOT EXISTS idx_adm_notices_app ON admission_notices(admission_id, template);
+            CREATE TABLE IF NOT EXISTS admission_review (
+              id            INTEGER PRIMARY KEY AUTOINCREMENT,
+              reason        TEXT NOT NULL,
+              subject_key   TEXT NOT NULL UNIQUE,
+              status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','decided','dismissed')),
+              evidence      TEXT,
+              admission_id  INTEGER REFERENCES admission_applications(id) ON DELETE SET NULL,
+              other_admission_id INTEGER REFERENCES admission_applications(id) ON DELETE SET NULL,
+              source_table  TEXT,
+              source_id     INTEGER,
+              decision      TEXT,
+              decision_note TEXT,
+              decided_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              decided_at    TEXT,
+              created_at    TEXT DEFAULT CURRENT_TIMESTAMP,
+              updated_at    TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_adm_review ON admission_review(status, reason);
+            CREATE TABLE IF NOT EXISTS admission_runs (
               id           INTEGER PRIMARY KEY AUTOINCREMENT,
               mode         TEXT NOT NULL CHECK (mode IN ('report','apply')),
               counts       TEXT,

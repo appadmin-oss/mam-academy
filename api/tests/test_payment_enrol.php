@@ -40,8 +40,12 @@ t_ok(isset($reg['payment_provision']) && $reg['payment_provision'] !== $reg['pay
 
 $pay = (string) file_get_contents(dirname(__DIR__) . '/modules/finance/lib/payments.php');
 t_ok(strpos($pay, "mam_automation_on('payment_enrol')") !== false, 'settlement honours the flag');
-t_ok(strpos($pay, 'mam_enrol_complete($appId, [], null)') !== false,
+// Since the admissions model (v115) the one implementation is the conversion
+// writer, which runs mam_enrol_complete() for a year-round application.
+t_ok(strpos($pay, "mam_admission_convert(mam_adm_ensure('applications', \$appId), ['via' => 'payment', 'actor' => null])") !== false,
     'settlement delegates to the one enrolment implementation');
+t_ok(strpos((string) file_get_contents(dirname(__DIR__) . '/modules/admissions/lib/admission-convert.php'), 'mam_enrol_complete($appId, $ov, $by)') !== false,
+    '…which runs mam_enrol_complete() for a year-round application');
 // null, never 0 — enrolment_events.actor_id is a users(id) FK under
 // PRAGMA foreign_keys = ON, and 0 silently destroys the audit row.
 t_ok(strpos($pay, 'null actor: a system action, never 0 (FK)') !== false,

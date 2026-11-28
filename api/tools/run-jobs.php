@@ -114,6 +114,18 @@ $step('identity_copy', function () {
         $r['mode'], $r['delta']['people'] ?? 0, $r['delta']['accounts'] ?? 0, $r['delta']['guardianships'] ?? 0, $r['after']['review_open'] ?? 0);
 });
 
+// The admissions copy (restructure §5, admission-copy.php), gated the same two
+// ways: the `admission_copy` automation and `admission_copy_mode` (ships
+// `report`). Runs after the identity copy, whose people it keys on. Also
+// retries family letters the outbox could not send.
+$step('admission_copy', function () {
+    if (!function_exists('mam_adm_copy_sweep')) return;
+    $r = mam_adm_copy_sweep();
+    if ($r === null) { echo "admissions : off\n"; return; }
+    printf("admissions : mode %s, applications +%d, followed %d, review open %d, letters retried %d\n",
+        $r['mode'], $r['delta']['applications'] ?? 0, $r['notes']['followed'] ?? 0, $r['after']['review_open'] ?? 0, $r['notices_retried'] ?? 0);
+});
+
 // NDPA retention. Gated twice on purpose: the `data_retention` automation says
 // whether to scan at all, and `dp_retention_mode` (shipped as `report`) says
 // whether anything is allowed to act on the result. In `report` this line prints

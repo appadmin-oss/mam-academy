@@ -55,6 +55,13 @@
     gate.hidden = true; payCard.hidden = false;
     document.getElementById('tuHi').textContent = (r.name ? 'Hi ' + r.name + ', ' : '') + 'your tuition';
     document.getElementById('tuSub').innerHTML = 'Reference <strong>' + esc(r.reference) + '</strong>' + (r.pathway ? ' &middot; ' + esc(r.pathway) : '');
+    if (r.pay_by_invoice) {
+      document.getElementById('tuAmt').textContent = 'Invoice';
+      document.getElementById('tuCur').textContent = String(r.invoice || '');
+      document.querySelector('.tu-pay').style.display = 'none';
+      status('This place is billed on invoice ' + esc(r.invoice || '') + '. Pay it in the family portal under Fees. <a href="/portal/login" style="color:#211A13;text-decoration:underline">Sign in →</a>', 'ok');
+      return;
+    }
     if (r.already_paid) {
       document.getElementById('tuAmt').textContent = 'Paid';
       document.getElementById('tuCur').textContent = 'Thank you';
@@ -88,6 +95,7 @@
     window.MAM_API.initializePayment({ reference: ref, provider: provider, purpose: 'tuition' })
       .then(function (init) {
         if (init.already_paid) { status('Your tuition is already settled. <a href="/portal/login" style="color:#211A13">Sign in →</a>', 'ok'); setBusy(false); return; }
+        if (init.pay_by_invoice) { status('This place is billed on invoice ' + esc(init.invoice || '') + '. Pay it in the family portal under Fees. <a href="/portal/login" style="color:#211A13">Sign in →</a>', 'ok'); setBusy(false); return; }
         if (window.MAM_CCY && (provider === 'paystack' || provider === 'flutterwave')) {
           var note = MAM_CCY.settlementNote(init); if (note) status(note, 'ok');
         }

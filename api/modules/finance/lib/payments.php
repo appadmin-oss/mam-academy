@@ -480,9 +480,12 @@ function mam_payment_settle_tuition(int $appId): ?string {
         //     read that as 0 and quietly did nothing further — a paid applicant
         //     whose class was full got silence.
         //
-        // mam_enrol_complete() is the one implementation of account → course →
-        // cohort → instructor → application status, and it is the same code the
-        // admin screen runs, so both paths cannot drift apart again.
+        // mam_admission_convert() is the one writer of an enrolment (the
+        // admissions model, schema v115): it runs mam_enrol_complete() — account →
+        // course → cohort → instructor → application status — then the identity
+        // sync, the card and the stage. It is the same code the admin screen, the
+        // Auditer placement and summer run, so the paths cannot drift apart again.
+        // The tuition was paid here, on the application, so it issues no invoice.
         //
         // Gated by its own automation: provisioning gives someone a login,
         // enrolling puts them in a class, and an academy may want the first
@@ -491,7 +494,7 @@ function mam_payment_settle_tuition(int $appId): ?string {
             && (!function_exists('mam_automation_on') || mam_automation_on('payment_enrol'))) {
             if (function_exists('mam_automation_touch')) mam_automation_touch('payment_enrol');
             try {
-                $done = mam_enrol_complete($appId, [], null);   // null actor: a system action, never 0 (FK)
+                $done = mam_admission_convert(mam_adm_ensure('applications', $appId), ['via' => 'payment', 'actor' => null]);   // null actor: a system action, never 0 (FK)
                 if ($done['ok']) {
                     mam_audit('auto_enroll', 'application', $appId, [
                         'student_id' => $studentId,

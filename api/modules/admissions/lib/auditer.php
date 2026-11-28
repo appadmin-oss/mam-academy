@@ -140,11 +140,12 @@ function mam_auditer_record(int $customerId, string $recommendedPathway, array $
         $appRow = mam_db_row("SELECT id FROM applications WHERE customer_id = ? AND status NOT IN ('cancelled','expired') ORDER BY id DESC LIMIT 1", [$customerId]);
         $appId = $appRow ? (int) $appRow['id'] : 0;
     }
-    if ($appId > 0 && function_exists('mam_enrol_complete')) {
+    if ($appId > 0 && function_exists('mam_admission_convert')) {
         $ov = ['course' => $courseCode, 'level' => $levelCode];
         if ($programCode !== null) $ov['programme'] = $programCode;
         try {
-            $done = mam_enrol_complete($appId, $ov, $auditedBy);
+            // The one conversion writer (mam_admission_convert → mam_enrol_complete).
+            $done = mam_admission_convert(mam_adm_ensure('applications', $appId), ['overrides' => $ov, 'actor' => $auditedBy, 'via' => 'auditer']);
             $course = array_values(array_filter($done['steps'], fn($st) => ($st['step'] ?? '') === 'course'))[0] ?? null;
             $out['enrolled'] = $done['ok'] && $course && !empty($course['ok']);
             $out['enrollment_id'] = (int) ($course['enrolment_id'] ?? 0) ?: null;

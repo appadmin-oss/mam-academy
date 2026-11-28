@@ -222,7 +222,8 @@ t_ok(str_contains($UX_ad, "<option value=\"\"<?= \$pick('programme') === '' ? ' 
 t_ok(str_contains($UX_ad, "'No payment recorded'") && str_contains($UX_ad, 'name="confirm_enrol" value="1" required'), 'the payment status is shown and must be confirmed');
 $UX_idx = ux_code($UX_root . '/admin/index.php');
 $UX_eAt = strpos($UX_idx, "\$action === 'enrol_complete'");
-t_ok($UX_eAt !== false && strpos($UX_idx, "empty(\$_POST['confirm_enrol'])", $UX_eAt) < strpos($UX_idx, 'mam_enrol_complete(', $UX_eAt),
+// The handler enrols through the one conversion writer since the admissions model (v115).
+t_ok($UX_eAt !== false && strpos($UX_idx, "empty(\$_POST['confirm_enrol'])", $UX_eAt) < strpos($UX_idx, 'mam_admission_convert(', $UX_eAt),
     'the handler refuses an unconfirmed enrolment before doing anything');
 $UX_adC = (int) mam_db_insert('customers', ['first_name' => 'Grown', 'last_name' => 'Up', 'email' => 'ux.adult@test.local', 'dob' => '1990-05-01']);
 $UX_adA = (int) mam_db_insert('applications', ['reference' => 'MAM-UXADULT', 'customer_id' => $UX_adC, 'status' => 'submitted', 'pathway' => 'standard', 'program' => 'performance', 'program_track' => 'KTAMS', 'total_usd' => 5]);

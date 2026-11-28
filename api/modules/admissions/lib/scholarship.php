@@ -140,7 +140,8 @@ function mam_scholarship_notify(string $reference): array {
             'body' => "<h2 style='font-family:Georgia,serif;margin:0 0 14px;font-size:22px;color:#1A120B'>Thank you, " . $h($first) . '.</h2>'
                 . $p('We have your application to the ' . MAM_SCHOLARS_NAME . '. Your reference is <strong>' . $h($row['reference']) . '</strong>.')
                 . $p('A committee reads every application in full. The requirements we published are guidance, not a pass-or-fail test, and your MAM Auditer assessment informs the decision but never makes it. We will write to you with the outcome.')
-                . $p("You can check where it stands at any time: <a href='" . $h($base . '/status?ref=' . rawurlencode((string) $row['reference'])) . "' style='color:#B8721B;font-weight:600'>your application status</a>, with this reference and this email address.")]),
+                . (($blk = mam_adm_email_status_block_for('scholarship_applications', (int) $row['id'])) !== '' ? $blk
+                    : $p("You can check where it stands at any time: <a href='" . $h($base . '/status?ref=' . rawurlencode((string) $row['reference'])) . "' style='color:#B8721B;font-weight:600'>your application status</a>, with this reference and this email address."))]),
         'scholarship_confirmation', true);
     $notify = (string) mam_env('NOTIFY_EMAIL', '');
     if ($notify !== '') {

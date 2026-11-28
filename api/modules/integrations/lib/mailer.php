@@ -1403,6 +1403,10 @@ function mam_email_application_confirmation(array $app, array $customer, ?array 
       .   '</p>'
       . '</td></tr>'
 
+      // ── Where it stands: the same steps as /status (the admissions model
+      //    builds it; the caller passes it in so this module needs none of it).
+      . (trim((string) ($opts['status_block'] ?? '')) !== '' ? '<tr><td class="px" style="padding:28px 44px 0">' . $opts['status_block'] . '</td></tr>' : '')
+
       // ── Documents: links to the web-viewable invoice + policy (NOT attached
       //    as .html which most mail clients render as source code).
       . '<tr><td class="px" style="padding:36px 44px 0">'
@@ -2245,7 +2249,7 @@ function mam_email_policy_instructor(string $signedName, string $reference, stri
  * Summer programme application confirmation email.
  * Sent immediately after POST /api/summer/apply succeeds.
  */
-function mam_email_summer_confirmation(array $app): string {
+function mam_email_summer_confirmation(array $app, string $statusBlock = ''): string {
     $name     = htmlspecialchars(trim($app['first_name'] ?? '') . ' ' . trim($app['last_name'] ?? ''), ENT_QUOTES);
     $ref      = htmlspecialchars((string)($app['reference'] ?? ''), ENT_QUOTES);
     $prog     = htmlspecialchars(mam_setting('summer_prog_name', 'MAM Summer Music Camp'), ENT_QUOTES);
@@ -2284,15 +2288,16 @@ function mam_email_summer_confirmation(array $app): string {
         and our team will be in touch soon to confirm your spot.
       </p>
       " . ($detailRows ? "<table role='presentation' cellpadding='0' cellspacing='0' border='0' style='width:100%;border-top:1px solid #F0E4D0;border-bottom:1px solid #F0E4D0;margin-bottom:22px;padding:8px 0'>$detailRows</table>" : '') . "
+      " . ($statusBlock !== '' ? $statusBlock : "
       <p style='color:#7A5C3D;font-size:13px;margin:0 0 8px'>What happens next:</p>
       <ol style='margin:0 0 22px;padding-left:18px;color:#1A120B;font-size:13px;line-height:1.8'>
-        <li>Our team reviews your application (usually within 2–3 business days).</li>
-        <li>You'll receive a confirmation email with your spot details.</li>
-        <li>Further instructions (schedule, what to bring, etc.) follow closer to the start date.</li>
+        <li>Our team reviews your application.</li>
+        <li>We email you the decision: a confirmed place, a waiting-list place, or the reason we cannot offer one.</li>
+        <li>Once enrolled, the schedule and how to sign in follow.</li>
       </ol>
       <p style='margin:0 0 16px'>
         <a href='$statusUrl?ref=" . rawurlencode($ref) . "' style='display:inline-block;background:linear-gradient(135deg,#E08A1A,#FBBF24);color:#1A120B;font-weight:800;font-size:14px;padding:12px 24px;border-radius:8px;text-decoration:none'>Check application status →</a>
-      </p>
+      </p>") . "
       $contactBlock
       <p style='margin:24px 0 0;color:#7A5C3D;font-size:13px'>MAM Academy — Music, Arts, Mystery</p>
     ";

@@ -163,7 +163,8 @@ $AF_w = json_decode((string) mam_db_row('SELECT fee_waiver FROM applications WHE
 t_eq($AF_w['reason'] ?? null, 'MAM Scholar — fee covered', 'the waiver is recorded on the application');
 t_ok(mam_enrol_fee_settled(mam_db_row('SELECT * FROM applications WHERE id = ?', [$AF_wa])), 'and counts as settled from then on');
 $AF_ec = substr($AF_idx, (int) strpos($AF_idx, "if (\$action === 'enrol_complete')"), 4000);
-t_ok(strpos($AF_ec, "empty(\$_POST['waive_fee'])") !== false && strpos($AF_ec, "empty(\$_POST['waive_fee'])") < strpos($AF_ec, 'mam_enrol_complete('),
+// Enrolling goes through the one conversion writer since the admissions model (v115).
+t_ok(strpos($AF_ec, "empty(\$_POST['waive_fee'])") !== false && strpos($AF_ec, "empty(\$_POST['waive_fee'])") < strpos($AF_ec, 'mam_admission_convert('),
     'Complete enrolment refuses an unpaid fee without the waiver, before enrolling');
 
 /* ── 6 ─────────────────────────────────────────────────────────────────── */

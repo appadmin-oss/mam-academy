@@ -746,6 +746,10 @@
 [data-admin="v2"] .ac-w-sm { flex: 0 0 150px; }
 [data-admin="v2"] .ac-w-md { flex: 0 0 190px; }
 [data-admin="v2"] .ac-input--sm, [data-admin="v2"] .ac-select--sm { min-height: 30px; padding: 5px 10px; font-size: var(--ac-t-sm); }
+/* Admissions → All applications (the admissions model): a plain stacked list, and one review item per block. */
+[data-admin="v2"] .ac-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: var(--ac-t-sm); }
+[data-admin="v2"] .ac-def-block { padding-bottom: 12px; border-bottom: 1px solid var(--ac-line, #E6DED2); }
+[data-admin="v2"] .ac-def-block:last-child { border-bottom: 0; padding-bottom: 0; }
 [data-admin="v2"] .ac-searchbox { width: min(230px, 100%); }
 
 /* The selected row in a list of things to pick from. */

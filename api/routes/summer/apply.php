@@ -66,6 +66,10 @@ try {
     mam_fail('save_failed', 500, $extra);
 }
 
+// The admissions model (schema v115): this application's header, choices and
+// people, beside the old row. Dual-write: logged, never fails the submission.
+try { mam_adm_capture('summer_applications', (int) $appId); }
+catch (Throwable $e) { mam_log('warn', 'admission_capture_failed', ['table' => 'summer_applications', 'err' => $e->getMessage()]); }
 $app = mam_db_row('SELECT * FROM summer_applications WHERE id = ?', [$appId]);
 $notifyEmail = mam_env('NOTIFY_EMAIL');
 $progName = mam_setting('summer_prog_name', 'MAM Summer Music Camp');
@@ -75,7 +79,7 @@ mam_after_response(function () use ($v, $app, $reference, $progName, $notifyEmai
         mam_send(
             $v['email'],
             $progName . ' — Application received (' . $reference . ')',
-            mam_email_summer_confirmation($app),
+            mam_email_summer_confirmation($app, mam_adm_email_status_block_for('summer_applications', (int) $app['id'])),
             'summer_application_confirmation',
             true
         );

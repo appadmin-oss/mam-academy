@@ -196,6 +196,37 @@ function mam_id_own_address(int $userId): string {
     return $a ? mam_id_norm_email((string) ($a['login_email'] ?? '')) : '';
 }
 
+/**
+ * The ONE person an applicant matches, read-only — or null. Used by the
+ * admissions model to key an application on a PERSON (duplicate detection
+ * across /apply, /summer and the rest) without making identity rows itself.
+ *
+ * A match needs the email as a contact point AND the same name (as a person
+ * reads it) AND, where both are known, the same date of birth — and exactly
+ * one such active person. A shared family inbox with two children on it is
+ * two people with one address, so "the address alone" is never a match.
+ * Merged people resolve to who they were merged into.
+ */
+function mam_id_match_person(?string $email, ?string $name, ?string $dob): ?int {
+    $mail = mam_id_norm_email($email);
+    $nm = mam_id_norm_name($name);
+    if ($mail === '' || $nm === '') return null;
+    $d = mam_id_date($dob);
+    try {
+        $rows = mam_db_all("SELECT DISTINCT p.id, p.full_name, p.dob, p.status, p.merged_into FROM contact_points cp
+                              JOIN people p ON p.id = cp.person_id
+                             WHERE cp.kind = 'email' AND cp.value_norm = ? AND p.status IN ('active','merged')", [$mail]);
+    } catch (Throwable $e) { return null; }
+    $hits = [];
+    foreach ($rows as $r) {
+        if (mam_id_norm_name((string) $r['full_name']) !== $nm) continue;
+        if ($d !== null && !empty($r['dob']) && substr((string) $r['dob'], 0, 10) !== $d) continue;
+        $id = (string) $r['status'] === 'merged' && !empty($r['merged_into']) ? (int) $r['merged_into'] : (int) $r['id'];
+        $hits[$id] = true;
+    }
+    return count($hits) === 1 ? (int) array_key_first($hits) : null;
+}
+
 /* ── Writes: the one place a person, account or membership is made ───────── */
 
 /** Record an old row → person mapping. Never repoints an existing mapping. */

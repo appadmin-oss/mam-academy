@@ -16,4 +16,8 @@ if (preg_match('/^\s*INV-/i', (string) ($_GET['ref'] ?? ''))) {
 }
 $st = mam_tuition_status((string)($_GET['ref'] ?? ''), (string)($_GET['email'] ?? ''));
 if ($st === null) mam_ok(['found' => false]);
+// A place billed on its own fee invoice (admission-convert.php) is paid there, not here.
+$tApp = mam_db_row('SELECT id FROM applications WHERE reference = ?', [(string) $st['reference']]);
+$tInv = $tApp ? mam_adm_tuition_invoice((int) $tApp['id']) : null;
+if ($tInv && empty($st['already_paid'])) $st += ['pay_by_invoice' => true, 'invoice' => (string) $tInv['public_ref'], 'portal' => '/portal/login', 'payable' => false];
 mam_ok($st);

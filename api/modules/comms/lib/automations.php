@@ -170,6 +170,29 @@ function mam_automations_registry(): array {
             'default' => true,
             'live'    => true,
         ],
+        // The admissions copy (admission-copy.php): the same two switches as the
+        // identity copy — this rule says "run it at all", `admission_copy_mode`
+        // (shipped `report`) says "and write". The step also retries family
+        // letters the outbox could not send the first time.
+        'admission_copy' => [
+            'group'   => 'Admissions & payments',
+            'trigger' => 'The job runner runs',
+            'action'  => 'Copy every application into the one admissions model (report only until set to apply) and retry unsent family letters',
+            'icon'    => 'file-lines',
+            'default' => true,
+            'live'    => true,
+        ],
+        // Converting an application (admission-convert.php) issues the placement's
+        // fee invoice — only when nothing was paid or is being paid on the
+        // application's own tuition path. Pausing it leaves invoicing to finance.
+        'admission_invoice' => [
+            'group'   => 'Admissions & payments',
+            'trigger' => 'An application is converted into an enrolment',
+            'action'  => 'Issue the placement\'s fee invoice, with the decision\'s aid applied',
+            'icon'    => 'file-invoice',
+            'default' => true,
+            'live'    => true,
+        ],
         'waitlist_autopromote' => [
             'group'   => 'Learning',
             'trigger' => 'A place frees up in a full class (withdrawal or completion)',

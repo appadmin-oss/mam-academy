@@ -125,7 +125,7 @@ function mam_admin_console_return(string $screen): void {
         // The application a handler names (app_assign, record_placement…), digits only.
         if (isset($q['app']) && is_string($q['app']) && preg_match('/^[1-9][0-9]{0,9}$/', $q['app'])) $keep['app'] = $q['app'];
         // Which intake list the admissions board was on (summer, Scholars…).
-        if (isset($q['type']) && is_string($q['type']) && in_array($q['type'], ['summer', 'scholarship', 'assess'], true)) $keep['type'] = $q['type'];
+        if (isset($q['type']) && is_string($q['type']) && in_array($q['type'], ['summer', 'scholarship', 'assess', 'all'], true)) $keep['type'] = $q['type'];
         // The part of the screen the form was on (ac_parts), so a save returns to it.
         $part = (string) ($_POST['_part'] ?? '');
         if (preg_match('/^[a-z][a-z0-9-]{0,20}$/', $part)) $keep['part'] = $part;
@@ -712,6 +712,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         // person is acts on people, like the member actions. Running the copy
         // writes the whole identity model, so it is configuration-level.
         'identity_review_decide' => 'users', 'identity_copy_run' => 'settings',
+        // The admissions model (schema v115, admission-model.php): a decision,
+        // a stage move, closing a duplicate and converting are admissions work,
+        // like app_status and enrol_complete (converting an INSTRUCTOR needs
+        // `users`, like faculty_app_status — see the override below). Running the
+        // copy writes the whole model, so it is configuration-level.
+        'adm_decide' => 'admissions', 'adm_transition' => 'admissions', 'adm_convert' => 'admissions',
+        'adm_close_duplicate' => 'admissions', 'adm_not_duplicate' => 'admissions', 'adm_accept_offer' => 'admissions',
+        'adm_review_decide' => 'admissions', 'adm_copy_run' => 'settings',
         'save_settings' => 'settings',
         'save_email_branding' => 'settings',
         'save_promo_banner' => 'settings',
@@ -757,6 +765,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $postedStatus = (string) ($_POST['status'] ?? '');
     if (in_array($action, ['app_status', 'app_bulk_status'], true) && in_array($postedStatus, ['paid', 'enrolled'], true)) $requiredCap = 'fees';
     if ($action === 'summer_set_status' && $postedStatus === 'enrolled') $requiredCap = 'fees';
+    // Taking on a teacher is the faculty screen's authority, whichever screen asks.
+    if ($action === 'adm_convert' && function_exists('mam_adm_get')
+        && (string) (mam_adm_get((int) ($_POST['adm'] ?? 0))['kind'] ?? '') === 'instructor') $requiredCap = 'users';
     if ($requiredCap !== null && $adminUser && !mam_admin_can($adminUser, $requiredCap)) {
         header('Location: ?err=' . urlencode('Your admin level does not permit that action.')); exit;
     }
@@ -2014,6 +2025,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         if ($fid > 0) {
             mam_db_update('instructor_applications', ['status' => $st], ['id' => $fid]);
             mam_audit('faculty_app_status', 'instructor_application', $fid, ['from' => $cur['status'], 'status' => $st]);
+            // The admissions model follows the old column (never the reverse).
+            if (function_exists('mam_adm_follow')) mam_adm_follow('instructor_applications', $fid, $me ? (int) $me['id'] : null, 'Faculty screen: ' . $st);
             if ($msg === '1') $msg = 'Moved to “' . mam_faculty_app_status_label($st) . '”.';
             // Approval gives them an instructor account (mam_faculty_promote_to_instructor),
             // and a new account gets a set-your-password link. Re-saving "approved"
@@ -2985,6 +2998,95 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     // account and an ID card and stopped — no course, no class, no teacher — so
     // the academy had five applications marked accepted/enrolled against one
     // course enrolment. The status was a label, not an outcome.
+    /* ── The admissions model (schema v115): one list across every kind ──────
+       Every write goes through admission-model.php / admission-convert.php —
+       the stage machine, the decision, the family's letter, the conversion —
+       and keeps the old status columns in step. Back to the unified list,
+       on the application acted on. */
+    if (in_array($action, ['adm_decide', 'adm_transition', 'adm_convert', 'adm_close_duplicate', 'adm_not_duplicate', 'adm_accept_offer'], true)) {
+        $admId = (int) ($_POST['adm'] ?? 0);
+        $me = ((int) ($adminUser['id'] ?? 0)) ?: null;
+        $back = '?v=applications&type=all&app=' . $admId;
+        try {
+            if (!mam_adm_get($admId)) throw new RuntimeException('not_found');
+            if ($action === 'adm_decide') {
+                $r = mam_adm_decide($admId, [
+                    'outcome' => (string) ($_POST['outcome'] ?? ''), 'reason' => (string) ($_POST['reason'] ?? ''),
+                    'course' => trim((string) ($_POST['course'] ?? '')) ?: null, 'level' => trim((string) ($_POST['level'] ?? '')) ?: null,
+                    'programme' => trim((string) ($_POST['programme'] ?? '')) ?: null,
+                    'aid_kind' => trim((string) ($_POST['aid_kind'] ?? '')), 'aid_pct' => trim((string) ($_POST['aid_pct'] ?? '')),
+                    'aid_amount' => trim((string) ($_POST['aid_amount'] ?? '')), 'aid_note' => (string) ($_POST['aid_note'] ?? ''),
+                    'expires_at' => trim((string) ($_POST['expires_at'] ?? '')),
+                ], $me);
+                $msg = !$r['changed'] ? 'No change: that decision is already in force.'
+                    : 'Decision saved.' . ($r['emailed'] ? ' The family has been emailed.' : ' The letter did not send — it is queued and retried; check Mail on System health.');
+            } elseif ($action === 'adm_transition') {
+                $to = (string) ($_POST['to'] ?? '');
+                $r = mam_adm_transition($admId, $to, ['actor' => $me, 'reason' => (string) ($_POST['reason'] ?? ''),
+                    'closed_reason' => $to === 'closed' ? (string) ($_POST['closed_reason'] ?? '') : null]);
+                $msg = !$r['changed'] ? 'No change.' : 'Moved.' . (!empty($r['notice']) ? ($r['notice']['sent'] ? ' The family has been emailed.' : ' The letter is queued and retried.') : '');
+            } elseif ($action === 'adm_accept_offer') {
+                mam_adm_accept_offer($admId, $me);
+                $msg = 'Recorded: the family accepted the offer.';
+            } elseif ($action === 'adm_close_duplicate') {
+                $of = (int) ($_POST['of'] ?? 0);
+                mam_adm_close_duplicate($admId, $of, $me, (string) ($_POST['note'] ?? ''));
+                $msg = 'Closed as a duplicate. The other application carries on and the family was told.';
+            } elseif ($action === 'adm_not_duplicate') {
+                if (!$me) throw new RuntimeException('note_required');
+                mam_adm_not_duplicate($admId, (int) ($_POST['of'] ?? 0), (string) ($_POST['note'] ?? ''), $me);
+                $msg = 'Recorded: two different applications. The pair is not shown again.';
+            } else {
+                $h = mam_adm_get($admId);
+                $ov = [];
+                if (!empty($_POST['identity_confirmed'])) $ov['identity_confirmed'] = true;
+                if ((string) $h['kind'] === 'student') {
+                    // The same two guards as Complete the enrolment: confirmed, and
+                    // the registration fee paid or waived on the record.
+                    if (empty($_POST['confirm_enrol'])) throw new RuntimeException('confirm_required');
+                    $feeApp = mam_db_row('SELECT * FROM applications WHERE id = ?', [(int) $h['source_id']]);
+                    if ($feeApp && !mam_enrol_fee_settled($feeApp)) {
+                        $why = trim((string) ($_POST['waiver_reason'] ?? ''));
+                        if (empty($_POST['waive_fee']) || $why === '') throw new RuntimeException('fee_unpaid');
+                        mam_enrol_record_waiver((int) $h['source_id'], $me, $why);
+                    }
+                }
+                $r = mam_admission_convert($admId, ['overrides' => $ov, 'actor' => $me, 'via' => 'console',
+                    'invoice' => !$adminUser || mam_admin_can($adminUser, 'fees')]);
+                $steps = implode(' · ', array_map(fn ($st) => ($st['ok'] ? '' : '⚠ ') . $st['detail'], $r['steps']));
+                if (!$r['ok']) { header('Location: ' . $back . '&err=' . urlencode(trim(($r['error'] ?? 'Not converted.') . ' ' . $steps))); exit; }
+                $msg = 'Enrolled. ' . $steps . ($r['emailed'] ? ' The family has been emailed.' : '');
+            }
+        } catch (RuntimeException $e) {
+            $say = ['confirm_required' => 'Tick the confirmation first: it says you have checked the payment and the class.',
+                    'fee_unpaid' => 'The registration fee has not been paid. To enrol anyway, tick “Waive the registration fee” and say why — the waiver is recorded on the application.'];
+            header('Location: ' . $back . '&err=' . urlencode($say[$e->getMessage()] ?? mam_adm_review_refusal($e->getMessage()))); exit;
+        }
+        header('Location: ' . $back . '&ok=' . urlencode($msg)); exit;
+    }
+    if ($action === 'adm_review_decide') {
+        $rid = (int) ($_POST['id'] ?? 0);
+        try {
+            if (!$adminUser || empty($adminUser['id'])) throw new RuntimeException('note_required');
+            $r = mam_adm_review_decide($rid, (string) ($_POST['decision'] ?? ''), (string) ($_POST['note'] ?? ''), (int) $adminUser['id']);
+            header('Location: ?v=applications&type=all&ok=' . urlencode($r['message'])); exit;
+        } catch (RuntimeException $e) {
+            header('Location: ?v=applications&type=all&err=' . urlencode(mam_adm_review_refusal($e->getMessage()))); exit;
+        }
+    }
+    if ($action === 'adm_copy_run') {
+        $mode = ($_POST['mode'] ?? '') === 'apply' ? 'apply' : 'report';
+        try {
+            $r = mam_adm_copy(['mode' => $mode, 'actor' => $adminUser ? (int) $adminUser['id'] : null]);
+            header('Location: ?v=applications&type=all&ok=' . urlencode(sprintf('%s: applications %+d, decisions %+d, stages followed %d, review items open %d.',
+                $mode === 'apply' ? 'Copied' : 'Report only (nothing written)', $r['delta']['applications'] ?? 0, $r['delta']['decisions'] ?? 0,
+                $r['notes']['followed'] ?? 0, $r['after']['review_open'] ?? 0))); exit;
+        } catch (\Throwable $e) {
+            mam_log('error', 'admission_copy_failed', ['err' => $e->getMessage()]);
+            header('Location: ?v=applications&type=all&err=' . urlencode('The copy did not run: ' . $e->getMessage())); exit;
+        }
+    }
+
     if ($action === 'enrol_complete') {
         $id = (int)($_POST['app_id'] ?? 0);
         // The form's confirmation step (payment status + class) must be ticked;
@@ -3017,7 +3119,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             mam_enrol_record_waiver($id, ((int)($adminUser['id'] ?? 0)) ?: null, $why);
         }
         try {
-            $res = mam_enrol_complete($id, $overrides, ((int)($adminUser['id'] ?? 0)) ?: null);
+            /* The one conversion writer (admission-convert.php): the same chain
+               as before, then the identity sync, the placement's fee invoice —
+               only for an admin who may issue invoices; otherwise it is left to
+               finance and the step says so — the card and the stage. */
+            $res = mam_admission_convert(mam_adm_ensure('applications', $id), ['overrides' => $overrides, 'actor' => ((int)($adminUser['id'] ?? 0)) ?: null,
+                'invoice' => !$adminUser || mam_admin_can($adminUser, 'fees'), 'via' => 'console']);
         } catch (Throwable $e) {
             header('Location: ?v=applications&app=' . $id . '&err=' . urlencode($e->getMessage())); exit;
         }
@@ -3231,7 +3338,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             header('Location: ?v=applications&app=' . $aid . '&err=' . urlencode('This applicant is enrolled. Withdraw the enrolment from Teaching → Enrol & staffing instead; the application stays as the record of how they joined.')); exit;
         }
         try {
-            mam_admissions_transition($aid, 'cancelled', ((int)($adminUser['id'] ?? 0)) ?: null, trim((string)($_POST['reason'] ?? '')) ?: 'cancelled by an admin');
+            mam_admissions_transition($aid, 'cancelled', ((int)($adminUser['id'] ?? 0)) ?: null, trim((string)($_POST['reason'] ?? '')) ?: 'cancelled by an admin', ['closed_reason' => 'withdrawn']);
             mam_audit('application_cancel', 'application', $aid);
         } catch (RuntimeException $e) {
             header('Location: ?v=applications&app=' . $aid . '&err=' . urlencode(mam_admissions_decide_refusal($e->getMessage()))); exit;

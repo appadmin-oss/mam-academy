@@ -95,6 +95,12 @@ if ($purpose === 'store') {
         || mam_db_row("SELECT 1 AS x FROM payments WHERE application_id = ? AND purpose = 'tuition' AND status = 'succeeded' LIMIT 1", [(int) $app['id']]))) {
         mam_ok(['already_paid' => true, 'purpose' => $purpose, 'reference' => $payRef]);
     }
+    // Converted into a placement with its own fee invoice (admission-convert.php):
+    // the invoice bills the tuition now, so the application path does not take a
+    // second payment for the same place.
+    if ($purpose === 'tuition' && ($tInv = mam_adm_tuition_invoice((int) $app['id']))) {
+        mam_ok(['pay_by_invoice' => true, 'invoice' => (string) $tInv['public_ref'], 'portal' => '/portal/login', 'purpose' => $purpose, 'reference' => $payRef]);
+    }
     $customerEmail = (string)$app['email'];
     // A child with no email of their own: the guardian pays and gets the receipt.
     if (mam_email_is_placeholder($customerEmail) && filter_var((string) ($app['parent_email'] ?? ''), FILTER_VALIDATE_EMAIL)) {

@@ -720,13 +720,15 @@ function mam_console_admissions(array $q = []): array {
     $stage = (string) ($q['stage'] ?? '');
     $type  = (string) ($q['type'] ?? '');
     $search = trim((string) ($q['q'] ?? ''));
-    if (!in_array($type, ['', 'assess', 'summer', 'scholarship'], true)) $type = '';
+    if (!in_array($type, ['', 'assess', 'summer', 'scholarship', 'all'], true)) $type = '';
 
     $types = [
         'programme'   => mam_console_int('adm.t.prog', "SELECT COUNT(*) FROM applications"),
         'assess'      => mam_console_int('adm.t.assess', "SELECT COUNT(*) FROM applications a WHERE a.status NOT IN ('cancelled','expired','enrolled') AND " . mam_console_assessment_sql()),
         'summer'      => mam_console_int('adm.t.sum', "SELECT COUNT(*) FROM summer_applications"),
         'scholarship' => mam_console_int('adm.t.sch', "SELECT COUNT(*) FROM scholarship_applications"),
+        // The admissions model (schema v115): every kind in one list.
+        'all'         => mam_console_int('adm.t.all', "SELECT COUNT(*) FROM admission_applications"),
     ];
     $base = ['types' => $types, 'stage' => $stage, 'type' => $type, 'q' => $search,
              'stages' => mam_console_funnel_stages(), 'rows' => [], 'detail' => null,
@@ -757,6 +759,26 @@ function mam_console_admissions(array $q = []): array {
                 $base['summer_detail'] = $d;
             }
         }
+        return $base;
+    }
+
+    if ($type === 'all') {
+        // One list across every way in, from the admissions model. Every write
+        // posts to the adm_* handlers in admin/index.php (admission-model.php).
+        $kind = (string) ($q['kind'] ?? '');
+        $astage = (string) ($q['stage'] ?? 'open');
+        $base['all'] = [
+            'kind' => in_array($kind, MAM_ADM_KINDS, true) ? $kind : '',
+            'stage' => in_array($astage, array_merge(MAM_ADM_STAGES, ['open', 'all']), true) ? $astage : 'open',
+            'counts' => mam_console_try('adm.all.counts', fn() => mam_adm_counts(), ['kind' => [], 'stage' => [], 'total' => 0]),
+            'rows' => mam_console_try('adm.all.rows', fn() => mam_adm_list(['kind' => $kind, 'stage' => $astage, 'q' => $search]), []),
+            'detail' => null,
+            'review' => mam_console_try('adm.all.review', fn() => mam_adm_review_list('open', 50), []),
+            'last_run' => mam_console_row('adm.all.run', 'SELECT * FROM admission_runs ORDER BY id DESC LIMIT 1'),
+            'copy_mode' => mam_console_try('adm.all.mode', fn() => mam_adm_copy_mode(), 'report'),
+        ];
+        $aid = (int) ($q['app'] ?? 0) ?: (int) ($base['all']['rows'][0]['id'] ?? 0);
+        if ($aid > 0) $base['all']['detail'] = mam_console_try('adm.all.card', fn() => mam_adm_card($aid), null);
         return $base;
     }
 

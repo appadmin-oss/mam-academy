@@ -16,6 +16,12 @@ if (!empty($v['errors'])) mam_fail('validation', 422, ['fields' => $v['errors']]
 
 $res = mam_scholarship_create($v['data'], mam_client_ip());
 
+$schRow = mam_db_row('SELECT id FROM scholarship_applications WHERE reference = ?', [$res['reference']]);
+// The admissions model (schema v115): this application's header, choices and
+// people, beside the old row. Dual-write: logged, never fails the submission.
+try { mam_adm_capture('scholarship_applications', (int) ($schRow['id'] ?? 0)); }
+catch (Throwable $e) { mam_log('warn', 'admission_capture_failed', ['table' => 'scholarship_applications', 'err' => $e->getMessage()]); }
+
 // A confirmation to the applicant and a notice to the office, after the reply.
 $schRef = $res['reference'];
 mam_after_response(function () use ($schRef) { mam_scholarship_notify($schRef); });

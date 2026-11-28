@@ -260,10 +260,12 @@ t_ok(strpos($ivEns, 'mam_auth_unusable_password()') !== false && strpos($ivEns, 
 t_ok(strpos($ivPay, "empty(\$provision['created'])") !== false, 'and settlement invites exactly when an account was created');
 // The summer status change is ONE implementation now (decisions.php,
 // mam_summer_set_status), called by both the route and the console form.
-$ivSummer = (string) file_get_contents(dirname(__DIR__) . '/modules/admissions/lib/decisions.php');
+// Enrolling is a conversion since the admissions model (schema v115): the
+// invitations moved with it into admission-convert.php, the one writer.
+$ivSummer = (string) file_get_contents(dirname(__DIR__) . '/modules/admissions/lib/admission-convert.php');
 t_ok(strpos((string) file_get_contents(dirname(__DIR__) . '/routes/admin/summer.php'), 'mam_summer_set_status(') !== false,
     'the summer route goes through the one status implementation');
-t_ok(strpos($ivSummer, "mam_auth_send_invite((int) \$e['user_id'], 'student'") !== false,
+t_ok(strpos($ivSummer, "mam_auth_send_invite(\$uid, 'student', 'summer_student_invite')") !== false,
     'a summer enrolment invites the child');
 t_ok(strpos($ivSummer, "'parent', 'summer_guardian_invite'") !== false,
     'and the guardian separately — the same link would set the CHILD\'s password');

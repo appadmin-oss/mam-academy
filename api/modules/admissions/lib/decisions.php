@@ -144,7 +144,11 @@ function mam_admissions_decision_message(array $app, string $status, ?string $re
             }
             $body .= $p('You are welcome to apply again for a later intake. If you have a question about this decision, reply to this email.');
     }
-    $body .= $p("<a href='" . $h($statusUrl) . "' style='color:#B8721B;font-weight:600'>See " . $h($whose) . ' application status</a> — reference <strong>' . $h($ref) . '</strong>.');
+    // Where it stands, in the same steps as /status (the admissions model); the
+    // plain link and reference when there is no header to draw it from.
+    $block = !empty($app['id']) && function_exists('mam_adm_email_status_block_for') ? mam_adm_email_status_block_for('applications', (int) $app['id']) : '';
+    $body .= $block !== '' ? $block
+        : $p("<a href='" . $h($statusUrl) . "' style='color:#B8721B;font-weight:600'>See " . $h($whose) . ' application status</a> — reference <strong>' . $h($ref) . '</strong>.');
     $html = mam_email_layout(['header' => 'MAM ACADEMY',
         'preheader' => strip_tags($subject),
         'reason' => 'You received this because ' . ($g ? 'you applied to MAM Academy for ' . $contact['learner'] : 'you applied to MAM Academy') . '.',
@@ -166,13 +170,17 @@ function mam_admissions_decision_email(int $appId, string $status, ?string $reas
 }
 
 /**
- * Take a decision on a year-round application: the transition (enforced and
- * written to application_events by mam_admissions_transition), the reason a
- * refusal must carry, and the email to the family.
+ * Take a decision on a year-round application — the console's vocabulary
+ * (accepted / waitlisted / cancelled / in_review), kept so every caller and
+ * form works unchanged. Since the admissions model (schema v115) it is a thin
+ * wrapper: the old machine is checked first (the same refusals as before), and
+ * the decision itself is mam_adm_decide() — which writes admission_decisions,
+ * moves the stage through mam_adm_transition() (keeping applications.status and
+ * application_events in step) and sends the family's letter from the outbox.
  *
  * Throws RuntimeException: not_a_decision ('paid'/'enrolled'), illegal_transition,
  * reason_required (a refusal with no reason), application_not_found.
- * Returns the transition result plus `emailed`.
+ * Returns ['ok','changed','from','to','emailed'] in the OLD statuses.
  */
 function mam_admissions_decide(int $appId, string $to, ?int $by = null, ?string $reason = null): array {
     $reason = trim((string) $reason);
@@ -180,13 +188,25 @@ function mam_admissions_decide(int $appId, string $to, ?int $by = null, ?string 
     if (!in_array($to, MAM_ADMISSIONS_DECISIONS, true)) throw new RuntimeException('illegal_transition');
     // A refusal needs its own reason, in words the family will read.
     if ($to === 'cancelled' && $reason === '') throw new RuntimeException('reason_required');
-    $res = mam_admissions_transition($appId, $to, $by, $reason !== '' ? $reason : null);
-    $res['emailed'] = false;
-    if ($res['changed'] && in_array($to, MAM_ADMISSIONS_DECISIONS_MAILED, true)) {
-        $res['emailed'] = mam_admissions_decision_email($appId, $to, $reason !== '' ? $reason : null);
-        mam_audit('application_decision_emailed', 'application', $appId, ['status' => $to, 'sent' => $res['emailed']]);
+    $row = mam_db_row('SELECT status FROM applications WHERE id = ?', [$appId]);
+    if (!$row) throw new RuntimeException('application_not_found');
+    $from = (string) $row['status'];
+    if ($from === $to) return ['ok' => true, 'changed' => false, 'from' => $from, 'to' => $to, 'emailed' => false];
+    if (!mam_admissions_can_transition($from, $to)) throw new RuntimeException('illegal_transition');
+    $admId = mam_adm_ensure('applications', $appId);
+    $outcome = ['accepted' => 'offer', 'waitlisted' => 'waitlist', 'cancelled' => 'decline'][$to] ?? null;
+    // "bulk update" is the console's note to itself, not a sentence for a family.
+    $forFamily = strtolower($reason) === 'bulk update' ? '' : $reason;
+    if ($outcome !== null) {
+        $r = mam_adm_decide($admId, ['outcome' => $outcome, 'reason' => $forFamily], $by);
+    } else {
+        $r = mam_adm_transition($admId, $to === 'in_review' ? 'under_review' : 'submitted', ['actor' => $by, 'reason' => $reason !== '' ? $reason : null]);
+        $r['emailed'] = false;
     }
-    return $res;
+    if (in_array($to, MAM_ADMISSIONS_DECISIONS_MAILED, true)) {
+        mam_audit('application_decision_emailed', 'application', $appId, ['status' => $to, 'sent' => (bool) ($r['emailed'] ?? false)]);
+    }
+    return ['ok' => true, 'changed' => true, 'from' => $from, 'to' => $to, 'emailed' => (bool) ($r['emailed'] ?? false)];
 }
 
 /** The sentence the office reads when a decision was refused. */
@@ -231,7 +251,7 @@ function mam_summer_decision_message(array $s, string $status, ?string $reason, 
         case 'confirmed':
             $subject = 'A place at the ' . $prog . ' (' . $ref . ')';
             $body .= $p('We are delighted to confirm a place for ' . $h($who) . ' at the ' . $h($prog) . '.')
-                . $p('We will write again with the schedule, what to bring and how to sign in.');
+                . $p('The office completes the enrolment before the programme starts, and that email carries the schedule and how to sign in.');
             break;
         case 'waitlisted':
             $subject = 'The ' . $prog . ' waiting list (' . $ref . ')';
@@ -252,7 +272,9 @@ function mam_summer_decision_message(array $s, string $status, ?string $reason, 
             }
             $body .= $p('If you have a question about this decision, reply to this email.');
     }
-    $body .= $p("<a href='" . $h(mam_admissions_url('/status?ref=' . rawurlencode($ref))) . "' style='color:#B8721B;font-weight:600'>See the application status</a> — reference <strong>" . $h($ref) . '</strong>.');
+    $block = !empty($s['id']) && function_exists('mam_adm_email_status_block_for') ? mam_adm_email_status_block_for('summer_applications', (int) $s['id']) : '';
+    $body .= $block !== '' ? $block
+        : $p("<a href='" . $h(mam_admissions_url('/status?ref=' . rawurlencode($ref))) . "' style='color:#B8721B;font-weight:600'>See the application status</a> — reference <strong>" . $h($ref) . '</strong>.');
     return ['subject' => $subject, 'html' => mam_email_layout(['header' => 'MAM ACADEMY', 'preheader' => $subject,
         'reason' => 'You received this because of an application to the ' . $prog . '.', 'body' => $body])];
 }
@@ -274,14 +296,16 @@ function mam_summer_decision_email(int $id, string $status, ?string $reason = nu
  * Move a summer application to $to — the ONE implementation (the console form
  * `summer_set_status` and POST /api/admin/summer/status both call it).
  *
- *   • the state machine (mam_summer_can_transition) is enforced; re-asserting
- *     the current status is a no-op;
+ *   • the old state machine (mam_summer_can_transition) is still enforced first;
+ *     re-asserting the current status is a no-op;
  *   • a refusal ('rejected') needs a reason, which is stored and emailed;
- *   • 'enrolled' really enrols (mam_summer_enrol) BEFORE the status moves, and an
- *     application held for identity (the address belongs to someone else — a
- *     sibling's place) is NOT enrolled and keeps its status: the admin is told;
- *   • the student's and guardian's invitations, the ID card (id_card_issue
- *     automation) and the family's email follow.
+ *   • confirmed / waitlisted / rejected are DECISIONS (mam_adm_decide), cancelled
+ *     a stage move (closed: withdrawn) — both through the admissions model, which
+ *     keeps summer_applications.status in step and sends the family's letter;
+ *   • 'enrolled' is a CONVERSION (mam_admission_convert): the real enrolment,
+ *     the invitations, the ID card and the letter. An application held for
+ *     identity (the address belongs to someone else — a sibling's place) is NOT
+ *     enrolled and keeps its status: the admin is told.
  *
  * $opts: identity_confirmed (bool) — the office checked it is the same person.
  * Throws RuntimeException: not_found, illegal_transition, reason_required.
@@ -297,40 +321,36 @@ function mam_summer_set_status(int $id, string $to, ?int $by = null, ?string $re
     if ($from === $to) { $out['message'] = 'No change.'; return $out; }
     if (!mam_summer_can_transition($from, $to)) throw new RuntimeException('illegal_transition');
     if ($to === 'rejected' && $reason === '') throw new RuntimeException('reason_required');
+    $admId = mam_adm_ensure('summer_applications', $id);
 
     if ($to === 'enrolled') {
-        $enr = mam_summer_enrol($id, $by, ['identity_confirmed' => !empty($opts['identity_confirmed'])]);
-        $out['enrolment'] = $enr;
-        if (($enr['reason'] ?? '') === 'identity_held') {
-            $out['ok'] = false; $out['held'] = true;
-            $out['message'] = mam_summer_identity_hold_text((array) ($enr['hold'] ?? []));
-            mam_audit('summer_enrol_held', 'summer_application', $id, ['reason' => $enr['hold']['reason'] ?? null]);
+        $c = mam_admission_convert($admId, ['actor' => $by, 'via' => 'summer',
+            'overrides' => ['identity_confirmed' => !empty($opts['identity_confirmed'])]]);
+        $out['enrolment'] = $c['enrolment'] ?? null;
+        if (!empty($c['held'])) {
+            $out['ok'] = false; $out['held'] = true; $out['message'] = (string) $c['error'];
             return $out;
         }
-    }
-
-    $upd = ['status' => $to, 'updated_at' => date('Y-m-d H:i:s')];
-    if ($reason !== '') $upd['decision_reason'] = mb_substr($reason, 0, 2000);
-    mam_db_update('summer_applications', $upd, ['id' => $id]);
-    mam_audit('summer_status', 'summer_application', $id, ['from' => $from, 'to' => $to, 'reason' => $reason !== '' ? $reason : null, 'by' => $by]);
-    $out['changed'] = true;
-
-    if ($to === 'enrolled' && $out['enrolment']) {
-        $e = $out['enrolment'];
-        // Links to choose a password, never a password; the guardian's own.
-        if (!empty($e['invite'])) mam_auth_send_invite((int) $e['user_id'], 'student', 'summer_student_invite');
-        if (!empty($e['guardian_invite']) && !empty($e['guardian_id'])) mam_auth_send_invite((int) $e['guardian_id'], 'parent', 'summer_guardian_invite');
-        if (function_exists('mam_card_mint_for_summer_app') && (!function_exists('mam_automation_on') || mam_automation_on('id_card_issue'))) {
-            try { mam_card_mint_for_summer_app($id); } catch (Throwable $ex) { mam_log('warn', 'summer_card_failed', ['id' => $id, 'err' => $ex->getMessage()]); }
-        }
+        if (!$c['ok']) throw new RuntimeException((string) ($c['error_code'] ?? 'illegal_transition'));
+        $e = (array) $out['enrolment'];
+        $out['changed'] = true;
+        $out['emailed'] = (bool) $c['emailed'];
         $out['message'] = ($e['enrollment_id'] ?? null)
             ? 'Enrolled in the summer class.'
-            : 'Marked enrolled, but no class was made: ' . ($e['reason'] === 'course_not_found' ? 'their instrument is not one of the courses — place them from Teaching → Enrol & staffing.' : 'no instrument on the application.');
+            : 'Marked enrolled, but no class was made: ' . (($e['reason'] ?? '') === 'course_not_found' ? 'their instrument is not one of the courses — place them from Teaching → Enrol & staffing.' : 'no instrument on the application.');
+        return $out;
     }
-    if (in_array($to, MAM_SUMMER_STATUSES_MAILED, true)) {
-        $out['emailed'] = mam_summer_decision_email($id, $to, $reason !== '' ? $reason : null);
+
+    $outcome = ['confirmed' => 'offer', 'waitlisted' => 'waitlist', 'rejected' => 'decline'][$to] ?? null;
+    if ($outcome !== null) {
+        $r = mam_adm_decide($admId, ['outcome' => $outcome, 'reason' => $reason], $by);
+        $out['emailed'] = (bool) $r['emailed'];
+    } else {
+        $r = mam_adm_transition($admId, 'closed', ['closed_reason' => 'withdrawn', 'actor' => $by, 'reason' => $reason !== '' ? $reason : null]);
+        $out['emailed'] = (bool) ($r['notice']['sent'] ?? false);
     }
-    if ($out['message'] === '') $out['message'] = 'Status updated' . ($out['emailed'] ? ' and the family emailed.' : '.');
+    $out['changed'] = true;
+    $out['message'] = 'Status updated' . ($out['emailed'] ? ' and the family emailed.' : '.');
     return $out;
 }
 

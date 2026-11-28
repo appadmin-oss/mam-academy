@@ -178,6 +178,11 @@ try {
     mam_fail('save_failed', 500, $extra);
 }
 
+// The admissions model (schema v115): this application's header, choices and
+// people, beside the old row. Dual-write: logged, never fails the submission.
+try { mam_adm_capture('applications', (int) $appId); }
+catch (Throwable $e) { mam_log('warn', 'admission_capture_failed', ['table' => 'applications', 'err' => $e->getMessage()]); }
+
 // Send confirmation + policy + admin notice AFTER the client has its JSON
 // response. Three SMTP round-trips at ~1-3 s each used to block the apply
 // submit for up to 10 s; deferring them via mam_after_response means the
@@ -201,7 +206,9 @@ $toEmail = $contact['email'] ?? $v['parentEmail'] ?? $v['email'];
    is the booking-fee payment's own (`<ref>-BK`), as payment-init issues it. */
 $bankText = ($v['payMethod'] ?? null) === 'transfer' ? mam_bank_instructions($reference . '-BK', (string) ($tier['label'] ?? '')) : null;
 $confirmOpts = ['greet' => $contact['greet'], 'learner' => $contact['guardian'] ? $contact['learner'] : null,
-                'bank_instructions' => $bankText, 'assessment' => mam_enrol_needs_assessment($app)];
+                'bank_instructions' => $bankText, 'assessment' => mam_enrol_needs_assessment($app),
+                // Where it stands, in the same steps as /status.
+                'status_block' => mam_adm_email_status_block_for('applications', (int) $appId)];
 
 mam_after_response(function () use ($v, $app, $customer, $tier, $invoiceNumber, $reference, $total, $notifyEmail, $toEmail, $confirmOpts, $contact) {
     // No more .html attachments — the email body now links to web-viewable

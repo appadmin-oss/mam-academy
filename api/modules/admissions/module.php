@@ -21,6 +21,12 @@ return [
         'auditer',
         'enrol-complete',
         'decisions',
+        // The admissions model (schema v115): one header per application across
+        // every kind, the stage machine, decisions, notices, the status view;
+        // the one conversion writer; and the copy with its review queue.
+        'admission-model',
+        'admission-convert',
+        'admission-copy',
         'funnel',
         'referrals',
     ],

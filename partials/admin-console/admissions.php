@@ -46,7 +46,7 @@ $tc     = $d['types'] ?? [];
     /* The intakes. "Needs assessment" replaced an Audition filter that every
        application matched: /apply sends auditer=true for everybody, because
        every applicant books the assessment. */
-    $typeLabels = ['' => ['Year-round', 'programme'], 'assess' => ['Needs assessment', 'assess'],
+    $typeLabels = ['all' => ['All applications', 'all'], '' => ['Year-round', 'programme'], 'assess' => ['Needs assessment', 'assess'],
                    'summer' => ['Summer', 'summer'], 'scholarship' => ['Scholars Initiative', 'scholarship']];
     foreach ($typeLabels as $k => [$label, $countKey]):
       $href = ac_url('admissions', ['type' => $k]); ?>
@@ -65,6 +65,7 @@ $tc     = $d['types'] ?? [];
   <?php endif; ?>
 </div>
 
+<?php if ($type === 'all'): include __DIR__ . '/_admissions-all.php'; return; endif; ?>
 <?php if ($type === 'summer'): include __DIR__ . '/_admissions-summer.php'; return; endif; ?>
 <?php if ($type === 'scholarship'): include __DIR__ . '/_admissions-scholarship.php'; return; endif; ?>
 
