@@ -348,6 +348,22 @@ Each was verified against a local copy and is pinned by
     per-kind console lists still write through their old forms (which the
     model follows); bursary requests stay in the guardian portal.
 
+20. **Offline payments, two people** (schema v116,
+    `api/modules/finance/lib/offline-payments.php`,
+    `test_offline_payments.php`). Taking "Paid" off the Decision card left no
+    way to say cash had arrived; and two single-person paths still credited
+    money on one word (`fee_payment_record`, `payment_confirm_bank`). Now, as
+    in NGG: one member of staff RECORDS cash, a transfer, a deposit or POS with
+    evidence (the family gets a numbered acknowledgement, not a receipt); a
+    DIFFERENT member of staff with `fees` — not the recorder, not the payer —
+    retypes the reference and amount, and only then is it credited and a
+    numbered receipt sent. Covers fee invoices, the $5 registration fee, the
+    old /tuition charge and store-order transfers (through
+    `mam_payment_settle()`). Both single-person paths are retired.
+    ⚖️ **Owner decision:** `fees` is super-tier only, so if one person holds
+    it, nothing recorded can be checked. The console says so rather than
+    allowing a self-check; who is the second holder is the owner's call (§6).
+
 Still open from the browser run:
 - **Session times are an hour apart** between the admin timetable (Lagos
   time) and student check-in (read as UTC), so check-in opens at the wrong
@@ -439,3 +455,7 @@ fix and checked after it (screenshots in the working notes, not committed).
    `enforce`** (outstanding from the handoff).
 7. **File the Data Privacy Impact Assessment** required by GAID 2025
    Art. 28(3)(m) for student records.
+8. **Who is the second holder of the Fees permission.** An offline payment
+   (cash, transfer, deposit, POS) is checked by somebody other than whoever
+   recorded it. `fees` is super-tier only; with one holder, recorded money
+   waits for ever. Name a second super admin (or decide the `fees` tier).

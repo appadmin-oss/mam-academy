@@ -182,9 +182,12 @@ t_eq(mam_console_failures(), [], 'no console read failed');
 t_group('finance fixes — 5. a bank-confirmed payment settles through the one path');
 
 $FF_adm = $FF_src('admin/index.php');
-$FF_cb = substr($FF_adm, strpos($FF_adm, "if (\$action === 'payment_confirm_bank') {"), 3000);
-t_ok(str_contains($FF_cb, 'mam_payment_settle($p'), 'confirm-bank calls mam_payment_settle()');
-t_ok(!str_contains($FF_cb, "mam_db_update('payments', [\n            'status' => 'succeeded'"), 'and no longer marks the row succeeded by hand');
+/* The one-person confirm is retired (v116); a transfer is now RECORDED and a
+   second person's check settles it — through the same one path. */
+$FF_off = $FF_src('api/modules/finance/lib/offline-payments.php');
+$FF_cb = substr($FF_off, (int) strpos($FF_off, 'function mam_fee_offline_settle_charge'), 2000);
+t_ok(str_contains($FF_cb, 'mam_payment_settle($p'), 'a checked offline payment for an application settles through mam_payment_settle()');
+t_ok(!str_contains($FF_cb, "'status' => 'succeeded'"), 'and never marks the row succeeded by hand');
 $FF_i5 = $FF_inv("FF bank $FF_sfx", '12000.00');
 $FF_p5 = mam_fee_online_start($FF_par, $FF_i5, null);
 mam_db_update('payments', ['status' => 'pending_bank_transfer'], ['reference' => $FF_p5['reference']]);

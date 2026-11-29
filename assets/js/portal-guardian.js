@@ -692,6 +692,13 @@
      seen the money on the statement, and the card says which state it is in. */
   var CLAIM_WORDS = { pending: 'Being checked', verified: 'Received', rejected: 'Not confirmed' };
   var CLAIM_SAYS  = { pending: 'The office is checking it against the bank statement.', verified: 'On the account.', rejected: '' };
+  /* Recorded at the office (cash at the desk, a deposit, POS): a second member
+     of staff checks it before it counts, and the family is told which stage. */
+  var OFFICE_SAYS = { pending: 'Recorded at the office; a second member of staff checks it before it counts.', verified: 'Checked and on the account.', rejected: '' };
+  var METHOD_WORDS = { transfer: 'Transfer', deposit: 'Bank deposit', pos: 'Card (POS)', cash: 'Cash' };
+  function claimWhat(k) {
+    return k.office ? ((METHOD_WORDS[k.method] || 'Payment') + ' paid') : 'Transfer sent';
+  }
   function transferBlock(inv) {
     var claims = inv.claims || [];
     /* The receipts list's row shape, which wraps: a .p-line put the chip beside
@@ -699,13 +706,15 @@
     var rows = claims.map(function (k) {
       return '<div class="p-row"><span class="p-row-main">'
         + '<span class="p-title p-num">' + esc(k.amount) + '</span>'
-        + '<span class="p-caption">Transfer sent ' + esc(fmtDate(k.paid_on)) + '. '
-        + esc(k.status === 'rejected' ? (k.reject_reason || '') : (CLAIM_SAYS[k.status] || '')) + '</span></span>'
+        + '<span class="p-caption">' + esc(claimWhat(k)) + ' ' + esc(fmtDate(k.paid_on)) + '. '
+        + esc(k.status === 'rejected' ? (k.reject_reason || '') : (k.office ? (OFFICE_SAYS[k.status] || '') : (CLAIM_SAYS[k.status] || '')))
+        + (k.status === 'verified' && k.receipt_no ? ' Receipt ' + esc(k.receipt_no) + '.' : (k.status === 'pending' && k.ack_no ? ' Acknowledgement ' + esc(k.ack_no) + ' — not a receipt.' : ''))
+        + '</span></span>'
         + '<span class="p-chip' + (k.status === 'verified' ? ' is-good' : k.status === 'rejected' ? ' is-bad' : '') + '">'
         + esc(CLAIM_WORDS[k.status] || k.status) + '</span></div>';
     }).join('');
     var waiting = claims.some(function (k) { return k.status === 'pending'; });
-    return (rows ? '<div class="p-card-foot"><h3 class="p-label">Transfers you reported</h3><div class="p-rows">' + rows + '</div></div>' : '')
+    return (rows ? '<div class="p-card-foot"><h3 class="p-label">Payments by transfer, deposit or cash</h3><div class="p-rows">' + rows + '</div></div>' : '')
       + (waiting ? ''
          : '<div data-transfer-slot="' + esc(inv.id) + '"><button type="button" class="p-action p-outline" data-transfer-open="'
            + esc(inv.id) + '" data-due="' + esc(inv.due_minor) + '">I paid by bank transfer</button></div>');

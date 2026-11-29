@@ -94,11 +94,12 @@ t_group('fees office — the console and the admin handler reach all of it');
 
 $FO_admin_src = (string) file_get_contents(dirname(__DIR__, 2) . '/admin/index.php');
 foreach (['fee_invoice_open', 'fee_line_add', 'fee_line_waive', 'fee_invoice_issue', 'fee_invoice_void', 'fee_aid_award',
-          'fee_credit_apply', 'fee_payment_record', 'fee_payment_void', 'fee_plan_approve', 'fee_plan_cancel', 'bursary_decide'] as $FO_a) {
+          'fee_credit_apply', 'fee_offline_record', 'fee_payment_void', 'fee_plan_approve', 'fee_plan_cancel', 'bursary_decide'] as $FO_a) {
     t_ok(preg_match("/'" . $FO_a . "' => 'fees'/", $FO_admin_src) === 1, "$FO_a is gated by the fees capability");
 }
 t_eq(mam_admin_capabilities()['fees'] ?? null, 'super', 'the fees capability is super-only by default, like refunds');
-foreach (['mam_fee_invoice_open(', 'mam_fee_credit_apply(', 'mam_bursary_decide(', 'mam_fee_line_add(', 'mam_fee_payment_record('] as $FO_fn) {
+t_ok(!preg_match("/'fee_payment_record' => /", $FO_admin_src), 'recording money on one person\'s word is gone: fee_payment_record has no capability entry (v116, offline-payments.php)');
+foreach (['mam_fee_invoice_open(', 'mam_fee_credit_apply(', 'mam_bursary_decide(', 'mam_fee_line_add(', 'mam_fee_offline_record('] as $FO_fn) {
     t_ok(str_contains($FO_admin_src, $FO_fn), "the admin handler calls $FO_fn — it had no caller outside the library");
 }
 $FO_cons = mam_console_invoices(['id' => $FO_inv2]);
@@ -106,8 +107,10 @@ t_ok(($FO_cons['detail']['id'] ?? 0) === $FO_inv2, 'the console opens one invoic
 t_ok(count($FO_cons['detail']['payments'] ?? []) === 2, 'with its payments');
 t_ok(is_array($FO_cons['students']) && in_array($FO_stu, array_map('intval', array_column($FO_cons['students'], 'id')), true), 'and lists the students an invoice can be raised for');
 $FO_pt = (string) file_get_contents(dirname(__DIR__, 2) . '/partials/admin-console/invoices.php');
-foreach (['fee_invoice_open', 'fee_line_add', 'fee_payment_record', 'fee_invoice_issue', 'fee_plan_approve', 'fee_credit_apply'] as $FO_a) {
+foreach (['fee_invoice_open', 'fee_line_add', 'fee_invoice_issue', 'fee_plan_approve', 'fee_credit_apply'] as $FO_a) {
     t_ok(str_contains($FO_pt, "ac_form('$FO_a'") || str_contains($FO_pt, "ac_action_btn('$FO_a'"), "the Invoices screen offers $FO_a");
 }
+t_ok(str_contains($FO_pt, "ac_offline_record_form('invoices'") && !str_contains($FO_pt, "ac_form('fee_payment_record'"),
+    'the Invoices screen records an offline payment as a claim, never the old one-person credit');
 t_ok(str_contains((string) file_get_contents(dirname(__DIR__, 2) . '/partials/admin-console/bursaries.php'), "ac_form('bursary_decide'"),
     'the Bursaries screen can decide an application — guardians could apply and nobody could answer');

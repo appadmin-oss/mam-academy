@@ -109,9 +109,10 @@ $FT_adm = (string) file_get_contents(dirname(__DIR__, 2) . '/admin/index.php');
 foreach (['fee_transfer_verify', 'fee_transfer_reject', 'fee_unapplied_resolve'] as $FT_a) {
     t_ok(str_contains($FT_adm, "'$FT_a' => 'fees'"), "$FT_a is gated by the fees capability");
 }
-$FT_part = (string) file_get_contents(dirname(__DIR__, 2) . '/partials/admin-console/invoices.php');
-$FT_form = substr($FT_part, (int) strpos($FT_part, "ac_form('fee_transfer_verify'"), 1400);
-t_ok(!str_contains($FT_form, "\$cl['reference']") && !str_contains(substr($FT_form, 0, (int) strpos($FT_form, 'ac_form_end')), "\$cl['amount']"),
+// The check form lives in the shared partial since v116 (offline-payments.php).
+$FT_part = (string) file_get_contents(dirname(__DIR__, 2) . '/partials/admin-console/_offline.php');
+$FT_form = substr($FT_part, (int) strpos($FT_part, "function ac_offline_check"), 4000);
+t_ok(str_contains($FT_form, "ac_form('fee_transfer_verify'") && !preg_match("/\\\$q\\['(reference|amount|amount_minor)'\\]/", $FT_form),
     'the confirm form does not print the claimed reference or amount beside the boxes — confirming means typing them from the statement');
 
 t_group('fee transfer — the console queues what is waiting');

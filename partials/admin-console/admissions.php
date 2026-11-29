@@ -157,6 +157,36 @@ $tc     = $d['types'] ?? [];
         </div>
       <?php ac_card_close('Readiness routes and flags. It never rejects and never blocks a submission — that decision is a person\'s.'); ?>
 
+      <?php /* Money handed over or sent offline (offline-payments.php). "Paid" is not
+               a decision any more: the office RECORDS what arrived — the registration
+               fee or the old /tuition charge — and somebody else with the Fees
+               permission checks it before it settles. */
+        $mayFeesAdm = isset($adminUser) && $adminUser && mam_admin_can($adminUser, 'fees');
+        $offWhy = ['already_paid' => 'Already paid.', 'fee_waived' => 'Waived — recorded on the application.',
+                   'use_invoice' => 'Invoiced — record it on the fee invoice.', 'application_closed' => 'The application is closed.',
+                   'no_price' => 'No price to check an amount against.'];
+        if ($mayFeesAdm && !empty($detail['offline'])): require_once __DIR__ . '/_offline.php'; ?>
+        <?php ac_card_open('Money received offline', '', '<span class="ac-cardmeta">Recorded by one person, checked by another</span>'); ?>
+          <div class="ac-cardbody">
+            <?php foreach ($detail['offline_pending'] ?? [] as $op): ?>
+              <p class="ac-note"><?= ac_pill('Waiting for a second check', 'warn') ?> <?= ac_h((string) $op['label']) ?> · recorded by <?= ac_h((string) ($op['recorded_by_name'] ?? '—')) ?>
+                · <a href="<?= ac_h(ac_url('invoices')) ?>">Check it</a></p>
+            <?php endforeach; ?>
+            <?php foreach ($detail['offline'] as $pp => $of): ?>
+              <?php if (empty($of['ok'])): ?>
+                <p class="ac-sub"><?= ac_h((string) $of['label']) ?>: <?= ac_h($offWhy[$of['why']] ?? 'Cannot take a payment now.') ?></p>
+              <?php elseif (!array_filter($detail['offline_pending'] ?? [], static fn($q) => str_contains((string) $q['label'], (string) $of['label']))): ?>
+                <details class="ac-mt"><summary>Record the <?= ac_h(strtolower((string) $of['label'])) ?> — <?= ac_h((string) $of['expected']) ?></summary>
+                  <?php ac_offline_record_form('admissions', ['application_id' => (int) $detail['id'], 'purpose' => $pp, '_return' => 'admissions'],
+                      ['currency' => (string) $of['currency'], 'expected' => (string) $of['expected'],
+                       'placeholder' => mam_fee_from_minor((int) $of['expected_minor']), 'second' => mam_fee_second_check_state((int) $adminUser['id'])]); ?>
+                </details>
+              <?php endif; ?>
+            <?php endforeach; ?>
+          </div>
+        <?php ac_card_close('The family is sent an acknowledgement, not a receipt. Only the second person\'s check settles it — an account, the placement and a numbered receipt follow from that.'); ?>
+      <?php endif; ?>
+
       <?php ac_card_open('Decision'); ?>
         <div class="ac-cardbody">
           <?php ac_form('app_status', 'admissions', ['app' => (int) $detail['id']]); ?>

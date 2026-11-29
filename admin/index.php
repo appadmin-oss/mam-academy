@@ -661,9 +661,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         // default, like refunds and bank confirmations above.
         'fee_invoice_open' => 'fees', 'fee_line_add' => 'fees', 'fee_line_waive' => 'fees',
         'fee_invoice_issue' => 'fees', 'fee_invoice_void' => 'fees', 'fee_aid_award' => 'fees',
-        'fee_aid_revoke' => 'fees', 'fee_credit_apply' => 'fees', 'fee_payment_record' => 'fees',
+        'fee_aid_revoke' => 'fees', 'fee_credit_apply' => 'fees',
         'fee_payment_void' => 'fees', 'fee_plan_approve' => 'fees', 'fee_plan_cancel' => 'fees',
         'bursary_decide' => 'fees',
+        // Money that arrived offline (offline-payments.php, v116): one person
+        // RECORDS it as a claim, a DIFFERENT person checks it — the same verify
+        // and reject that a family's reported transfer goes through. The old
+        // single-person `fee_payment_record` (credit on one person's word) and
+        // `payment_confirm_bank` (settle an application's transfer on one tick)
+        // are gone from this map, so a stale form posting either is refused.
+        'fee_offline_record' => 'fees',
         'fee_transfer_verify' => 'fees', 'fee_transfer_reject' => 'fees', 'fee_unapplied_resolve' => 'fees',
         'fee_invoice_review' => 'fees', 'fee_review_settings' => 'fees', 'fee_query_decide' => 'fees', 'fee_code_save' => 'fees', 'fee_code_apply' => 'fees',
         'module_proposal_review' => 'curriculum',
@@ -731,7 +738,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         'record_placement' => 'admissions',
         'enrol_complete'  => 'admissions',
         'store_item_save' => 'store_catalog', 'store_item_delete' => 'store_catalog',
-        'payment_refund' => 'settings', 'payment_confirm_bank' => 'settings', 'payment_settle_finish' => 'settings', 'fee_usd_repair' => 'settings',
+        'payment_refund' => 'settings', 'payment_settle_finish' => 'settings', 'fee_usd_repair' => 'settings',
         // Destructive record deletions + bulk seeding are super-only — a manager
         // must not be able to permanently remove applications/classes/enrolments.
         'app_delete' => 'settings',
@@ -2134,9 +2141,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
     if (str_starts_with((string) $action, 'fee_') || $action === 'bursary_decide') {
         $invId = (int) ($_POST['invoice_id'] ?? 0);
-        $back = static function (string $kind, string $msg, int $inv = 0, string $screen = 'invoices'): void {
+        /* An offline payment for an APPLICATION charge is recorded from the
+           application or the ledger, and checked from the Invoices queue: the
+           form says where to come back to, from a fixed list, with the record. */
+        $ret = (string) ($_POST['_return'] ?? '');
+        $retApp = (int) ($_POST['application_id'] ?? 0);
+        $back = static function (string $kind, string $msg, int $inv = 0, string $screen = 'invoices') use ($ret, $retApp): void {
+            if ($screen === 'invoices' && in_array($ret, ['admissions', 'ledger'], true)) $screen = $ret;
             $q = ['v' => $screen];
-            if ($inv > 0) $q['id'] = $inv;
+            if ($screen === 'admissions' && $retApp > 0) $q['app'] = $retApp;
+            elseif ($inv > 0) $q['id'] = $inv;
             $q[$kind] = $msg;
             header('Location: /admin/console.php?' . http_build_query($q)); exit;
         };
@@ -2156,10 +2170,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             'above_published_band' => 'That is above the published band; the band is a ceiling.', 'student_not_found' => 'Choose a student.',
             'bad_kind' => 'Choose the kind of aid.', 'already_revoked' => 'That award was already revoked.',
             'reference_reused' => 'That reference is already recorded as a payment. One bank reference is one payment.',
-            'claim_not_found' => 'That reported transfer no longer exists.', 'not_pending' => 'Somebody has already dealt with that transfer.',
-            'not_checked' => 'Tick that you checked the money arrived on the bank statement.',
-            'reference_mismatch' => 'The reference you typed from the statement does not match the one the family reported. Check it, or reject the claim with the reason.',
-            'amount_mismatch' => 'The amount you typed from the statement does not match the one the family reported. Check it, or reject the claim with the reason.',
+            'claim_not_found' => 'That payment no longer exists.', 'not_pending' => 'Somebody has already dealt with that payment.',
+            'not_checked' => 'Tick that you checked the money arrived — on the statement or alert, or in the cash book.',
+            'reference_mismatch' => 'The reference you typed from the statement or the cash book does not match the one recorded. Check it, or reject it with the reason.',
+            'amount_mismatch' => 'The amount you typed from the statement or the cash book does not match the one recorded. Check it, or reject it with the reason.',
             'not_found' => 'That record no longer exists.', 'already_resolved' => 'That has already been resolved.',
             'bad_decision' => 'Choose what happened to the money.', 'apply_target' => 'Choose another open invoice for the same child.',
             'apply_currency' => 'That invoice is in a different currency.',
@@ -2168,6 +2182,31 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             'review_own_draft' => 'You drafted this invoice, so somebody else in the office reviews it.',
             'reply_required' => 'Write the reply the family will read.', 'bad_counter' => 'Give a counter-offer that differs from what is owed: a lower total, or 2 to 6 instalments.',
             'plan_exists' => 'This invoice already has a payment plan.', 'too_small_to_split' => 'That balance is too small to split.',
+            // Recording money that arrived offline, and checking it (offline-payments.php).
+            'needs_second_person' => 'You recorded this payment, so somebody else with the Fees permission must check it. Two people, always — nobody checks their own entry.',
+            'own_account' => 'This is your own family\'s money, so somebody else in the office records or checks it.',
+            'needs_named_person' => 'The recovery login names no person, so it cannot record or check money. Sign in as yourself.',
+            'claim_pending' => 'A payment for this is already waiting for a second check. Check or reject that one first.',
+            'payer_required' => 'Give the payer\'s name, as on the slip or the receipt.', 'bank_required' => 'Say which bank the money went through.',
+            'reference_required' => 'Give the transaction reference or session ID from the slip or the alert.',
+            'cash_receipt_required' => 'Give the number on the academy\'s paper cash receipt you wrote for this money.',
+            'date_in_future' => 'That date has not happened yet.', 'date_before_invoice' => 'A payment dated before the invoice existed cannot be for it.',
+            'date_before_application' => 'A payment dated before the application existed cannot be for it.',
+            'evidence_required' => 'Attach the slip, the bank alert, or a photo of the cash receipt.', 'evidence_type' => 'The evidence must be a photo (JPG, PNG, WebP) or a PDF.',
+            'evidence_too_small' => 'The picture is too small to read. Photograph the whole slip.', 'evidence_too_large' => 'The file is too large (5 MB at most).',
+            'evidence_unreadable' => 'The file could not be read. Try again.', 'evidence_not_saved' => 'The file could not be stored. Nothing was recorded; try again.',
+            'evidence_reused' => 'This exact file has already been used as evidence for a payment. One slip is evidence for one payment.',
+            'reference_rejected' => 'A payment with that reference was rejected before. Record it again only if you are sure: tick "Record it again" and say why in the note.',
+            'note_required' => 'Say in the note why a rejected reference is being recorded again.',
+            'amount_not_expected' => 'An application charge is recorded only when the amount it expects has been paid in full. Record it then, or not at all.',
+            'not_payable' => 'That invoice cannot take a payment now.', 'bad_target' => 'Choose what the payment is for.', 'bad_purpose' => 'Choose the registration fee or tuition.',
+            'application_not_found' => 'That application no longer exists.', 'application_closed' => 'That application is closed, so it cannot take a payment.',
+            'already_paid' => 'That is already paid.', 'fee_waived' => 'The registration fee was waived for this application, so there is nothing to record.',
+            'use_invoice' => 'This application has a fee invoice now. Record the payment against the invoice.', 'no_price' => 'There is no price for this application to check the amount against.',
+            'amount_changed' => 'The application\'s charge changed after this was recorded. Reject it with that reason and record it again.',
+            'settle_failed' => 'The payment could not be applied, so it is still waiting to be checked. Try again.',
+            'payment_not_found' => 'That application payment no longer exists.',
+            'order_closed' => 'That store order is cancelled or refunded, so it cannot take a payment.',
         ];
         $fail = static function (Throwable $e) use ($say, $back, $invId, $action): void {
             $code = $e->getMessage();
@@ -2233,11 +2272,28 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     $ov = trim((string) ($_POST['amount'] ?? ''));
                     mam_fee_credit_apply($invId, (int) ($_POST['award_id'] ?? 0), $by, $ov !== '' ? $ov : null);
                     $back('ok', 'Aid applied to the invoice.', $invId);
-                case 'fee_payment_record':
-                    mam_fee_payment_record($invId, (string) ($_POST['amount'] ?? '0'), (string) ($_POST['method'] ?? ''), $by, [
-                        'reference' => (string) ($_POST['reference'] ?? ''), 'received_on' => (string) ($_POST['received_on'] ?? ''), 'note' => (string) ($_POST['note'] ?? ''),
-                    ]);
-                    $back('ok', 'Payment recorded. It is on the family\'s statement as a receipt.', $invId);
+                case 'fee_offline_record':
+                    /* The evidence arrives as an uploaded file; the library checks
+                       its BYTES (as it does a family's slip), never this label. */
+                    $evid = '';
+                    $f = $_FILES['evidence'] ?? null;
+                    if (is_array($f) && (int) ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && is_uploaded_file((string) $f['tmp_name'])) {
+                        if ((int) $f['size'] > MAM_FEE_EVIDENCE_MAX) throw new InvalidArgumentException('evidence_too_large');
+                        $evid = 'data:application/octet-stream;base64,' . base64_encode((string) file_get_contents((string) $f['tmp_name']));
+                    } elseif (is_array($f) && in_array((int) ($f['error'] ?? 0), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+                        throw new InvalidArgumentException('evidence_too_large');
+                    }
+                    $rec = mam_fee_offline_record([
+                        'invoice_id' => $invId, 'application_id' => (int) ($_POST['application_id'] ?? 0), 'purpose' => (string) ($_POST['purpose'] ?? ''),
+                        'payment_id' => (int) ($_POST['payment_id'] ?? 0),
+                        'method' => (string) ($_POST['method'] ?? ''), 'payer_name' => (string) ($_POST['payer_name'] ?? ''),
+                        'bank_name' => (string) ($_POST['bank_name'] ?? ''), 'reference' => (string) ($_POST['reference'] ?? ''),
+                        'paid_on' => (string) ($_POST['paid_on'] ?? ''), 'amount' => (string) ($_POST['amount'] ?? ''),
+                        'evidence' => $evid, 'note' => (string) ($_POST['note'] ?? ''), 'resubmit' => !empty($_POST['resubmit']),
+                    ], $by);
+                    $two = mam_fee_second_check_state($by);
+                    $back('ok', 'Recorded as ' . $rec['ack_no'] . '. The family has an acknowledgement — not a receipt. Nothing is credited until '
+                        . ($two['possible'] ? 'somebody else with the Fees permission checks it.' : 'a second person checks it, and nobody else holds the Fees permission yet.'), $invId);
                 case 'fee_payment_void':
                     mam_fee_payment_void((int) ($_POST['payment_id'] ?? 0), (string) ($_POST['reason'] ?? ''), $by);
                     $back('ok', 'Payment voided; the balance is owed again.', $invId);
@@ -2248,12 +2304,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     mam_fee_plan_cancel((int) ($_POST['plan_id'] ?? 0), (string) ($_POST['reason'] ?? ''), $by);
                     $back('ok', 'Plan cancelled. The balance is due on the invoice\'s own date.', $invId);
                 case 'fee_transfer_verify':
-                    mam_fee_transfer_verify((int) ($_POST['claim_id'] ?? 0), (string) ($_POST['confirm_reference'] ?? ''),
+                    $cid = (int) ($_POST['claim_id'] ?? 0);
+                    mam_fee_transfer_verify($cid, (string) ($_POST['confirm_reference'] ?? ''),
                         (string) ($_POST['confirm_amount'] ?? ''), !empty($_POST['checked']), $by);
-                    $back('ok', 'Transfer confirmed and credited. The family has been told.', $invId);
+                    $rno = (string) (mam_db_row('SELECT receipt_no FROM fee_transfer_claims WHERE id = ?', [$cid])['receipt_no'] ?? '');
+                    $back('ok', 'Checked and credited' . ($rno !== '' ? '. Receipt ' . $rno . ' has gone to the family.' : '. The family has been told.'), $invId);
                 case 'fee_transfer_reject':
                     mam_fee_transfer_reject((int) ($_POST['claim_id'] ?? 0), (string) ($_POST['reason'] ?? ''), $by);
-                    $back('ok', 'Transfer not confirmed. The family has been told why; the balance is still owed.', $invId);
+                    $back('ok', 'Rejected. The family has been told why; it is still owed.', $invId);
                 case 'fee_unapplied_resolve':
                     $to = (int) ($_POST['apply_to'] ?? 0);
                     mam_fee_unapplied_resolve((int) ($_POST['unapplied_id'] ?? 0), (string) ($_POST['decision'] ?? ''), (string) ($_POST['note'] ?? ''), $by, $to ?: null);
@@ -3424,12 +3482,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         header('Location: ?v=payments&ok=' . urlencode('Marked refunded. What it paid for has been reversed.')); exit;
     }
 
-    // ─── Confirm bank transfer ───────────────────────────────────────
-    // The bank-transfer flow leaves payments stuck at 'pending_bank_transfer'
-    // until finance verifies the deposit. This action is what flips that row
-    // to 'succeeded' and propagates the success to the linked subject
-    // (booking_fee_paid_at, application 'paid', or store_orders 'delivered')
-    // exactly as the auto-verify code path would have.
     if ($action === 'fee_usd_repair') {
         // One-off: recompute fee_invoices.total_usd_cents stored from a
         // truncated display string. Only that column; idempotent; audited.
@@ -3456,31 +3508,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
     }
 
-    if ($action === 'payment_confirm_bank') {
-        $pid = (int)($_POST['payment_id'] ?? 0);
-        $note = trim((string)($_POST['note'] ?? ''));
-        if (!$pid) { header('Location: ?v=payments&err=' . urlencode('Missing payment_id')); exit; }
-        $p = mam_db_row('SELECT * FROM payments WHERE id = ?', [$pid]);
-        if (!$p) { header('Location: ?v=payments&err=' . urlencode('Payment not found')); exit; }
-        if (($why = mam_payment_admin_refusal($p, 'payment_confirm_bank', $note, !empty($_POST['checked']))) !== null) { header('Location: ?v=payments&err=' . urlencode($why)); exit; }
-
-        // Through the ONE settlement path the gateways use (mam_payment_settle):
-        // the race-safe claim, the queued effects job, store stock and receipt,
-        // the closed-target guard (money for a cancelled application or order is
-        // marked refund-due instead of granting anything), and the identity hold.
-        // This used to mark the row succeeded and re-implement part of the
-        // effects by hand — no stock decrement, no receipt, no closed check.
-        $purpose = (string)($p['purpose'] ?? 'tuition');
-        $raw = mam_payment_response_merge($p['provider_response'] ?? null, ['admin_confirm' => ['note' => $note, 'at' => date('c')]]);
-        $settle = mam_payment_settle($p, null, $raw, (string) ($p['provider_reference'] ?? '') ?: null);
-        mam_log('info', 'bank_confirm_settle', ['payment_id' => $pid, 'purpose' => $purpose, 'result' => $settle]);
-        if (!$settle['ok']) { header('Location: ?v=payments&err=' . urlencode('Could not confirm that payment — see the log.')); exit; }
-        mam_audit('payment_confirm_bank', 'payment', $pid, ['note' => $note, 'purpose' => $purpose]);
-        $okMsg = !empty($settle['refund_due']) ? 'Transfer confirmed, but what it paid for had closed — it is marked refund due.'
-            : (!empty($settle['effects_pending']) ? 'Transfer confirmed. Settling what it paid for is queued and will finish on the next job run.'
-            : 'Transfer confirmed. What it paid for has been settled.');
-        header('Location: ?v=payments&ok=' . urlencode($okMsg)); exit;
-    }
+    /* `payment_confirm_bank` was here: one person ticked that an application's
+       transfer had arrived and it settled. It is retired (v116) — the Ledger's
+       waiting transfers are now RECORDED as offline payments (fee_offline_record)
+       and settled through mam_payment_settle() only when a second person with
+       the Fees permission has checked them (mam_fee_transfer_verify). */
 
     // ─── Resend application confirmation + invoice ───────────────────
     // Useful when an applicant says the email never arrived. We rebuild the

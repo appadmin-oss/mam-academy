@@ -21,14 +21,19 @@ declare(strict_types=1);
    which ask mam_payment_admin_refusal(); the forms only offer what it allows.
    The handlers are gated by the `settings` capability, so the forms are too. */
 $mayMoney = isset($adminUser) ? (!$adminUser || mam_admin_can($adminUser, 'settings')) : false;
+/* Recording what arrived is the `fees` capability (offline-payments.php): one
+   person records it, somebody else checks it. There is no one-tick confirm. */
+$mayFees = isset($adminUser) && $adminUser && mam_admin_can($adminUser, 'fees');
+$meId = isset($adminUser) && $adminUser ? (int) $adminUser['id'] : null;
+require_once __DIR__ . '/_offline.php';
 ?>
 
 <?php if ($d['awaiting'] ?? []): ?>
   <?php ac_card_open('Bank transfers waiting', count($d['awaiting']) . ' oldest first',
-      '<span class="ac-cardmeta">Confirm only what you have seen arrive</span>'); ?>
+      '<span class="ac-cardmeta">Record what arrived; somebody else checks it</span>'); ?>
     <div class="ac-tablewrap">
       <table class="ac-table">
-        <thead><tr><th>Reference</th><th>Who</th><th>Expected</th><th class="ac-num">Waiting since</th><th>Confirm</th></tr></thead>
+        <thead><tr><th>Reference</th><th>Who</th><th>Expected</th><th class="ac-num">Waiting since</th><th>Record</th></tr></thead>
         <tbody>
           <?php foreach ($d['awaiting'] as $w):
             $who = trim((string) ($w['first_name'] ?? '') . ' ' . (string) ($w['last_name'] ?? '')); ?>
@@ -40,16 +45,17 @@ $mayMoney = isset($adminUser) ? (!$adminUser || mam_admin_can($adminUser, 'setti
               <td class="ac-num"><?= ac_h((string) ($w['currency'] ?? '')) ?> <?= ac_h(number_format((float) ($w['amount'] ?? 0), 2)) ?></td>
               <td class="ac-num"><?= ac_h(mam_console_date((string) $w['created_at'], 'j M y')) ?></td>
               <td>
-                <?php if ($mayMoney): ?>
-                  <?php ac_form('payment_confirm_bank', 'ledger', ['payment_id' => (int) $w['id']]); ?>
-                    <label class="ac-field"><span class="ac-label">Reference on the bank statement</span>
-                      <input class="ac-input" name="note" required minlength="3" autocomplete="off"></label>
-                    <label class="ac-tick ac-mt"><input type="checkbox" name="checked" value="1" required>
-                      <span>I have seen this money arrive in the academy's account.</span></label>
-                    <div class="ac-row ac-mt"><button type="submit" class="ac-btn ac-btn--primary ac-btn--sm">Confirm received</button></div>
-                  <?php ac_form_end(); ?>
+                <?php if (!empty($w['claim'])): ?>
+                  <?= ac_pill('Recorded — waiting for a second check', 'warn') ?>
+                  <div class="ac-sub">by <?= ac_h((string) ($w['claim']['recorded_by_name'] ?? '—')) ?> · <a href="<?= ac_h(ac_url('invoices')) ?>">Check it</a></div>
+                <?php elseif ($mayFees): ?>
+                  <details><summary>Record what arrived</summary>
+                    <?php ac_offline_record_form('ledger', ['payment_id' => (int) $w['id'], '_return' => 'ledger'], ['currency' => (string) ($w['currency'] ?? 'NGN'),
+                        'expected' => (string) ($w['currency'] ?? '') . ' ' . number_format((float) ($w['amount'] ?? 0), 2),
+                        'placeholder' => number_format((float) ($w['amount'] ?? 0), 2, '.', ''), 'second' => mam_fee_second_check_state($meId)]); ?>
+                  </details>
                 <?php else: ?>
-                  <span class="ac-sub">Finance confirms these</span>
+                  <span class="ac-sub">Somebody with the Fees permission records these</span>
                 <?php endif; ?>
               </td>
             </tr>
@@ -57,7 +63,7 @@ $mayMoney = isset($adminUser) ? (!$adminUser || mam_admin_can($adminUser, 'setti
         </tbody>
       </table>
     </div>
-  <?php ac_card_close('Confirming settles what the transfer paid for exactly as an automatic payment would: an application is provisioned and enrolled, a store order released.'); ?>
+  <?php ac_card_close('Recording a transfer credits nothing. When somebody else with the Fees permission checks it against the statement, it settles exactly as an automatic payment would: an application is provisioned and enrolled, a store order released, a receipt sent.'); ?>
 <?php endif; ?>
 
 <?php if ($d['unfinished'] ?? []): ?>

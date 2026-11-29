@@ -2,7 +2,7 @@
 /**
  * Module manifest: finance.
  *
- * Money: minor-unit helpers, Paystack and Flutterwave, settlement, payment guards, booking pricing, application invoices, fee invoices and aid, invoice review, the wallet, promotions and the store.
+ * Money: minor-unit helpers, Paystack and Flutterwave, settlement, payment guards, booking pricing, application invoices, fee invoices and aid, invoice review, offline payments checked by a second person, the wallet, promotions and the store.
  *
  * `libs` lists this module's files in api/modules/finance/lib/, in load order.
  * `depends` names the modules this one calls. A call to a module not named
@@ -24,6 +24,7 @@ return [
         'invoicing',
         'fees',
         'fee-review',
+        'offline-payments',
         'wallet',
         'promo',
         'store',

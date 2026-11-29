@@ -4390,3 +4390,34 @@ CREATE TABLE IF NOT EXISTS admission_runs (
   CONSTRAINT fk_adm_run_by FOREIGN KEY (run_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO schema_version (version) VALUES (115) ON DUPLICATE KEY UPDATE version = version;
+
+-- v116 — the office records an offline payment (cash, transfer, deposit, POS) as
+-- a claim a SECOND person verifies (offline-payments.php). The v93 claim, widened:
+-- a method, who recorded it, an application charge as the target instead of an
+-- invoice (exactly one is set), the acknowledgement and receipt numbers, and the
+-- rejected claim a reference is recorded again over. fee_doc_series mints the
+-- numbers by compare-and-set.
+ALTER TABLE fee_transfer_claims MODIFY invoice_id INT NULL;
+ALTER TABLE fee_transfer_claims ADD COLUMN payment_id INT NULL;
+ALTER TABLE fee_transfer_claims ADD COLUMN method VARCHAR(12) NOT NULL DEFAULT 'transfer';
+ALTER TABLE fee_transfer_claims ADD COLUMN recorded_via VARCHAR(8) NOT NULL DEFAULT 'family';
+ALTER TABLE fee_transfer_claims ADD COLUMN recorded_by INT NULL;
+ALTER TABLE fee_transfer_claims ADD COLUMN resubmit_of INT NULL;
+ALTER TABLE fee_transfer_claims ADD COLUMN ack_no VARCHAR(40) NULL;
+ALTER TABLE fee_transfer_claims ADD COLUMN receipt_no VARCHAR(40) NULL;
+ALTER TABLE fee_transfer_claims ADD UNIQUE KEY uq_feeclaim_ack (ack_no);
+ALTER TABLE fee_transfer_claims ADD UNIQUE KEY uq_feeclaim_receipt (receipt_no);
+ALTER TABLE fee_transfer_claims ADD KEY idx_feeclaim_payment (payment_id, status);
+ALTER TABLE fee_transfer_claims ADD KEY idx_feeclaim_status (status, created_at);
+ALTER TABLE fee_transfer_claims ADD CONSTRAINT fk_feeclaim_recorder FOREIGN KEY (recorded_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE fee_transfer_claims ADD CONSTRAINT chk_feeclaim_method CHECK (method IN ('transfer','deposit','pos','cash'));
+ALTER TABLE fee_transfer_claims ADD CONSTRAINT chk_feeclaim_via CHECK (recorded_via IN ('family','office'));
+-- No CHECK that exactly one of invoice_id / payment_id is set: MySQL refuses a
+-- CHECK on a column a foreign key's ON DELETE acts on (error 3823). SQLite has it;
+-- here mam_fee_offline_record() is the only writer of payment_id and sets one.
+CREATE TABLE IF NOT EXISTS fee_doc_series (
+  series   VARCHAR(32) NOT NULL PRIMARY KEY,
+  last_no  INT NOT NULL DEFAULT 0,
+  CONSTRAINT chk_feedoc_last CHECK (last_no >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_version (version) VALUES (116) ON DUPLICATE KEY UPDATE version = version;

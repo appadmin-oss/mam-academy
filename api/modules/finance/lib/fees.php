@@ -1135,7 +1135,9 @@ function mam_fee_payment_record(int $invoiceId, $amount, string $method, ?int $a
      * (or a guardian's reported transfer verified after the office already typed
      * it in) both succeeded before, and the invoice was credited twice. Compared
      * on the normalised key, so "GTB 1182" and "gtb-1182" are one reference. */
-    if ($ref !== '' && mam_fee_reference_used($ref)) throw new RuntimeException('reference_reused');
+    // The claim being verified holds this reference itself (pending, then
+    // verified): `claim_id` keeps the guard from refusing the payment it becomes.
+    if ($ref !== '' && mam_fee_reference_used($ref, isset($opts['claim_id']) ? (int) $opts['claim_id'] : null)) throw new RuntimeException('reference_reused');
 
     $id = mam_db_insert('fee_payments', [
         'invoice_id'   => $invoiceId,
@@ -1533,14 +1535,18 @@ const MAM_FEE_REASON_MIN     = 8;
 /** A reference as it is compared: upper case, letters and digits only. */
 function mam_fee_ref_key(string $ref): string { return strtoupper((string) preg_replace('/[^A-Za-z0-9]+/', '', $ref)); }
 
-/** Is this bank reference already money on an invoice, or already claimed? */
+/**
+ * Is this bank reference already money on an invoice, or already claimed? A
+ * VERIFIED claim counts too (v116): one for an application charge settles a
+ * `payments` row and leaves no fee_payments row behind to find.
+ */
 function mam_fee_reference_used(string $ref, ?int $ignoreClaim = null): bool {
     $k = mam_fee_ref_key($ref);
     if ($k === '') return false;
     foreach (mam_db_all("SELECT reference FROM fee_payments WHERE status = 'recorded' AND reference IS NOT NULL AND reference <> ''") as $r) {
         if (mam_fee_ref_key((string) $r['reference']) === $k) return true;
     }
-    $c = mam_db_row("SELECT id FROM fee_transfer_claims WHERE reference_key = ? AND status = 'pending'" . ($ignoreClaim ? ' AND id <> ' . (int) $ignoreClaim : '') . ' LIMIT 1', [$k]);
+    $c = mam_db_row("SELECT id FROM fee_transfer_claims WHERE reference_key = ? AND status IN ('pending','verified')" . ($ignoreClaim ? ' AND id <> ' . (int) $ignoreClaim : '') . ' LIMIT 1', [$k]);
     return (bool) $c;
 }
 
@@ -1649,45 +1655,85 @@ function mam_fee_claim_notify_office(int $claimId): void {
 }
 
 /**
- * The office confirms a reported transfer against the bank statement.
- * $typedRef / $typedAmount are RETYPED from the statement, not copied.
+ * A second person checks a claim — reported by a family, or recorded by the
+ * office (offline-payments.php) — against the bank statement, the alert or the
+ * cash book. $typedRef / $typedAmount are RETYPED, not copied.
+ *
+ * The checker is never the person who recorded it, never the payer (the child,
+ * a guardian of the child, the applicant), and never the recovery login. Only
+ * then is it credited: on the invoice through mam_fee_payment_record(), or for
+ * an application charge through mam_payment_settle(). A receipt number is
+ * issued only once the money is on the account.
+ *
+ * @return int the fee_payments id (invoice) or the payments id (application)
  */
 function mam_fee_transfer_verify(int $claimId, string $typedRef, string $typedAmount, bool $checked, ?int $actorId): int {
     $c = mam_db_row('SELECT * FROM fee_transfer_claims WHERE id = ?', [$claimId]);
     if (!$c) throw new RuntimeException('claim_not_found');
     if ($c['status'] !== 'pending') throw new RuntimeException('not_pending');
+    $by = mam_fee_actor($actorId);
+    $on = !empty($c['invoice_id']) ? ['fee_invoice', (int) $c['invoice_id']] : ['payment', (int) $c['payment_id']];
+    if ($by === null || (function_exists('mam_fee_offline_is_recovery') && mam_fee_offline_is_recovery($by))) throw new RuntimeException('needs_named_person');
+    // NGG: "the recorder cannot verify their own entry". Two people, always —
+    // with an office of one this refuses, and the screen says why.
+    if ($c['recorded_by'] !== null && (int) $c['recorded_by'] === $by) {
+        mam_audit('fee_claim_verify_self', $on[0], $on[1], ['claim' => $claimId, 'by' => $by]);
+        throw new RuntimeException('needs_second_person');
+    }
+    if (function_exists('mam_fee_offline_payer_ids') && in_array($by, mam_fee_offline_payer_ids($c), true)) {
+        mam_audit('fee_claim_verify_own', $on[0], $on[1], ['claim' => $claimId, 'by' => $by]);
+        throw new RuntimeException('own_account');
+    }
     if (!$checked) throw new InvalidArgumentException('not_checked');
     if (mam_fee_ref_key($typedRef) !== (string) $c['reference_key']) {
-        mam_audit('fee_claim_verify_mismatch', 'fee_invoice', (int) $c['invoice_id'], ['claim' => $claimId, 'field' => 'reference', 'by' => mam_fee_actor($actorId)]);
+        mam_audit('fee_claim_verify_mismatch', $on[0], $on[1], ['claim' => $claimId, 'field' => 'reference', 'by' => $by]);
         throw new InvalidArgumentException('reference_mismatch');
     }
-    if (mam_fee_to_minor(trim($typedAmount)) !== (int) $c['amount_minor']) {
-        mam_audit('fee_claim_verify_mismatch', 'fee_invoice', (int) $c['invoice_id'], ['claim' => $claimId, 'field' => 'amount', 'by' => mam_fee_actor($actorId)]);
+    $typedMinor = -1;
+    try { $typedMinor = mam_fee_to_minor(trim($typedAmount)); } catch (\InvalidArgumentException $e) { $typedMinor = -1; }
+    if ($typedMinor !== (int) $c['amount_minor']) {
+        mam_audit('fee_claim_verify_mismatch', $on[0], $on[1], ['claim' => $claimId, 'field' => 'amount', 'by' => $by]);
         throw new InvalidArgumentException('amount_mismatch');
     }
     // Claimed, not just set: two staff confirming the same transfer at once both
     // passed the pending check above.
     $st = mam_db()->prepare("UPDATE fee_transfer_claims SET status = 'verified', decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'");
-    $st->execute([mam_fee_actor($actorId), date('Y-m-d H:i:s'), $claimId]);
+    $st->execute([$by, date('Y-m-d H:i:s'), $claimId]);
     if ($st->rowCount() === 0) throw new RuntimeException('not_pending');
+    $method = (string) ($c['method'] ?? 'transfer');
     try {
-        // The claim itself holds the reference while it is pending, so the
-        // reuse guard inside record() must not see it — it is verified now.
-        $pid = mam_fee_payment_record((int) $c['invoice_id'], mam_fee_from_minor((int) $c['amount_minor']), 'transfer', $actorId, [
-            'reference' => (string) $c['reference'], 'received_on' => (string) $c['paid_on'],
-            'note' => 'Reported by the family from ' . $c['bank_name'] . ' (' . $c['payer_name'] . '); checked against the statement.',
-        ]);
+        if (!empty($c['invoice_id'])) {
+            $office = (string) ($c['recorded_via'] ?? 'family') === 'office';
+            $pid = mam_fee_payment_record((int) $c['invoice_id'], mam_fee_from_minor((int) $c['amount_minor']),
+                MAM_OFFLINE_FEE_METHOD[$method] ?? 'transfer', $by, [
+                'reference' => (string) $c['reference'], 'received_on' => (string) $c['paid_on'], 'claim_id' => $claimId,
+                'note' => ($office ? (MAM_OFFLINE_METHODS[$method] ?? 'Payment') . ' recorded at the office (' . $c['payer_name'] . ')'
+                                   : 'Reported by the family from ' . $c['bank_name'] . ' (' . $c['payer_name'] . ')')
+                          . '; checked by a second person against ' . ($method === 'cash' ? 'the cash book.' : 'the statement.'),
+            ]);
+        } else {
+            $pid = mam_fee_offline_settle_charge($c, $by);
+        }
     } catch (\Throwable $e) {
+        // Back to waiting: a claim never reads "verified" on money that was not credited.
         mam_db_update('fee_transfer_claims', ['status' => 'pending', 'decided_by' => null, 'decided_at' => null], ['id' => $claimId]);
+        mam_audit('fee_claim_verify_reverted', $on[0], $on[1], ['claim' => $claimId, 'by' => $by, 'err' => $e->getMessage()]);
         throw $e;
     }
-    mam_db_update('fee_transfer_claims', ['fee_payment_id' => $pid], ['id' => $claimId]);
-    mam_audit('fee_claim_verify', 'fee_invoice', (int) $c['invoice_id'], ['claim' => $claimId, 'payment' => $pid, 'by' => mam_fee_actor($actorId)]);
+    // The receipt: numbered only now the money is on the account. A failure to
+    // mint is logged, never undone — the money arrived.
+    $receipt = null;
+    try { $receipt = mam_fee_doc_mint('RCP'); }
+    catch (\Throwable $e) { mam_log('error', 'fee_receipt_number_failed', ['claim' => $claimId, 'err' => $e->getMessage()]); }
+    mam_db_update('fee_transfer_claims', array_filter(['fee_payment_id' => !empty($c['invoice_id']) ? $pid : null, 'receipt_no' => $receipt],
+        static fn($v) => $v !== null), ['id' => $claimId]);
+    mam_audit('fee_claim_verify', $on[0], $on[1], ['claim' => $claimId, 'payment' => $pid, 'receipt' => $receipt,
+        'recorded_by' => $c['recorded_by'] !== null ? (int) $c['recorded_by'] : null, 'by' => $by]);
     mam_fee_claim_tell_family($claimId);
     return $pid;
 }
 
-/** The claim does not hold up. Say why; the invoice stays owed. */
+/** The claim does not hold up. Say why; the invoice (or the application charge) stays owed. */
 function mam_fee_transfer_reject(int $claimId, string $reason, ?int $actorId): void {
     $reason = trim($reason);
     if (mb_strlen($reason) < MAM_FEE_REASON_MIN) throw new InvalidArgumentException('reason_required');
@@ -1696,47 +1742,77 @@ function mam_fee_transfer_reject(int $claimId, string $reason, ?int $actorId): v
     $st = mam_db()->prepare("UPDATE fee_transfer_claims SET status = 'rejected', reject_reason = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'");
     $st->execute([mb_substr($reason, 0, 500), mam_fee_actor($actorId), date('Y-m-d H:i:s'), $claimId]);
     if ($st->rowCount() === 0) throw new RuntimeException('not_pending');
-    mam_audit('fee_claim_reject', 'fee_invoice', (int) $c['invoice_id'], ['claim' => $claimId, 'reason' => $reason, 'by' => mam_fee_actor($actorId)]);
+    mam_audit('fee_claim_reject', !empty($c['invoice_id']) ? 'fee_invoice' : 'payment', (int) ($c['invoice_id'] ?: $c['payment_id']),
+        ['claim' => $claimId, 'reason' => $reason, 'by' => mam_fee_actor($actorId)]);
     mam_fee_claim_tell_family($claimId);
 }
 
-/** Tell the guardian who reported it what happened, in words. Best-effort. */
+/**
+ * Tell the family what happened, in words. Verified: a RECEIPT, with its number
+ * (the acknowledgement it supersedes is named). Rejected: why, and that nothing
+ * about the child is held back. Best-effort; the claim is the record.
+ */
 function mam_fee_claim_tell_family(int $claimId): void {
-    $c = mam_db_row('SELECT c.*, i.public_ref, i.term_label, i.total_minor, i.paid_minor, s.name AS student_name, g.name AS guardian_name, g.email AS guardian_email
-        FROM fee_transfer_claims c JOIN fee_invoices i ON i.id = c.invoice_id JOIN users s ON s.id = i.student_id
-        LEFT JOIN users g ON g.id = c.parent_id WHERE c.id = ?', [$claimId]);
-    if (!$c || !filter_var((string) $c['guardian_email'], FILTER_VALIDATE_EMAIL)) return;
+    $c = mam_db_row('SELECT * FROM fee_transfer_claims WHERE id = ?', [$claimId]);
+    if (!$c || !in_array($c['status'], ['verified', 'rejected'], true)) return;
+    $to = mam_fee_offline_family_to($c);
+    if (!$to || !filter_var($to['email'], FILTER_VALIDATE_EMAIL)) return;
     $h = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
     $cur = (string) $c['currency'];
     $amt = mam_fee_display((int) $c['amount_minor'], $cur);
-    $first = trim(explode(' ', (string) $c['guardian_name'])[0] ?? '') ?: 'there';
-    $left = max(0, (int) $c['total_minor'] - (int) $c['paid_minor']);
+    $office = (string) ($c['recorded_via'] ?? 'family') === 'office';
+    $cash = (string) ($c['method'] ?? '') === 'cash';
+    $what = mam_fee_offline_label($c);
     $app = rtrim((string) mam_env('APP_URL', ''), '/');
     $ok = $c['status'] === 'verified';
-    $inner = "<h2 style='font-family:Georgia,serif;margin:0 0 12px;font-size:22px;color:#1A120B'>"
-        . ($ok ? 'Your transfer has arrived' : 'We could not match your transfer') . "</h2>"
-        . "<p style='color:#4A3624;font-size:15px'>Hi " . $h($first) . " — "
-        . ($ok ? 'thank you. The ' . $h($amt) . ' you sent on ' . $h($c['paid_on']) . ' (reference ' . $h($c['reference']) . ') has been checked against our bank statement and is on '
-               . $h($c['student_name']) . "'s account (" . $h($c['public_ref']) . ').'
-             : 'we checked the ' . $h($amt) . ' transfer you reported for ' . $h($c['student_name']) . ' (' . $h($c['public_ref']) . ', reference ' . $h($c['reference']) . ') and could not confirm it. The office says: <em>' . $h($c['reject_reason']) . '</em>')
-        . "</p>"
-        . ($ok ? "<p style='color:#4A3624;font-size:15px'>" . ($left > 0 ? 'Still to pay on this invoice: <strong>' . $h(mam_fee_display($left, $cur)) . '</strong>.' : 'This invoice is now paid in full.') . '</p>'
-               : "<p style='color:#4A3624;font-size:15px'>If the money has left your account, reply to this email with your bank's confirmation and we will sort it out. Nothing about " . $h($c['student_name']) . "'s lessons, report or record is held back over fees.</p>")
-        . ($app !== '' ? mam_email_button($app . '/portal/parent/', 'See your statement') : '');
+    $left = null;
+    if (!empty($c['invoice_id'])) {
+        $i = mam_db_row('SELECT total_minor, paid_minor FROM fee_invoices WHERE id = ?', [(int) $c['invoice_id']]);
+        if ($i) $left = max(0, (int) $i['total_minor'] - (int) $i['paid_minor']);
+    }
+    $p = static fn(string $x) => "<p style='color:#4A3624;font-size:15px'>" . $x . '</p>';
+    if ($ok) {
+        $no = (string) ($c['receipt_no'] ?? '');
+        $inner = "<h2 style='font-family:Georgia,serif;margin:0 0 6px;font-size:22px;color:#1A120B'>Receipt" . ($no !== '' ? ' ' . $h($no) : '') . '</h2>'
+            . "<p style='color:#7A6450;font-size:13px;margin:0 0 12px'>" . ($c['ack_no'] ? 'Replaces acknowledgement ' . $h($c['ack_no']) . '. ' : '')
+            . 'Checked by a second member of staff against ' . ($cash ? 'the cash book' : 'the bank statement') . '.</p>'
+            . $p('Hi ' . $h($to['greet']) . ' — thank you. This payment is now on the account:')
+            . mam_fee_offline_facts_html(mam_fee_offline_facts($c))
+            . ($left !== null ? $p($left > 0 ? 'Still to pay on this invoice: <strong>' . $h(mam_fee_display($left, $cur)) . '</strong>.' : 'This invoice is now paid in full.') : '');
+    } else {
+        $inner = "<h2 style='font-family:Georgia,serif;margin:0 0 12px;font-size:22px;color:#1A120B'>"
+            . ($office ? 'We could not confirm a payment' : 'We could not match your transfer') . '</h2>'
+            . $p('Hi ' . $h($to['greet']) . ' — '
+                . ($office ? 'the ' . $h($amt) . ' recorded at the office' . ($c['ack_no'] ? ' (acknowledgement ' . $h($c['ack_no']) . ')' : '')
+                           : 'we checked the ' . $h($amt) . ' transfer you reported')
+                . ' for ' . $h($what) . ', reference ' . $h($c['reference']) . ', could not be confirmed. The office says: <em>' . $h($c['reject_reason']) . '</em>')
+            . $p('If the money has left your account, reply to this email with your bank\'s confirmation (or bring the cash receipt) and we will sort it out. Nothing about the child\'s lessons, report or record is held back over fees.');
+    }
+    $inner .= $app !== '' ? mam_email_button($app . (!empty($c['invoice_id']) ? '/portal/parent/' : '/status'), !empty($c['invoice_id']) ? 'See your statement' : 'See your application') : '';
     $html = mam_email_layout(['header' => 'MAM ACADEMY',
-        'preheader' => $ok ? 'Your transfer has arrived' : 'About the transfer you reported',
-        'reason' => 'You received this because you reported a bank transfer for fees at MAM Academy.', 'body' => $inner]);
-    mam_send((string) $c['guardian_email'], ($ok ? 'Transfer received: ' : 'About your transfer: ') . (string) $c['public_ref'], $html, 'fee_claim_family', true);
+        'preheader' => $ok ? 'Your receipt' . (!empty($c['receipt_no']) ? ' ' . (string) $c['receipt_no'] : '') : 'About a payment we could not confirm',
+        'reason' => 'You received this because a payment was ' . ($office ? 'recorded for you at' : 'reported to') . ' MAM Academy.', 'body' => $inner]);
+    $subject = $ok ? 'Receipt ' . ((string) ($c['receipt_no'] ?? '') ?: (string) $c['reference']) . ': ' . $what
+                   : ($office ? 'About a payment we could not confirm: ' : 'About your transfer: ') . $what;
+    mam_send((string) $to['email'], $subject, $html, $ok ? 'fee_receipt' : 'fee_claim_family', true);
 }
 
-/** The transfers a guardian reported on one invoice, newest first, as the portal shows them. */
+/**
+ * The payments waiting on, or decided against, one invoice — reported by the
+ * family or recorded at the office — newest first, as the portal shows them.
+ * `office` and `method` let the family read "cash paid at the office" rather
+ * than "a transfer you reported"; the acknowledgement and receipt numbers are
+ * the ones in their letters.
+ */
 function mam_fee_claims_for(int $invoiceId): array {
     $out = [];
     foreach (mam_db_all('SELECT * FROM fee_transfer_claims WHERE invoice_id = ? ORDER BY id DESC', [$invoiceId]) as $c) {
         $out[] = ['id' => (int) $c['id'], 'status' => $c['status'], 'amount' => mam_fee_display((int) $c['amount_minor'], (string) $c['currency']),
             'amount_minor' => (int) $c['amount_minor'], 'reference' => $c['reference'], 'bank_name' => $c['bank_name'], 'payer_name' => $c['payer_name'],
             'paid_on' => $c['paid_on'], 'reported_at' => $c['created_at'], 'reject_reason' => $c['reject_reason'], 'decided_at' => $c['decided_at'],
-            'evidence_type' => $c['evidence_type'], 'note' => $c['note']];
+            'evidence_type' => $c['evidence_type'], 'note' => $c['note'],
+            'method' => (string) ($c['method'] ?? 'transfer'), 'office' => (string) ($c['recorded_via'] ?? 'family') === 'office',
+            'ack_no' => $c['ack_no'] ?? null, 'receipt_no' => $c['receipt_no'] ?? null];
     }
     return $out;
 }

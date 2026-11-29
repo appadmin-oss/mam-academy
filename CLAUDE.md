@@ -1163,6 +1163,46 @@ easy to "simplify" into being wrong:
     refunded / moved to the same child's invoice / dismissed. Slips live under
     `storage/uploads/fee-evidence` so the backup carries them, and stream only via
     `/api/admin/fee-evidence` (fees cap, attachment, hash re-checked).
+  - **Money that arrived OFFLINE is recorded by one person and checked by
+    ANOTHER (v116, `offline-payments.php`, `test_offline_payments.php`)** — NGG's
+    `admin_membership_offline_record/_verify/_reject`, on the v93 claim table,
+    not beside it. `mam_fee_offline_record()`: method transfer | deposit | pos |
+    cash, payer, bank (not for cash), reference (for cash: the number on the
+    academy's PAPER cash receipt, ≥4 chars; bank refs ≥6), paid-on (not future,
+    not before the invoice/application), amount, evidence, note → a PENDING
+    claim (`recorded_via='office'`, `recorded_by`). The family gets an
+    ACKNOWLEDGEMENT (`MAM-ACK-YYYY-NNNNN`, mail context `fee_acknowledgement`,
+    says "not a receipt"); only the check issues a RECEIPT (`MAM-RCP-…`,
+    `fee_receipt`). Both minted by compare-and-set from `fee_doc_series`.
+    - `mam_fee_transfer_verify()` is the ONE check for every claim (family or
+      office): refuses the recorder (`needs_second_person`), the payer — the
+      child, any linked guardian, the applicant's own account by
+      `users.customer_id` (`own_account`) — and the recovery login
+      (`needs_named_person`); tick + RETYPED reference and amount; CAS, and
+      REVERTED if crediting throws. ⚠️ Never add a "one-person office" bypass:
+      with one `fees` holder nobody can check, the console says so
+      (`mam_fee_second_check_state()`, `ac_offline_second_banner`), and who else
+      holds `fees` is the OWNER's decision.
+    - A claim targets EITHER an invoice (credited via `mam_fee_payment_record`,
+      up to the balance, `claim_id` passed so the reference guard ignores the
+      claim itself) OR a `payments` row (`payment_id`, invoice_id NULL): the $5
+      registration fee, the old /tuition charge, a store order's transfer. Those
+      must be paid EXACTLY (`amount_not_expected`) and settle through
+      `mam_payment_settle()`; /tuition on an invoiced placement is refused
+      (`use_invoice`), and a pending tuition claim counts as in flight in
+      `mam_adm_tuition_on_application()` so convert does not bill twice.
+    - Evidence hash and reference: once EVER (verified claims count, since an
+      application claim leaves no `fee_payments` row). A rejected reference
+      comes back only with `resubmit` + a note ≥ `MAM_FEE_REASON_MIN`, and the
+      checker sees the earlier reason.
+    - ⛔ **Retired single-person paths:** the console's `fee_payment_record`
+      (credited on one word) and `payment_confirm_bank` (settled an
+      application's transfer on one tick) are gone from `$actionCaps` and their
+      handlers deleted — deny-by-default refuses a stale form. Console:
+      "Record an offline payment" on the invoice, the Ledger's waiting
+      transfers and the Admissions money card (`partials/admin-console/_offline.php`);
+      "Waiting for a second check" on Invoices. The check form never prints the
+      recorded amount or reference, and the queue's read model does not carry them.
   - ⚠️ **A charge the gateway confirmed is `status = 'succeeded'`.** The console
     read `'success'` in eight money queries, which nothing writes, so Collected
     and the ledger's accounts read zero. `MAM_CONSOLE_PAID` /

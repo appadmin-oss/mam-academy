@@ -3,6 +3,9 @@
 declare(strict_types=1);
 /** @var array $d */
 $a = $d['aging'] ?? [];
+require_once __DIR__ . '/_offline.php';
+$me = isset($adminUser) && $adminUser ? (int) $adminUser['id'] : null;
+$second = $d['second_check'] ?? ['possible' => false];
 ?>
 <?php ac_head('Invoices & payments',
     'Base currency USD · displayed in ₦ at each row\'s frozen rate',
@@ -101,38 +104,28 @@ $a = $d['aging'] ?? [];
         <?php endif; ?>
       <?php ac_card_close('Prices are typed in the invoice\'s own currency. A waiver reduces the line and is never a cash entry.'); ?>
 
-      <?php if (!empty($det['claims'])): ?>
-        <?php ac_card_open('Transfers the family reported', count($det['claims']) . ''); ?>
+      <?php if (!empty($det['claims'])): $pq = []; foreach ($det['pending_checks'] ?? [] as $q) $pq[(int) $q['id']] = $q; ?>
+        <?php ac_card_open('Offline payments on this invoice', count($det['claims']) . ''); ?>
           <?php foreach ($det['claims'] as $cl): ?>
-            <div class="ac-cardbody">
-              <div class="ac-defs">
-                <?php ac_def('Amount', ac_h((string) $cl['amount']) . ' · paid ' . ac_h((string) $cl['paid_on'])); ?>
-                <?php ac_def('From', ac_h((string) $cl['payer_name']) . ' · ' . ac_h((string) $cl['bank_name'])); ?>
-                <?php ac_def('Status', $cl['status'] === 'pending' ? ac_pill('Waiting to be checked', 'warn')
-                    : ($cl['status'] === 'verified' ? ac_status('recorded', 'Confirmed') : ac_pill('Not confirmed', 'bad') . ' <span class="ac-sub">' . ac_h((string) $cl['reject_reason']) . '</span>')); ?>
-                <?php ac_def('Slip', '<a href="/api/admin/fee-evidence?id=' . (int) $cl['id'] . '">Download the ' . ($cl['evidence_type'] === 'application/pdf' ? 'PDF' : 'photo') . '</a>'); ?>
-                <?php if (!empty($cl['note'])): ?><?php ac_def('Their note', ac_h((string) $cl['note'])); ?><?php endif; ?>
+            <?php if ($cl['status'] === 'pending' && isset($pq[(int) $cl['id']])): ?>
+              <?php /* Waiting: what it is and who recorded it, then the check — the
+                       amount and reference are NOT printed: the checker types them
+                       from the statement or the cash book. */ ?>
+              <?php ac_offline_check($pq[(int) $cl['id']], 'invoices', ['invoice_id' => (int) $det['id']], $me); ?>
+            <?php else: ?>
+              <div class="ac-cardbody">
+                <div class="ac-defs">
+                  <?php ac_def('Amount', ac_h((string) $cl['amount']) . ' · paid ' . ac_h((string) $cl['paid_on'])); ?>
+                  <?php ac_def('How', ac_h(MAM_OFFLINE_METHODS[(string) ($cl['method'] ?? 'transfer')] ?? 'Bank transfer') . ' · ' . ac_h((string) $cl['payer_name'])
+                      . ((string) $cl['bank_name'] !== '' ? ' · ' . ac_h((string) $cl['bank_name']) : '') . (!empty($cl['office']) ? ' · recorded at the office' : ' · reported by the family')); ?>
+                  <?php ac_def('Status', $cl['status'] === 'verified' ? ac_status('recorded', 'Checked') . (!empty($cl['receipt_no']) ? ' <span class="ac-mono">' . ac_h((string) $cl['receipt_no']) . '</span>' : '')
+                      : ($cl['status'] === 'rejected' ? ac_pill('Rejected', 'bad') . ' <span class="ac-sub">' . ac_h((string) $cl['reject_reason']) . '</span>' : ac_pill('Waiting for a second check', 'warn'))); ?>
+                  <?php ac_def('Evidence', '<a href="/api/admin/fee-evidence?id=' . (int) $cl['id'] . '">Download the ' . ($cl['evidence_type'] === 'application/pdf' ? 'PDF' : 'photo') . '</a>'); ?>
+                </div>
               </div>
-              <?php if ($cl['status'] === 'pending'): ?>
-                <?php /* The reference and amount are NOT shown here on purpose: confirming
-                         means typing them from the bank statement, and a form that
-                         prints the claim's own figures beside the boxes gets them copied. */ ?>
-                <?php ac_form('fee_transfer_verify', 'invoices', ['invoice_id' => (int) $det['id'], 'claim_id' => (int) $cl['id']], 'class="ac-mt"'); ?>
-                  <div class="ac-grid ac-grid--2">
-                    <label class="ac-field"><span class="ac-label">Reference, as it appears on the bank statement</span><input class="ac-input" name="confirm_reference" required autocomplete="off"></label>
-                    <label class="ac-field"><span class="ac-label">Amount received (<?= ac_h((string) $det['currency']) ?>)</span><input class="ac-input" name="confirm_amount" inputmode="decimal" required autocomplete="off"></label>
-                  </div>
-                  <label class="ac-tick ac-mt"><input type="checkbox" name="checked" value="1" required><span>I have seen this money arrive in the academy's account.</span></label>
-                  <div class="ac-row ac-mt"><button type="submit" class="ac-btn ac-btn--primary">Confirm and credit the invoice</button></div>
-                <?php ac_form_end(); ?>
-                <?php ac_form('fee_transfer_reject', 'invoices', ['invoice_id' => (int) $det['id'], 'claim_id' => (int) $cl['id']], 'class="ac-row ac-mt"'); ?>
-                  <input class="ac-input" name="reason" required minlength="<?= MAM_FEE_REASON_MIN ?>" placeholder="Why it cannot be confirmed — the family reads this" aria-label="Why the transfer cannot be confirmed">
-                  <button type="submit" class="ac-btn ac-btn--danger">Not confirmed</button>
-                <?php ac_form_end(); ?>
-              <?php endif; ?>
-            </div>
+            <?php endif; ?>
           <?php endforeach; ?>
-        <?php ac_card_close('One slip is evidence for one payment, and one bank reference is one payment. A reference that was not confirmed cannot be reported again.'); ?>
+        <?php ac_card_close('One slip is evidence for one payment, and one reference is one payment, ever. Whoever records a payment never checks it.'); ?>
       <?php endif; ?>
 
       <?php if (!empty($det['online'])): ?>
@@ -203,20 +196,12 @@ $a = $d['aging'] ?? [];
           </table>
         </div>
         <?php if (in_array($det['status'], ['issued', 'part_paid'], true) && (int) $det['due_minor'] > 0): ?>
-          <div class="ac-cardbody">
-            <?php ac_form('fee_payment_record', 'invoices', ['invoice_id' => (int) $det['id']]); ?>
-              <div class="ac-grid ac-grid--2">
-                <label class="ac-field"><span class="ac-label">Amount (<?= ac_h($cur) ?>)</span><input class="ac-input" name="amount" inputmode="decimal" required placeholder="<?= ac_h(mam_fee_from_minor((int) $det['due_minor'])) ?>"></label>
-                <label class="ac-field"><span class="ac-label">How it was paid</span>
-                  <select class="ac-select" name="method" required>
-                    <?php foreach ($methods as $k => $lbl): ?><option value="<?= ac_h($k) ?>"><?= ac_h($lbl) ?></option><?php endforeach; ?>
-                  </select></label>
-                <label class="ac-field"><span class="ac-label">Received on</span><input class="ac-input" type="date" name="received_on"></label>
-                <label class="ac-field"><span class="ac-label">Bank or teller reference</span><input class="ac-input" name="reference" maxlength="120"></label>
-              </div>
-              <div class="ac-row ac-mt"><button type="submit" class="ac-btn ac-btn--primary">Record the payment</button>
-                <span class="ac-hint">At most what is still owed. It appears on the family's statement as a receipt.</span></div>
-            <?php ac_form_end(); ?>
+          <div class="ac-cardbody" id="record-offline">
+            <h3 class="ac-strong">Record an offline payment</h3>
+            <p class="ac-sub">Cash at the desk, a transfer, a bank deposit or a POS slip. It is a claim until somebody else checks it.</p>
+            <?php ac_offline_record_form('invoices', ['invoice_id' => (int) $det['id']], ['currency' => $cur,
+                'max' => mam_fee_display((int) $det['due_minor'], $cur), 'placeholder' => mam_fee_from_minor((int) $det['due_minor']),
+                'second' => mam_fee_second_check_state($me)]); ?>
           </div>
         <?php endif; ?>
       <?php ac_card_close('A payment recorded in error is voided with a reason, never deleted; the balance comes back and the record shows both.'); ?>
@@ -374,6 +359,17 @@ $a = $d['aging'] ?? [];
   </div>
 <?php endif; ?>
 
+<?php ac_card_open('Waiting for a second check', count($d['claims_waiting'] ?? []) . '',
+    '<span class="ac-cardmeta">Whoever recorded a payment never checks it</span>'); ?>
+  <?php ac_offline_second_banner($second); ?>
+  <?php if (!($d['claims_waiting'] ?? [])): ?>
+    <div class="ac-cardbody"><p class="ac-note">Nothing is waiting. Payments the office records and transfers families report land here until a second person checks them.</p></div>
+  <?php else: foreach ($d['claims_waiting'] as $cw): ?>
+    <?php ac_offline_check($cw, 'invoices', ['invoice_id' => (int) ($cw['invoice_id'] ?? 0)], $me); ?>
+    <?php if (!empty($cw['invoice_id'])): ?><div class="ac-cardbody"><a class="ac-btn ac-btn--sm" href="<?= ac_h(ac_url('invoices', ['id' => (int) $cw['invoice_id']])) ?>">Open the invoice</a></div><?php endif; ?>
+  <?php endforeach; endif; ?>
+<?php ac_card_close('Families were promised a check within 24 hours. A verified payment is credited and the family is sent a numbered receipt; a rejected one stays owed and the family reads why.'); ?>
+
 <?php if (($d['drafts_waiting'] ?? []) || ($d['queries_open'] ?? [])): ?>
 <div class="ac-cols ac-cols--2">
   <?php ac_card_open('Drafts', count($d['drafts_waiting'] ?? []) . '', !empty($d['review_required']) ? '<span class="ac-cardmeta">Reviewed by a second person before issue</span>' : ''); ?>
@@ -424,21 +420,6 @@ $a = $d['aging'] ?? [];
       <?php ac_form_end(); ?>
     </div>
   <?php ac_card_close(); ?>
-
-  <?php ac_card_open('Transfers to check', count($d['claims_waiting'] ?? []) . ''); ?>
-    <div class="ac-cardbody">
-      <?php if (!($d['claims_waiting'] ?? [])): ?>
-        <p class="ac-note">No family is waiting on a transfer to be confirmed.</p>
-      <?php else: ?>
-        <div class="ac-defs">
-          <?php foreach ($d['claims_waiting'] as $cw): ?>
-            <?php ac_def((string) $cw['student'] . ' · ' . mam_fee_display((int) $cw['amount_minor'], (string) $cw['currency']),
-                '<a href="' . ac_h(ac_url('invoices', ['id' => (int) $cw['invoice_id']])) . '">' . ac_h((string) $cw['public_ref']) . '</a> · reported ' . ac_h(mam_console_age((string) $cw['created_at']))); ?>
-          <?php endforeach; ?>
-        </div>
-      <?php endif; ?>
-    </div>
-  <?php ac_card_close('Families were promised confirmation within 24 hours.'); ?>
 
   <?php if ($d['unapplied_open'] ?? []): ?>
     <?php ac_card_open('Online overpayments', count($d['unapplied_open']) . ''); ?>

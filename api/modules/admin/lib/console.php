@@ -489,10 +489,17 @@ function mam_console_decisions(): array {
         'title' => $suspense . ' payment' . ($suspense === 1 ? '' : 's') . ' with no matching application',
         'why' => 'Signature verified, nothing to apply it to. Sitting in suspense, not applied.'];
 
-    $claims = mam_console_int('dec.feeclaims', "SELECT COUNT(*) FROM fee_transfer_claims WHERE status = 'pending'");
+    $claims = mam_console_int('dec.feeclaims', "SELECT COUNT(*) FROM fee_transfer_claims WHERE status = 'pending' AND recorded_via = 'family'");
     if ($claims > 0) $q[] = ['screen' => 'invoices', 'blocking' => true, 'age' => '24h',
         'title' => $claims . ' bank transfer' . ($claims === 1 ? '' : 's') . ' reported by families, waiting to be checked',
         'why' => 'The bank instructions promise confirmation within 24 hours. Check each against the statement.'];
+    /* Money the office recorded (cash, a transfer, a deposit, POS) that a second
+       person has yet to check (offline-payments.php). The family holds an
+       acknowledgement, not a receipt, until somebody does. */
+    $office = mam_console_int('dec.feeoffice', "SELECT COUNT(*) FROM fee_transfer_claims WHERE status = 'pending' AND recorded_via = 'office'");
+    if ($office > 0) $q[] = ['screen' => 'invoices', 'blocking' => true, 'age' => '24h',
+        'title' => $office . ' payment' . ($office === 1 ? '' : 's') . ' recorded at the office, waiting for a second check',
+        'why' => 'Nothing is credited until somebody other than whoever recorded it checks it against the statement or the cash book.'];
     /* Card payments the gateway layer flagged (payment-guards.php): money that
        arrived for something already closed, a family that paid twice, a refund
        that failed, a dispute. Each is a person's decision, not the software's. */
@@ -911,6 +918,23 @@ function mam_console_application(int $id): ?array {
            JOIN users su ON su.id = r.student_id
           WHERE su.customer_id = ? ORDER BY r.id DESC LIMIT 1", [(int) ($a['customer_id'] ?? 0)]);
     /* ── end student management ── */
+    /* Money that arrived offline (offline-payments.php): what the registration
+       fee and the old /tuition charge would each accept, or why not, and what is
+       already waiting for a second check. The refusal codes are expected answers,
+       not read failures, so they are caught here rather than registered. */
+    $a['offline'] = [];
+    foreach (MAM_OFFLINE_APP_PURPOSES as $pp => $lbl) {
+        try {
+            $ch = mam_fee_offline_app_charge($id, $pp);
+            $a['offline'][$pp] = ['ok' => true, 'label' => $lbl, 'expected_minor' => (int) $ch['expected_minor'], 'currency' => (string) $ch['currency'],
+                'expected' => mam_fee_display((int) $ch['expected_minor'], (string) $ch['currency'])];
+        } catch (\Throwable $e) {
+            $a['offline'][$pp] = ['ok' => false, 'label' => $lbl, 'why' => $e->getMessage()];
+        }
+    }
+    $a['offline_pending'] = array_values(array_filter(mam_console_try('adm.offline', fn() => mam_fee_offline_queue(500), []) ?: [],
+        static fn($q) => $q['payment_id'] !== null && in_array($q['payment_id'], array_map('intval', array_column(
+            mam_db_all('SELECT id FROM payments WHERE application_id = ?', [$id]), 'id')), true)));
     return $a;
 }
 
@@ -963,13 +987,14 @@ function mam_console_invoices(array $q = []): array {
                FROM fee_payment_plans p JOIN fee_invoices i ON i.id = p.invoice_id
                LEFT JOIN users s ON s.id = i.student_id
               WHERE p.status = 'active' AND p.approved_by IS NULL ORDER BY p.created_at LIMIT 50"),
-        // Transfers families reported, oldest first: the bank instructions promise
-        // confirmation within 24 hours, so the one waiting longest is the one owed.
-        'claims_waiting' => mam_console_rows('inv.claims',
-            "SELECT c.id, c.invoice_id, c.amount_minor, c.currency, c.paid_on, c.created_at, i.public_ref, s.name student
-               FROM fee_transfer_claims c JOIN fee_invoices i ON i.id = c.invoice_id
-               LEFT JOIN users s ON s.id = i.student_id
-              WHERE c.status = 'pending' ORDER BY c.created_at LIMIT 50"),
+        // Waiting for a second check, oldest first: transfers families reported
+        // and payments the office recorded (offline-payments.php), for invoices
+        // and for application charges alike. The rows carry no amount or
+        // reference: the checker types those from the statement or cash book.
+        'claims_waiting' => mam_console_try('inv.claims', fn() => mam_fee_offline_queue(100), []) ?: [],
+        // Who can check: with one holder of `fees`, nobody can, and the screen says so.
+        'second_check' => mam_console_try('inv.second', fn() => mam_fee_second_check_state(), ['holders' => 0, 'names' => [], 'others' => [], 'possible' => false]),
+        'offline_methods' => MAM_OFFLINE_METHODS,
         'unapplied_open' => mam_console_rows('inv.unapplied',
             "SELECT u.id, u.invoice_id, u.over_minor, u.currency, u.reference, u.created_at, i.public_ref, s.name student
                FROM fee_online_unapplied u LEFT JOIN fee_invoices i ON i.id = u.invoice_id
@@ -1011,6 +1036,9 @@ function mam_console_invoice_detail(int $id): ?array {
         'reviewer' => !empty($full['reviewed_by']) ? (mam_db_row('SELECT name FROM users WHERE id = ?', [(int) $full['reviewed_by']])['name'] ?? '') : '',
         'stale' => !empty($full['reviewed_at']) && !mam_fee_is_reviewed($full)];
     $inv['queries'] = mam_fee_queries_for($id);
+    // This invoice's claims waiting for a second check, with who recorded each.
+    $inv['pending_checks'] = array_values(array_filter(mam_console_try('inv.pending', fn() => mam_fee_offline_queue(500), []) ?: [],
+        static fn($q) => (int) $q['invoice_id'] === $id));
     $inv['codes_used'] = mam_db_all('SELECT r.amount_minor, r.created_at, c.code, c.label FROM fee_discount_redemptions r
                                       JOIN fee_discount_codes c ON c.id = r.code_id WHERE r.invoice_id = ?', [$id]);
     /* Online charges against this invoice that have CLEARED, beside what each
@@ -1058,13 +1086,22 @@ function mam_console_ledger(): array {
     // Bank transfers still waiting — ALL of them, oldest first, because the 60
     // most recent rows above hide exactly the transfer that has waited longest.
     $awaiting = mam_console_rows('led.await',
-        "SELECT p.id, p.reference, p.purpose, p.amount, p.currency, p.amount_usd_cents, p.created_at,
+        "SELECT p.id, p.application_id, p.reference, p.purpose, p.amount, p.currency, p.amount_usd_cents, p.created_at,
                 a.reference app_ref, c.first_name, c.last_name
            FROM payments p
            LEFT JOIN applications a ON a.id = p.application_id
            LEFT JOIN customers c ON c.id = a.customer_id
           WHERE p.status = 'pending_bank_transfer'
           ORDER BY p.created_at ASC, p.id ASC LIMIT 200");
+    // A transfer already RECORDED is waiting for its second check, not for a recorder.
+    $pendingByPay = [];
+    foreach (mam_console_try('led.claims', fn() => mam_fee_offline_queue(500), []) ?: [] as $qc) {
+        if ($qc['payment_id'] !== null) $pendingByPay[$qc['payment_id']] = $qc;
+    }
+    foreach ($awaiting as &$aw) {
+        $aw['claim'] = $pendingByPay[(int) $aw['id']] ?? null;
+    }
+    unset($aw);
 
     // Settlement reconciliation: money taken whose effects (credit, enrolment,
     // order release) have not run yet — the job the claim queued, plus the

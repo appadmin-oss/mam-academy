@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 115;
+const MAM_SCHEMA_TARGET = 116;
 
 /**
  * Open (and cache) the PDO connection.
@@ -4699,6 +4699,75 @@ function mam_db_migrate(PDO $db): void {
               run_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
               started_at   TEXT,
               finished_at  TEXT
+            );
+        ",
+        /* v116 — the office records an offline payment (cash, transfer, deposit,
+         * POS) as a CLAIM a second person verifies (offline-payments.php; NGG's
+         * offline_payments rule). It is the v93 claim, not a second table:
+         *  • method — transfer | deposit | pos | cash. A family report is a transfer.
+         *  • recorded_via / recorded_by — 'family' (parent_id reported it) or
+         *    'office' (recorded_by typed it in). The verifier may be neither the
+         *    recorder nor the payer.
+         *  • payment_id — the claim may be for an APPLICATION charge (the $5
+         *    registration fee, the old /tuition charge: a `payments` row) instead
+         *    of a fee invoice, so invoice_id becomes nullable; exactly one is set.
+         *    No FK on payment_id: `payments` is the money ledger (as v92).
+         *  • ack_no — the family's acknowledgement (not a receipt); receipt_no —
+         *    issued only when a second person verified it. Both UNIQUE, minted
+         *    from fee_doc_series by compare-and-set.
+         *  • resubmit_of — the REJECTED claim a reference is recorded again over,
+         *    on purpose and with a reason.
+         * A SQLite table rebuild, safe inside the transaction because nothing
+         * references fee_transfer_claims (a leaf, like class_resources in v40). */
+        116 => "
+            CREATE TABLE fee_transfer_claims_new (
+              id              INTEGER PRIMARY KEY AUTOINCREMENT,
+              invoice_id      INTEGER REFERENCES fee_invoices(id) ON DELETE CASCADE,
+              payment_id      INTEGER,
+              parent_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              method          TEXT    NOT NULL DEFAULT 'transfer' CHECK(method IN ('transfer','deposit','pos','cash')),
+              recorded_via    TEXT    NOT NULL DEFAULT 'family' CHECK(recorded_via IN ('family','office')),
+              recorded_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              amount_minor    INTEGER NOT NULL,
+              currency        TEXT    NOT NULL,
+              payer_name      TEXT    NOT NULL,
+              bank_name       TEXT    NOT NULL,
+              reference       TEXT    NOT NULL,
+              reference_key   TEXT    NOT NULL,
+              paid_on         TEXT    NOT NULL,
+              evidence_sha256 TEXT    NOT NULL UNIQUE,
+              evidence_file   TEXT    NOT NULL,
+              evidence_type   TEXT    NOT NULL,
+              evidence_bytes  INTEGER NOT NULL,
+              note            TEXT,
+              resubmit_of     INTEGER,
+              status          TEXT    NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','verified','rejected')),
+              reject_reason   TEXT,
+              decided_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              decided_at      TEXT,
+              fee_payment_id  INTEGER REFERENCES fee_payments(id) ON DELETE SET NULL,
+              ack_no          TEXT UNIQUE,
+              receipt_no      TEXT UNIQUE,
+              created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+              CHECK(amount_minor > 0 AND amount_minor = CAST(amount_minor AS INTEGER)),
+              CHECK(status <> 'rejected' OR reject_reason IS NOT NULL),
+              CHECK((invoice_id IS NOT NULL) + (payment_id IS NOT NULL) = 1)
+            );
+            INSERT INTO fee_transfer_claims_new (id, invoice_id, parent_id, amount_minor, currency, payer_name, bank_name, reference,
+                reference_key, paid_on, evidence_sha256, evidence_file, evidence_type, evidence_bytes, note, status, reject_reason,
+                decided_by, decided_at, fee_payment_id, created_at)
+              SELECT id, invoice_id, parent_id, amount_minor, currency, payer_name, bank_name, reference,
+                reference_key, paid_on, evidence_sha256, evidence_file, evidence_type, evidence_bytes, note, status, reject_reason,
+                decided_by, decided_at, fee_payment_id, created_at FROM fee_transfer_claims;
+            DROP TABLE fee_transfer_claims;
+            ALTER TABLE fee_transfer_claims_new RENAME TO fee_transfer_claims;
+            CREATE INDEX IF NOT EXISTS idx_feeclaim_invoice ON fee_transfer_claims(invoice_id, status);
+            CREATE INDEX IF NOT EXISTS idx_feeclaim_refkey ON fee_transfer_claims(reference_key);
+            CREATE INDEX IF NOT EXISTS idx_feeclaim_payment ON fee_transfer_claims(payment_id, status);
+            CREATE INDEX IF NOT EXISTS idx_feeclaim_status ON fee_transfer_claims(status, created_at);
+            CREATE TABLE IF NOT EXISTS fee_doc_series (
+              series   TEXT PRIMARY KEY,
+              last_no  INTEGER NOT NULL DEFAULT 0 CHECK(last_no >= 0)
             );
         ",
     ];

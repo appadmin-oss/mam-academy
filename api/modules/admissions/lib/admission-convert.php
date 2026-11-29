@@ -204,6 +204,11 @@ function mam_adm_tuition_on_application(int $appId): ?string {
     $live = mam_db_row("SELECT reference FROM payments WHERE application_id = ? AND purpose = 'tuition' AND status IN ('pending','initiated','processing','pending_bank_transfer')
                          AND created_at >= ? ORDER BY id DESC LIMIT 1", [$appId, date('Y-m-d H:i:s', time() - 14 * 86400)]);
     if ($live) return 'A tuition payment is in progress on the application (' . $live['reference'] . '), so no invoice is issued. If it fails, issue the invoice from Invoices.';
+    // Money the office recorded offline and a second person has yet to check
+    // (offline-payments.php) is in flight however old the charge row is.
+    $held = mam_db_row("SELECT p.reference FROM fee_transfer_claims c JOIN payments p ON p.id = c.payment_id
+                         WHERE p.application_id = ? AND p.purpose = 'tuition' AND c.status = 'pending' LIMIT 1", [$appId]);
+    if ($held) return 'A tuition payment recorded at the office is waiting for a second check (' . $held['reference'] . '), so no invoice is issued.';
     return null;
 }
 
