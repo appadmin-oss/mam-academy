@@ -15,9 +15,15 @@
  */
 declare(strict_types=1);
 
-/** Succeeded-payment predicate shared by every revenue query. */
-function mam_bi_revenue_where(): string {
-    return "status = 'succeeded'";
+/**
+ * Paid-payment predicate shared by every revenue query: the console's own
+ * (MAM_CONSOLE_PAID). It used to be a bare `status = 'succeeded'`, and a
+ * refund Paystack reports sets gateway_state = 'refunded' while the row stays
+ * 'succeeded' — so BI went on counting money the academy had given back
+ * while Collected on the dashboard had already dropped it.
+ */
+function mam_bi_revenue_where(string $alias = ''): string {
+    return mam_console_paid_sql($alias);
 }
 
 /**
@@ -104,7 +110,7 @@ function mam_bi_funnel(?string $since = null): array {
 function mam_bi_ltv_by_pathway(): array {
     $rows = mam_db_all(
         "SELECT a.pathway AS pathway, a.id AS app_id,
-                COALESCE(SUM(CASE WHEN p.status = 'succeeded' THEN p.amount_usd_cents ELSE 0 END), 0) AS cents
+                COALESCE(SUM(CASE WHEN " . mam_bi_revenue_where('p') . " THEN p.amount_usd_cents ELSE 0 END), 0) AS cents
            FROM applications a
       LEFT JOIN payments p ON p.application_id = a.id
        GROUP BY a.pathway, a.id"

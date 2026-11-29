@@ -78,6 +78,23 @@ t_eq($bi_sum($BI_r) - $BI_rBaseTotal, 17500, 'only succeeded payments are counte
 $BI_thisMonth = null;
 foreach ($BI_r as $m) if ($m['month'] === date('Y-m')) $BI_thisMonth = $m;
 t_ok($BI_thisMonth !== null, 'the current month is present in the window');
+
+// A refund Paystack reports leaves the row 'succeeded' with gateway_state
+// 'refunded' (payment-guards.php). BI counted it as paid while the console's
+// Collected did not (loose ends, 2026-11-29): one predicate now, the console's.
+$BI_refLtv0 = array_sum(array_column(mam_bi_ltv_by_pathway(), 'cents'));
+$BI_refBase = $bi_sum(mam_bi_revenue_by_month(12));
+$BI_refId = $bi_pay($BI_acc, 'refunded', 4321, $BI_now);
+$BI_refUp = $bi_sum(mam_bi_revenue_by_month(12));
+t_eq($BI_refUp - $BI_refBase, 4321, 'a settled payment counts');
+mam_payment_set_gateway_state((int) $BI_refId, 'refunded');
+t_eq($bi_sum(mam_bi_revenue_by_month(12)), $BI_refBase, 'once Paystack reports it refunded, BI revenue drops it');
+t_eq(array_sum(array_column(mam_bi_ltv_by_pathway(), 'cents')), $BI_refLtv0, 'and so does lifetime value');
+mam_payment_set_gateway_state((int) $BI_refId, 'refund_pending');
+t_eq($bi_sum(mam_bi_revenue_by_month(12)), $BI_refUp, 'a refund still pending at the gateway is still money held (as on the console)');
+mam_payment_set_gateway_state((int) $BI_refId, 'refunded');
+t_eq(mam_bi_revenue_where(), MAM_CONSOLE_PAID, 'BI and the console read paid with the same predicate');
+t_eq(mam_bi_revenue_where('p'), "p.status = 'succeeded' AND (p.gateway_state IS NULL OR p.gateway_state <> 'refunded')", 'qualified for a join');
 t_eq($BI_r[count($BI_r) - 1]['month'], date('Y-m'), 'buckets run oldest first, ending at the current month');
 
 // A NULL amount_usd_cents (pre-v61) contributes nothing but is counted, so the

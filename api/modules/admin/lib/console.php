@@ -454,6 +454,16 @@ function mam_console_collected_cents(): int {
  */
 const MAM_CONSOLE_PAID = "status = 'succeeded' AND (gateway_state IS NULL OR gateway_state <> 'refunded')";
 
+/** MAM_CONSOLE_PAID for a query that joins payments under an alias (`p`) — the
+ *  same rule, its columns qualified so a join with another `status` column is
+ *  not ambiguous. BI reads this too (bi.php), so a refund Paystack reports
+ *  leaves every paid figure in the console at once. */
+function mam_console_paid_sql(string $alias = ''): string {
+    if ($alias === '') return MAM_CONSOLE_PAID;
+    if (!preg_match('/^[a-z_][a-z0-9_]*$/i', $alias)) throw new InvalidArgumentException('bad_alias');
+    return "$alias.status = 'succeeded' AND ($alias.gateway_state IS NULL OR $alias.gateway_state <> 'refunded')";
+}
+
 /**
  * A charge with nothing to apply it to: an APPLICATION charge (tuition or a
  * booking fee) whose application is gone. Store orders and fee invoices carry
