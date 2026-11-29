@@ -164,9 +164,21 @@ t_ok($OP_c4['invoice_id'] === null && $OP_pay && $OP_pay['reference'] === strtou
 t_eq(mam_db_row('SELECT booking_fee_paid_at FROM applications WHERE id = ?', [$OP_app])['booking_fee_paid_at'], null, 'the fee is not paid yet');
 t_eq(count($OP_mail('fee_acknowledgement', "op-app-$OP_sfx@test.local")), 1, 'the applicant has an acknowledgement');
 t_eq($OP_err(fn() => mam_fee_transfer_verify($OP_r4['claim_id'], 'CR-0101', '7500', true, $OP_rec)), 'needs_second_person', 'two people here too');
+/* The detail's Money row read "Registration fee started, not paid" here, while
+   the money card above it said the cash was waiting for a second check. One
+   helper, the money card's words (loose ends, 2026-11-29). */
+$OP_det = mam_console_application($OP_app);
+t_eq(mam_console_payment_row_label($OP_det['payments'][0]), 'Registration fee: ' . lcfirst(MAM_CONSOLE_SECOND_CHECK),
+    'with a claim pending, the Money row says it is waiting for a second check — not "started, not paid"');
+t_eq(mam_console_payment_status_label('pending', 'booking_fee'), 'Registration fee started, not paid', 'with no claim, a started charge still says so');
+t_eq(mam_console_payment_status_label('succeeded', 'booking_fee', true), 'Registration fee paid', 'a settled charge is never relabelled');
+$OP_detHtml = (string) file_get_contents(dirname(MAM_API_ROOT) . '/partials/admin-console/admissions.php');
+t_ok(!str_contains($OP_detHtml, "ac_pill('Waiting for a second check'") && substr_count($OP_detHtml, 'mam_console_payment_row_label(') === 2,
+    'the money card, the Money row and the enrol banner all take the words from console.php');
 $OP_pid = mam_fee_transfer_verify($OP_r4['claim_id'], 'CR-0101', '7500.00', true, $OP_chk);
 t_eq($OP_pid, (int) $OP_pay['id'], 'checked, it settles the application\'s own payment');
 t_eq(mam_db_row('SELECT status FROM payments WHERE id = ?', [$OP_pid])['status'], 'succeeded', 'through mam_payment_settle(), the path the gateways use');
+t_eq(mam_console_payment_row_label(mam_console_application($OP_app)['payments'][0]), 'Registration fee paid', 'checked, the Money row says paid');
 t_ok(!empty(mam_db_row('SELECT booking_fee_paid_at FROM applications WHERE id = ?', [$OP_app])['booking_fee_paid_at']), 'so the registration fee is stamped paid');
 t_ok(count($OP_mail('fee_receipt', "op-app-$OP_sfx@test.local")) === 1 && !empty($OP_claim($OP_r4['claim_id'])['receipt_no']), 'and the applicant gets the numbered receipt');
 t_eq($OP_err(fn() => mam_fee_offline_app_charge($OP_app, 'booking_fee')), 'already_paid', 'it cannot be recorded again');

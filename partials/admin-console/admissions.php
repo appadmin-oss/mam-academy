@@ -148,7 +148,7 @@ $tc     = $d['types'] ?? [];
               }
               // Words, not the stored code ("pending_bank_transfer").
               ac_def('Money', $detail['payments']
-                  ? ac_h(mam_console_payment_status_label((string) ($detail['payments'][0]['status'] ?? ''), (string) ($detail['payments'][0]['purpose'] ?? ''))) . ' · '
+                  ? ac_h(mam_console_payment_row_label($detail['payments'][0])) . ' · '
                     . ac_h((string) ($detail['payments'][0]['currency'] ?? '')) . ' '
                     . ac_h(number_format((float) ($detail['payments'][0]['amount'] ?? 0), 2))
                   : 'No payment recorded');
@@ -169,7 +169,7 @@ $tc     = $d['types'] ?? [];
         <?php ac_card_open('Money received offline', '', '<span class="ac-cardmeta">Recorded by one person, checked by another</span>'); ?>
           <div class="ac-cardbody">
             <?php foreach ($detail['offline_pending'] ?? [] as $op): ?>
-              <p class="ac-note"><?= ac_pill('Waiting for a second check', 'warn') ?> <?= ac_h((string) $op['label']) ?> · recorded by <?= ac_h((string) ($op['recorded_by_name'] ?? '—')) ?>
+              <p class="ac-note"><?= ac_pill(MAM_CONSOLE_SECOND_CHECK, 'warn') ?> <?= ac_h((string) $op['label']) ?> · recorded by <?= ac_h((string) ($op['recorded_by_name'] ?? '—')) ?>
                 · <a href="<?= ac_h(ac_url('invoices')) ?>">Check it</a></p>
             <?php endforeach; ?>
             <?php foreach ($detail['offline'] as $pp => $of): ?>
@@ -318,7 +318,7 @@ $tc     = $d['types'] ?? [];
                  sometimes right, but it must never be done by accident. */
               $payRows = $detail['payments'] ?? [];
               $paid = array_values(array_filter($payRows, fn($p) => in_array((string) ($p['status'] ?? ''), ['succeeded', 'paid'], true)));
-              $latestWords = $payRows ? mam_console_payment_status_label((string) ($payRows[0]['status'] ?? ''), (string) ($payRows[0]['purpose'] ?? '')) : '';
+              $latestWords = $payRows ? mam_console_payment_row_label($payRows[0]) : '';
             ?>
             <div class="ac-banner <?= $paid ? 'ac-banner--good' : 'ac-banner--warn' ?> ac-mt">
               <i class="fa-solid <?= $paid ? 'fa-circle-check' : 'fa-triangle-exclamation' ?>"></i>

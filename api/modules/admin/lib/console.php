@@ -707,14 +707,34 @@ function mam_console_assessment_sql(): string {
           OR (a.pathway IN ('standard','certified-musician','grand-musician') AND COALESCE(a.level, '') = ''))";
 }
 
-/** A payment's status as a person reads it — never the stored code. */
-function mam_console_payment_status_label(string $status, ?string $purpose = null): string {
+/** The words for money recorded (or reported) and not yet checked by a second
+ *  person — the Admissions money card, the Money row and the enrol banner all
+ *  say exactly this, from here. */
+const MAM_CONSOLE_SECOND_CHECK = 'Waiting for a second check';
+
+/**
+ * A payment's status as a person reads it — never the stored code.
+ *
+ * `$awaitingCheck`: a PENDING claim (offline-payments.php) sits on this charge.
+ * The charge itself still reads `pending`, but "started, not paid" told the
+ * office nothing had happened when somebody had recorded the money and it was
+ * waiting for a second person. A settled or refunded charge is never relabelled.
+ */
+function mam_console_payment_status_label(string $status, ?string $purpose = null, bool $awaitingCheck = false): string {
     $what = ['booking_fee' => 'Registration fee', 'tuition' => 'Tuition', 'fee' => 'Fee', 'store' => 'Store order'][(string) $purpose] ?? 'Payment';
+    if ($awaitingCheck && !in_array($status, ['succeeded', 'refunded'], true)) {
+        return $what . ': ' . lcfirst(MAM_CONSOLE_SECOND_CHECK);
+    }
     $state = [
         'succeeded' => 'paid', 'pending_bank_transfer' => 'awaiting the bank transfer', 'pending' => 'started, not paid',
         'failed' => 'failed', 'refunded' => 'refunded', 'abandoned' => 'not completed', 'cancelled' => 'cancelled',
     ][$status] ?? str_replace('_', ' ', $status);
     return $what . ' ' . $state;
+}
+
+/** The same, for a payment row from mam_console_admission_detail() (`claim_pending` from its query). */
+function mam_console_payment_row_label(array $p): string {
+    return mam_console_payment_status_label((string) ($p['status'] ?? ''), (string) ($p['purpose'] ?? ''), (int) ($p['claim_pending'] ?? 0) > 0);
 }
 
 /**
@@ -890,8 +910,9 @@ function mam_console_application(int $id): ?array {
            LEFT JOIN users u ON u.id = n.author_id
           WHERE n.application_id = ? ORDER BY n.created_at DESC LIMIT 10", [$id]);
     $a['payments'] = mam_console_rows('adm.pay',
-        "SELECT reference, provider, purpose, status, amount, currency, amount_usd_cents, created_at
-           FROM payments WHERE application_id = ? ORDER BY created_at DESC", [$id]);
+        "SELECT p.id, p.reference, p.provider, p.purpose, p.status, p.amount, p.currency, p.amount_usd_cents, p.created_at,
+                (SELECT COUNT(*) FROM fee_transfer_claims c WHERE c.payment_id = p.id AND c.status = 'pending') AS claim_pending
+           FROM payments p WHERE p.application_id = ? ORDER BY p.created_at DESC, p.id DESC", [$id]);
     // What the office must settle at the assessment, if anything (fix 10), and
     // whether the registration fee is paid or already waived (fix 5).
     $a['assessment'] = mam_console_try('adm.assess', fn() => mam_enrol_needs_assessment($a), null);
