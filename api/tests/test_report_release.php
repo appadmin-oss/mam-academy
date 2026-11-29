@@ -184,6 +184,20 @@ $RR_gjs = (string) file_get_contents($RR_root . '/assets/js/portal-guardian.js')
 t_ok(str_contains($RR_gjs, 'spaceMarksCard(') && str_contains($RR_gjs, 'd.space_marks'), 'the guardian portal renders space_marks');
 t_ok(in_array('space_marks', mam_parent_child_detail($RR_bill, $RR_kid)['withheld'], true), 'withheld from a billing-only guardian');
 t_ok(!in_array('space_marks', mam_parent_child_detail($RR_std, $RR_kid)['withheld'], true), 'sent to a standard guardian');
+/* And in the guardian's class view (the counterpart of the student's Learn
+   list), not only in Reports (loose ends, 2026-11-29). From the same child
+   detail and the same 'reports' grant — no route of its own, so nothing a
+   billing-only guardian could reach. */
+$RR_space = substr($RR_gjs, (int) strpos($RR_gjs, 'function renderSpace()'), 1400);
+t_ok(str_contains($RR_space, "'parent/child?student_id='") && str_contains($RR_space, 'd.space_marks') && str_contains($RR_space, 'spaceMarksCard('),
+    'the guardian class view renders space_marks from the child detail');
+t_ok(!preg_match("#API\\.request\\('(?!parent/child\\?)#", $RR_space), '…and reads nothing else');
+t_eq(MAM_PARENT_DETAIL_GRANTS['space_marks'] ?? null, 'reports', 'under the reports grant');
+$RR_sjs = (string) file_get_contents($RR_root . '/assets/js/portal-spaces.js');
+t_ok(str_contains($RR_sjs, 'listExtra') && str_contains($RR_sjs, "if (st.view === 'list')"), 'the shared spaces list takes the extra card, and never paints it over an open space');
+foreach (['instructor', 'parent', 'student'] as $RR_p) {
+    t_ok(str_contains((string) file_get_contents($RR_root . "/portal/$RR_p/index.html"), 'portal-spaces.js?v=20261129le'), "the $RR_p portal loads the new portal-spaces.js");
+}
 
 /* ─── 7 · withdrawal ─────────────────────────────────────────────────────── */
 t_group('report release — withdrawing takes it back from the family and keeps the row');

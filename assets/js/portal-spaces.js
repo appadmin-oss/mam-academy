@@ -45,7 +45,11 @@
 
   function mount(root, opts) {
     var st = { root: root, toast: opts.toast || function () {}, paint: opts.paint || function (h) { root.innerHTML = h; },
-               space: null, data: null, view: 'list', uploading: null };
+               space: null, data: null, view: 'list', uploading: null,
+               /* Optional: a function returning a Promise of HTML that the portal
+                  adds under the list (the guardian's marked work). The caller
+                  escapes it; a failure just leaves it out. */
+               listExtra: typeof opts.listExtra === 'function' ? opts.listExtra : null };
     root.__sp = st;
     if (!root.__spBound) { root.addEventListener('click', onClick); root.addEventListener('submit', onSubmit); root.addEventListener('change', onChange); root.__spBound = true; }
     showList(st);
@@ -82,7 +86,8 @@
           + '<button class="p-primary" type="submit">Open it</button></form></details>';
       }
       html += '</div>';
-      st.paint(html);
+      var extra = st.listExtra ? Promise.resolve().then(st.listExtra).catch(function () { return ''; }) : Promise.resolve('');
+      return extra.then(function (x) { if (st.view === 'list') st.paint(html + (x || '')); });
     }).catch(function (e) { st.paint('<h1 class="p-h1" tabindex="-1">Class</h1>' + emptyErr(errText(e, 'Could not load your class spaces.'))); });
   }
 

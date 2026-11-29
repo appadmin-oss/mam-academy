@@ -363,9 +363,9 @@
 
   /* Marked class-space work, drawn as the student's own Learn list draws it:
      task, class space and date, the teacher's words, and the score as a chip. */
-  function spaceMarksCard(sm) {
+  function spaceMarksCard(sm, who) {
     return '<div class="p-gap-t"></div><section class="p-card is-flush"><div class="p-card-head">'
-      + '<span class="p-label">Marked in class</span></div><div class="p-rows">'
+      + '<span class="p-label">Marked in class' + (who ? ' · ' + esc(String(who).split(/\s+/)[0]) : '') + '</span></div><div class="p-rows">'
       + sm.map(function (w) {
         return '<div class="p-row g-space-mark"><span class="p-row-main">'
           + '<span class="p-title">' + esc(w.task_title) + '</span>'
@@ -1147,7 +1147,21 @@
   }
   /* Class spaces (read-only for a guardian — the server refuses any write) and
      the safeguarding form: shared with the other portals (portal-spaces.js). */
-  function renderSpace() { MAM_SPACES.mount(main, { toast: toast, paint: paint }); }
+  function renderSpace() {
+    /* The child's marked class-space work, under the class list: the guardian's
+       counterpart of the student's Learn list. It comes from the child detail,
+       which withholds `space_marks` unless the guardian's grant includes
+       'reports' (the same grant as the Reports screen), so the server decides
+       and nothing new is exposed. */
+    var c = selectedChild();
+    MAM_SPACES.mount(main, { toast: toast, paint: paint, listExtra: c ? function () {
+      return API.request('parent/child?student_id=' + encodeURIComponent(c.student_id), { method: 'GET' })
+        .then(function (d) {
+          var sm = (d && d.space_marks) || [];
+          return sm.length && S.screen === 'space' && selectedChild() === c ? spaceMarksCard(sm, c.student_name) : '';
+        });
+    } : null });
+  }
   function renderConcern() { MAM_SPACES.concernForm(main, { toast: toast, paint: paint, back: function () { go('safeguarding'); } }); }
   var TITLES = {
     dashboard: 'Home', children: 'Children', reports: 'Reports', finance: 'Finance',
