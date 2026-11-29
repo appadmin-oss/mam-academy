@@ -31,8 +31,11 @@ declare(strict_types=1);
 
 /** Mint a signed check-in token for a class_session, valid until end of `date`. */
 function mam_attendance_session_token(int $sessionId, ?string $date = null): string {
-    $date = $date ?: date('Y-m-d');
-    $exp  = (int)strtotime($date . ' 23:59:59');
+    // The day is a LAGOS day (session times are Lagos wall-clock), so it ends
+    // at 23:59:59 in Lagos — strtotime() read it as UTC and the code lived an
+    // hour into the next day.
+    $date = $date ?: mam_session_today();
+    $exp  = (int) (mam_session_ts($date . ' 23:59:59') ?? strtotime($date . ' 23:59:59'));
     $raw  = 'sess:' . $sessionId . ':' . $date . ':' . $exp;
     $sig  = hash_hmac('sha256', $raw, mam_app_key());
     return mam_b64url_encode($raw . '|' . $sig);

@@ -233,7 +233,7 @@ function mam_sportal_next_step(int $studentId, ?array $next): ?array {
     // 3 · Practice not yet logged today.
     try {
         $today = mam_db_row('SELECT id FROM practice_logs WHERE student_id = ? AND logged_on = ?',
-            [$studentId, date('Y-m-d')]);
+            [$studentId, mam_session_today()]); // a Lagos day, as practice-log files it
         if (!$today) {
             return ['kind' => 'practice', 'screen' => 'train',
                     'title' => 'Practise today',

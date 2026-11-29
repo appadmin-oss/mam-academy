@@ -39,12 +39,14 @@ foreach ([$IP_s1, $IP_s2] as $IP_st) {
     mam_db_insert('course_enrollments', ['student_id' => $IP_st, 'course_id' => $IP_course,
         'cohort_id' => $IP_cohort, 'status' => 'active']);
 }
-/* ⚠️ `mam_iportal_home()`'s window ends at TODAY's 23:59:59 (UTC) — "Today"
-   is the screen's whole promise. A fixture at a flat `time() + 480` therefore
-   fell OUT of the window for the last eight minutes of every UTC day and took
-   five assertions with it. Clamp it inside the day, and derive the expected
-   countdown from the time actually stored rather than hardcoding 6..9. */
-$IP_at   = min(time() + 480, (int) strtotime(gmdate('Y-m-d 23:58:00') . ' UTC'));
+/* ⚠️ `mam_iportal_home()`'s window ends at TODAY's 23:59:59 — a LAGOS day
+   (mam_session_today()), because session times are Lagos wall-clock. A fixture
+   at a flat `time() + 480` fell OUT of the window for the last eight minutes
+   of every day; the first fix clamped it to 23:58 UTC, which is 00:58 the NEXT
+   day in Lagos, so the same five assertions failed from 23:52 WAT to midnight
+   instead (seen at 23:58 WAT). Clamp it inside the Lagos day, and derive the
+   expected countdown from the time actually stored rather than hardcoding 6..9. */
+$IP_at   = min(time() + 480, (int) mam_session_ts(mam_session_today() . ' 23:58:00'));
 $IP_in   = (int) round(($IP_at - time()) / 60);
 $IP_sess = mam_db_insert('class_sessions', ['cohort_id' => $IP_cohort, 'title' => 'Scales & sight-reading',
     'scheduled_at' => mam_session_wall($IP_at), 'status' => 'scheduled',

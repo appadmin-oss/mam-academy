@@ -85,7 +85,9 @@ t_ok(MAM_ANALYTICS_MIN_ROSTER >= 5, 'the floor is a declared constant');
 
 t_group('analytics2 — today snapshot');
 
-$AN_sessToday = mam_db_insert('class_sessions', ['cohort_id' => $AN_coh, 'title' => 'AN Today', 'scheduled_at' => date('Y-m-d H:i:s'), 'status' => 'held', 'duration_min' => 60, 'kind' => 'class']);
+// scheduled_at is Lagos wall-clock: date() put this session on YESTERDAY's
+// Lagos date from midnight to 1am WAT, and the count below missed it.
+$AN_sessToday = mam_db_insert('class_sessions', ['cohort_id' => $AN_coh, 'title' => 'AN Today', 'scheduled_at' => mam_session_now(), 'status' => 'held', 'duration_min' => 60, 'kind' => 'class']);
 $before = mam_analytics2_today();
 mam_db_insert('session_attendance', ['session_id' => $AN_sessToday, 'student_id' => $AN_s1, 'status' => 'present', 'method' => 'self']);
 $after = mam_analytics2_today();

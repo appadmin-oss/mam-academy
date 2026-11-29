@@ -7,7 +7,7 @@
 declare(strict_types=1);
 t_group('cohort session QR check-in');
 
-$today = date('Y-m-d');
+$today = mam_session_today(); // a session's day is a Lagos day
 
 // ── Token: verifies, carries the session id, tamper-evident, day-scoped ──
 $tok = mam_attendance_session_token(77, $today);

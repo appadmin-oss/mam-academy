@@ -26,7 +26,9 @@ t_ok(!array_filter(array_column($s['practiceStats']['weekDays'], 'on')), 'no day
 
 t_group('practice stats — streak');
 
-$day = fn(int $back) => date('Y-m-d', strtotime("-$back days"));
+// "Today" is the LAGOS day (mam_session_today()), as practice-log files it.
+// This used date(), and so read Sunday from midnight to 1am WAT on a Monday.
+$day = fn(int $back) => (new DateTimeImmutable(mam_session_today(), mam_session_tz()))->modify("-$back days")->format('Y-m-d');
 
 // Today, yesterday, the day before → a 3-day streak.
 $PL_b = mam_db_insert('users', ['name' => 'PL Streak', 'email' => 'pl_b@test.local', 'role' => 'student', 'password_hash' => 'x', 'status' => 'active']);
@@ -84,7 +86,7 @@ t_eq(mam_practice_stats($PL_a)['practiceStats']['total'], 0, 'stats stay scoped 
 t_group('practice stats — the Mon–Sun strip');
 
 $PL_h = mam_db_insert('users', ['name' => 'PL Strip', 'email' => 'pl_h@test.local', 'role' => 'student', 'password_hash' => 'x', 'status' => 'active']);
-mam_db_insert('practice_logs', ['student_id' => $PL_h, 'minutes' => 30, 'logged_on' => date('Y-m-d')]);
+mam_db_insert('practice_logs', ['student_id' => $PL_h, 'minutes' => 30, 'logged_on' => $day(0)]);
 $h = mam_practice_stats($PL_h)['practiceStats']['weekDays'];
 t_eq(implode('', array_column($h, 'd')), 'MTWTFSS', 'the strip runs Monday to Sunday');
 t_eq(count(array_filter(array_column($h, 'today'))), 1, 'exactly one day is flagged as today');
@@ -96,4 +98,4 @@ $todayIdx = array_search(true, array_column($h, 'today'), true);
 t_ok($h[$todayIdx]['on'] === true, 'the day practised is the day flagged today');
 t_eq(count(array_filter(array_column($h, 'on'))), 1, 'no other day is marked practised');
 // Monday is index 0: PHP's 'N' is 1 for Monday, so today's weekday must line up.
-t_eq($todayIdx, (int) date('N') - 1, 'the strip is indexed from Monday, matching ISO weekday numbering');
+t_eq($todayIdx, (int) (new DateTimeImmutable(mam_session_today(), mam_session_tz()))->format('N') - 1, 'the strip is indexed from Monday, matching ISO weekday numbering');

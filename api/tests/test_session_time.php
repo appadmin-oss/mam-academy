@@ -56,3 +56,29 @@ t_eq($ST_direct, [], 'nothing strtotime()s a scheduled_at — use mam_session_ts
 t_eq($ST_binds, [], 'no comparison with scheduled_at binds date()/gmdate()/CURRENT_TIMESTAMP — bind mam_session_now() / mam_session_wall()');
 t_ok(str_contains((string) file_get_contents($ST_root . '/join.php'), 'modules/academics/lib/session-time.php'),
     'join.php (which loads its own libraries) loads the session-time helpers');
+
+t_group('session time — the hour after Lagos midnight (2026-11-29 flaky tests)');
+
+/* Six portal assertions failed at 23:58 WAT and passed later: their fixtures
+   used a UTC "today" while the product (rightly) uses the Lagos one. These
+   pin the product side at the hour the two disagree, without a real clock. */
+$ST_halfPast = (int) (new DateTimeImmutable('2026-11-30 00:30:00', new DateTimeZone('Africa/Lagos')))->getTimestamp();
+t_eq(gmdate('Y-m-d', $ST_halfPast), '2026-11-29', 'premise: at 00:30 WAT the UTC date is still yesterday');
+t_eq(mam_session_today($ST_halfPast), '2026-11-30', '…and the Lagos date is today');
+
+$ST_stu = mam_db_insert('users', ['name' => 'ST Practice', 'email' => 'st_practice@test.local', 'role' => 'student', 'password_hash' => 'x', 'status' => 'active']);
+mam_db_insert('practice_logs', ['student_id' => $ST_stu, 'minutes' => 20, 'logged_on' => '2026-11-30']); // a Monday, in Lagos
+mam_db_insert('practice_logs', ['student_id' => $ST_stu, 'minutes' => 10, 'logged_on' => '2026-11-29']);
+$ST_ps = mam_practice_stats($ST_stu, $ST_halfPast)['practiceStats'];
+$ST_todayDot = array_values(array_filter($ST_ps['weekDays'], fn ($d) => $d['today']));
+t_eq(count($ST_todayDot), 1, 'the week strip has exactly one today');
+t_eq($ST_todayDot[0]['d'] ?? null, 'M', 'at 00:30 WAT on a Monday, today on the strip is Monday (UTC said Sunday)');
+t_ok($ST_todayDot[0]['on'] ?? false, '…and a session logged on the Lagos date lights it');
+t_eq($ST_ps['streak'], 2, 'the streak counts back from the Lagos date');
+t_eq($ST_ps['weekMin'], 30, 'this-week minutes run back from the Lagos date');
+
+$ST_qr = mam_attendance_verify_session_token(mam_attendance_session_token(91, '2099-01-05'));
+t_eq($ST_qr['exp'] ?? null, mam_session_ts('2099-01-05 23:59:59'),
+    "a session QR expires at the end of the session's LAGOS day, not an hour into the next");
+$ST_src = (string) file_get_contents(dirname(MAM_API_ROOT) . '/api/routes/student/practice-log.php');
+t_ok(!str_contains($ST_src, "date('Y-m-d')"), 'a practice log with no date is filed on the Lagos date');

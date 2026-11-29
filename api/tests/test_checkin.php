@@ -120,7 +120,10 @@ $ck_session($coh, 3 * 86400); // a future session for next_session
 // below used to fail for those five minutes and pass for the other 1,435.
 // Five minutes AGO is equally inside the window (it opens 30 minutes before),
 // so one of the two is always on today's date.
-$ck_soonOffset = gmdate('Y-m-d', time() + 5 * 60) === gmdate('Y-m-d') ? 5 * 60 : -5 * 60;
+// ⚠️ "Today's date" is the LAGOS date — the lookup is mam_session_today() and
+// scheduled_at is Lagos wall-clock. Comparing gmdate()s here picked +5 minutes
+// at 23:58 WAT (still the same UTC day) and put the session on tomorrow.
+$ck_soonOffset = mam_session_today(time() + 5 * 60) === mam_session_today() ? 5 * 60 : -5 * 60;
 $ck_session($coh, $ck_soonOffset);
 $dash = mam_checkin_dashboard($stu);
 t_ok($dash['week'] >= 1 && $dash['week'] <= $dash['total_weeks'], 'week is within the programme length');

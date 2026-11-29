@@ -55,8 +55,12 @@ $SP_les = mam_db_insert('lessons', ['cohort_id' => $SP_cohort, 'title' => 'Circl
     'week_no' => 5, 'published' => 1, 'teachback_required' => 1, 'created_by' => $SP_ins,
     'prep_instructions' => 'Play the C, G and D major scales hands together.']);
 /* Same day-boundary clamp the instructor fixture needs: a flat `time() + 480`
-   crosses midnight for the last eight minutes of every UTC day. */
-$SP_at   = min(time() + 480, (int) strtotime(gmdate('Y-m-d 23:58:00') . ' UTC'));
+   crosses midnight for the last eight minutes of every day — a LAGOS day,
+   since session times are Lagos wall-clock. Clamping to 23:58 UTC put the
+   session at "now" from midnight to 1am WAT, already past by the time Train
+   asked for the NEXT session. It must also stay in the future for Train, so
+   the clamp never goes below a minute and a half ahead. */
+$SP_at   = max(time() + 90, min(time() + 480, (int) mam_session_ts(mam_session_today() . ' 23:58:00')));
 $SP_sess = mam_db_insert('class_sessions', ['cohort_id' => $SP_cohort, 'lesson_id' => $SP_les,
     'title' => 'Scales & sight-reading', 'scheduled_at' => mam_session_wall($SP_at),
     'duration_min' => 60, 'mode' => 'onsite', 'status' => 'scheduled']);
