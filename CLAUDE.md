@@ -2132,6 +2132,37 @@ runbook in `docs/live-data-migration-plan.md`. The rules that are easy to
   2026-11-28): one choice row, expression `all`; no second/third discipline.
 - `choice_rank`, not `rank` (reserved on MySQL 8).
 
+### Loose ends (2026-11-29)
+
+- **"Today" in a test is the LAGOS day.** Six portal assertions failed from
+  ~23:52 to midnight WAT: the product already used `mam_session_today()`, the
+  fixtures clamped to `gmdate('Y-m-d 23:58')` (00:58 tomorrow in Lagos) or
+  compared `gmdate()`s. Build session fixtures with `mam_session_today()` /
+  `mam_session_now()` / `mam_session_ts()`, never `date()`/`gmdate()`. The
+  practice room (`mam_practice_stats($id, ?$now)`, the practice-log default,
+  the Home nudge) and the session QR's expiry are Lagos days too. To try the
+  suite at a given hour, an `LD_PRELOAD` clock shim works for PHP (keep it out
+  of the repo); SQLite's `CURRENT_TIMESTAMP` is NOT shifted by it, so a
+  failure that compares the two (the referral daily cap) is the shim's.
+- **One label for money waiting on a second person**: `MAM_CONSOLE_SECOND_CHECK`
+  and `mam_console_payment_row_label()` (the detail query carries
+  `claim_pending`). Don't spell "Waiting for a second check" again.
+- **Every per-kind console write goes through the model**: `app_status` /
+  `app_bulk_status` → `mam_admissions_decide`, `summer_set_status` →
+  `mam_summer_set_status`, `faculty_app_status` → `mam_faculty_set_status`
+  (approve = offer decision + `mam_admission_convert`; decline needs a reason
+  and sends the letter), `app_delete` → `mam_admissions_cancel` (closed /
+  withdrawn, no letter). A test pins all five to no raw write and no follow.
+- **`intake_term_id` is an AUTHORED term or NULL** (`mam_adm_intake_term`):
+  summer by `session_year`, year-round by `applications.session` and the first
+  such term not ended on the day they applied. Filled once, never repointed.
+- **Whose fees**: `mam_fee_payer_relationship()` (identity person/guardianship,
+  then `parent_links`; never email) and `mam_fee_whose_fees()`.
+- **BI's paid rule is the console's**: `mam_bi_revenue_where()` →
+  `mam_console_paid_sql($alias)` (= `MAM_CONSOLE_PAID`).
+- **The guardian class view** draws `space_marks` from the child detail
+  (`MAM_SPACES.mount(…, { listExtra })`), under the same `reports` grant.
+
 ## The admin console (`admin/console.php`) — the 2026-08 redesign
 
 Thirty-one screens, built 2026-08-20 and **re-navigated 2026-09-17** when the

@@ -344,9 +344,9 @@ Each was verified against a local copy and is pinned by
     Admissions list in the console. Grand Musician is one instrument in all
     three expressions (owner's decision). `test_admissions_model.php`; runbook
     in `docs/live-data-migration-plan.md`. Remaining: the old /tuition charge
-    is kept beside the invoice for applications not yet converted; the
-    per-kind console lists still write through their old forms (which the
-    model follows); bursary requests stay in the guardian portal.
+    is kept beside the invoice for applications not yet converted; bursary
+    requests stay in the guardian portal. (The per-kind console screens now
+    write through the model, and `intake_term_id` is filled: item 21.)
 
 20. **Offline payments, two people** (schema v116,
     `api/modules/finance/lib/offline-payments.php`,
@@ -363,6 +363,27 @@ Each was verified against a local copy and is pinned by
     ⚖️ **Owner decision:** `fees` is super-tier only, so if one person holds
     it, nothing recorded can be checked. The console says so rather than
     allowing a self-check; who is the second holder is the owner's call (§6).
+
+21. **Loose ends (2026-11-29).** Each with tests; items 2, 3a and 6 checked
+    in a browser.
+    - **Midnight-flaky tests:** six instructor/student portal assertions
+      failed near midnight Lagos time; the fixtures used a UTC day while the
+      product uses the Lagos one. Fixed in the fixtures, and the product where
+      it was wrong in the same hour: the practice room filed and counted
+      practice on the UTC day, and a session QR expired an hour late.
+    - **Admissions money line** says "waiting for a second check" for a
+      registration fee with a pending office record (one helper).
+    - **Per-kind console writes through the model:** the Faculty screen
+      (`mam_faculty_set_status`: reopen, decline with a reason and a letter,
+      approve through the one conversion writer) and the year-round cancel
+      (`mam_admissions_cancel`); year-round and summer decisions already did.
+    - **`intake_term_id`** from authored academic terms, NULL with the label
+      otherwise.
+    - **Fee receipts** say "your fees" to an adult learner, the child's name
+      to a guardian.
+    - **BI** no longer counts a Paystack-reported refund as revenue.
+    - **Guardian class view** shows the child's marked class-space work under
+      the `reports` grant.
 
 Still open from the browser run:
 - **Session times are an hour apart** between the admin timetable (Lagos
@@ -459,3 +480,12 @@ fix and checked after it (screenshots in the working notes, not committed).
    (cash, transfer, deposit, POS) is checked by somebody other than whoever
    recorded it. `fees` is super-tier only; with one holder, recorded money
    waits for ever. Name a second super admin (or decide the `fees` tier).
+9. **Letters from the Faculty screen.** Since it writes through the admissions
+   model, declining a candidate sends the decline letter with the reason, and
+   approving sends a welcome letter (beside the account invitation). Before,
+   the screen sent neither. Keep, or turn the letters off for faculty?
+10. **A lost card dispute (`dispute_lost`) still counts as paid** on the console
+    and in BI: `MAM_CONSOLE_PAID` excludes only `refunded`. Should money a bank
+    took back in a chargeback leave Collected too?
+11. **The office's cancel sends no letter** (as before). Should a family be
+    told when the office closes their application as withdrawn?
