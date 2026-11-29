@@ -151,7 +151,8 @@ mam_adm_capture('applications', $AM_aD);
 mam_admissions_transition($AM_aD, 'cancelled', null, 'cancelled by an admin', ['closed_reason' => 'withdrawn']);
 $AM_hD = $AM_h('applications', $AM_aD);
 t_ok($AM_hD['stage'] === 'closed' && $AM_hD['closed_reason'] === 'withdrawn', 'a cancelled-by-the-office application closes as withdrawn');
-t_ok(str_contains($AM_src('admin/index.php'), "'cancelled by an admin', ['closed_reason' => 'withdrawn']"), 'app_delete names the reason');
+t_ok(str_contains($AM_src('admin/index.php'), 'mam_admissions_cancel($aid')
+    && str_contains($AM_src('api/modules/admissions/lib/decisions.php'), "'closed_reason' => 'withdrawn'"), 'app_delete names the reason');
 
 /* ── Decisions ─────────────────────────────────────────────────────────── */
 t_group('admissions model — decisions: one current, history kept, and the family told');
@@ -384,3 +385,101 @@ $AM_gv = mam_validate_application(['firstName' => 'Gina', 'lastName' => 'Grand',
 t_eq($AM_gv['coursesLabel'], null, 'a stale "three disciplines" label is not stored');
 $AM_flow = $AM_src('assets/js/apply-flow.js');
 t_ok(!str_contains($AM_flow, 'Which other two?') && str_contains($AM_flow, 'One instrument in all three expressions'), 'the form asks for one instrument and says so');
+
+/* ── The per-kind console screens write through the model (loose ends 2026-11-29) ── */
+t_group('admissions model — the Year-round, Summer and Faculty screens write through mam_adm_transition / mam_adm_decide');
+
+$AM_idx2 = $AM_src('admin/index.php');
+$AM_handler = static fn(string $a) => substr($AM_idx2, (int) strpos($AM_idx2, "if (\$action === '$a')"), 2600);
+foreach (['app_status' => 'mam_admissions_decide(', 'app_bulk_status' => 'mam_admissions_decide(', 'summer_set_status' => 'mam_summer_set_status(',
+          'faculty_app_status' => 'mam_faculty_set_status(', 'app_delete' => 'mam_admissions_cancel('] as $AM_a => $AM_fn) {
+    $AM_hs = $AM_handler($AM_a);
+    t_ok(str_contains($AM_hs, $AM_fn), "$AM_a calls $AM_fn");
+    t_ok(!str_contains($AM_hs, 'mam_adm_follow(') && !preg_match("/mam_db_update\\('(applications|summer_applications|instructor_applications)'/", $AM_hs)
+        && !str_contains($AM_hs, 'mam_admissions_transition('), "$AM_a neither writes the old column itself nor leaves the model to follow");
+}
+$AM_dec = $AM_src('api/modules/admissions/lib/decisions.php');
+foreach (['mam_admissions_decide', 'mam_summer_set_status', 'mam_faculty_set_status', 'mam_admissions_cancel'] as $AM_fn) {
+    $AM_body = substr($AM_dec, (int) strpos($AM_dec, "function $AM_fn("), 4000);
+    $AM_body = substr($AM_body, 0, (int) (strpos($AM_body, "\n}\n") ?: strlen($AM_body)));
+    t_ok((bool) preg_match('/mam_adm_(decide|transition)\(|mam_admission_convert\(/', $AM_body) && !str_contains($AM_body, 'mam_adm_follow('),
+        "$AM_fn writes through the model's writers, never a follow");
+}
+
+// Faculty, end to end: reviewing → declined (needs a reason) → reopened → approved (the conversion).
+$AM_f2 = mam_faculty_application_create($AM_mail('teach2'), ['full_name' => 'Fola Faculty', 'disciplines' => 'Violin'], '127.0.0.1');
+$AM_fs = static fn() => (string) mam_db_row('SELECT status FROM instructor_applications WHERE id = ?', [$AM_f2])['status'];
+$AM_r = mam_faculty_set_status($AM_f2, 'reviewing', null);
+$AM_hf2 = $AM_h('instructor_applications', $AM_f2);
+t_ok($AM_fs() === 'reviewing' && $AM_hf2['stage'] === 'under_review', 'with the panel: the stage moves and the old column is kept in step');
+t_ok(!mam_db_row("SELECT 1 FROM admission_events WHERE admission_id = ? AND what = 'followed'", [(int) $AM_hf2['id']]), 'by the model itself, not a follow');
+t_eq($AM_throws(fn() => mam_faculty_set_status($AM_f2, 'declined', null, '')), 'reason_required', 'declining needs a reason the candidate can read');
+t_eq($AM_throws(fn() => mam_faculty_set_status($AM_f2, 'submitted', null)), 'illegal_transition', 'the old machine still refuses what it refused');
+$AM_r = mam_faculty_set_status($AM_f2, 'declined', null, 'We have no violin openings this term.');
+$AM_hf2 = mam_adm_get((int) $AM_hf2['id']);
+t_ok($AM_fs() === 'declined' && $AM_hf2['stage'] === 'closed' && $AM_hf2['closed_reason'] === 'declined', 'declined: closed as declined, old column declined');
+t_eq(mam_adm_decision((int) $AM_hf2['id'])['reason_for_family'] ?? null, 'We have no violin openings this term.', 'with the decision and its reason');
+t_ok((bool) mam_db_row("SELECT 1 FROM admission_notices WHERE admission_id = ? AND template = 'decision_decline'", [(int) $AM_hf2['id']]), 'and the candidate is written to');
+t_eq($AM_throws(fn() => mam_faculty_set_status($AM_f2, 'approved', null)), 'illegal_transition', 'a declined candidate is not approved without reopening');
+mam_faculty_set_status($AM_f2, 'reviewing', null);
+t_ok($AM_fs() === 'reviewing' && mam_adm_get((int) $AM_hf2['id'])['stage'] === 'under_review', 'reopened');
+$AM_r = mam_faculty_set_status($AM_f2, 'approved', null);
+t_ok($AM_r['ok'] && $AM_fs() === 'approved' && mam_adm_get((int) $AM_hf2['id'])['stage'] === 'enrolled', 'approved: the conversion writes approved and the stage joined the faculty');
+t_eq(mam_adm_decision((int) $AM_hf2['id'])['outcome'] ?? null, 'offer', 'with an offer decision on the history');
+$AM_u2 = mam_db_row('SELECT * FROM users WHERE LOWER(email) = ?', [$AM_mail('teach2')]);
+t_ok($AM_u2 && in_array('instructor', mam_user_roles($AM_u2), true), 'and an instructor account');
+$AM_r2 = mam_faculty_set_status($AM_f2, 'approved', null);
+t_ok($AM_r2['ok'] && (int) mam_db_row("SELECT COUNT(*) AS n FROM admission_notices WHERE admission_id = ? AND template = 'enrolled'", [(int) $AM_hf2['id']])['n'] === 1,
+    'approving again retries the account and sends no second welcome');
+
+// Year-round cancel: closed as withdrawn by the model, old column cancelled, no letter.
+[, $AM_aC] = $AM_app(['email' => $AM_mail('can2'), 'first_name' => 'Can', 'last_name' => 'Cel', 'dob' => '1990-01-01'], ['pathway' => 'standard', 'discipline' => 'piano']);
+mam_admissions_cancel($AM_aC, null, '');
+$AM_hC = $AM_h('applications', $AM_aC);
+t_ok($AM_status($AM_aC) === 'cancelled' && $AM_hC['stage'] === 'closed' && $AM_hC['closed_reason'] === 'withdrawn', 'cancel: closed as withdrawn, old column cancelled');
+t_ok((bool) mam_db_row("SELECT 1 FROM application_events WHERE application_id = ? AND to_status = 'cancelled' AND reason = 'cancelled by an admin'", [$AM_aC]),
+    'the old event row is written as before');
+t_ok(!mam_db_row('SELECT 1 FROM admission_notices WHERE admission_id = ?', [(int) $AM_hC['id']]) && !mam_db_row("SELECT 1 FROM admission_events WHERE admission_id = ? AND what = 'followed'", [(int) $AM_hC['id']]),
+    'no letter, and not a follow');
+
+/* ── intake_term_id from the academic calendar (loose ends 2026-11-29) ── */
+t_group('admissions model — the intake term comes from the authored calendar, or stays NULL with its label');
+
+// Far-future terms so nothing else in the shared DB overlaps them; removed at the end.
+$AM_terms = [];
+foreach ([['toni', 1, '2091-01-08', '2091-04-01'], ['medi', 2, '2091-04-15', '2091-07-08'], ['summer', 3, '2091-07-15', '2091-09-08']] as [$AM_c, $AM_n, $AM_s, $AM_e]) {
+    $AM_terms[$AM_c] = mam_calendar_term_save(['year_label' => '2091', 'code' => $AM_c, 'term_no' => $AM_n, 'label' => strtoupper($AM_c) . ' Term',
+        'starts_on' => $AM_s, 'ends_on' => $AM_e, 'teaching_weeks' => 12, 'status' => 'planned']);
+}
+[, $AM_iM] = $AM_app(['email' => $AM_mail('intm'), 'first_name' => 'Ines', 'last_name' => 'Medi', 'dob' => '1990-01-01'],
+    ['pathway' => 'standard', 'discipline' => 'piano', 'session' => 'medi', 'created_at' => '2091-02-01 10:00:00']);
+$AM_hM = mam_adm_get((int) mam_adm_capture('applications', $AM_iM));
+t_eq((int) $AM_hM['intake_term_id'], $AM_terms['medi'], 'a year-round application for MEDI gets the authored MEDI term it could still join');
+t_eq($AM_hM['intake_label'], 'Medi session', '…and keeps its label');
+[, $AM_iT] = $AM_app(['email' => $AM_mail('intt'), 'first_name' => 'Tola', 'last_name' => 'Toni', 'dob' => '1990-01-01'],
+    ['pathway' => 'standard', 'discipline' => 'piano', 'session' => 'toni', 'created_at' => '2091-06-01 10:00:00']);
+$AM_hT = mam_adm_get((int) mam_adm_capture('applications', $AM_iT));
+t_ok($AM_hT['intake_term_id'] === null && $AM_hT['intake_label'] === 'Toni session',
+    'TONI asked for after TONI 2091 ended, with no TONI 2092 authored: NULL with the label — never the term that has passed');
+[, $AM_iN] = $AM_app(['email' => $AM_mail('intn'), 'first_name' => 'Nobody', 'last_name' => 'Said', 'dob' => '1990-01-01'],
+    ['pathway' => 'standard', 'discipline' => 'piano', 'created_at' => '2091-02-01 10:00:00']);
+t_eq(mam_adm_get((int) mam_adm_capture('applications', $AM_iN))['intake_term_id'], null, 'no session named, no term guessed (not even the current one)');
+$AM_sY = $AM_summer(['first_name' => 'Sade', 'last_name' => 'Summer', 'email' => $AM_mail('ints'), 'dob' => '2012-01-01', 'discipline' => 'piano', 'session_year' => 2091]);
+t_eq((int) mam_adm_get((int) mam_adm_capture('summer_applications', $AM_sY))['intake_term_id'], $AM_terms['summer'], 'a summer application gets the authored summer term of its year');
+$AM_sN = $AM_summer(['first_name' => 'Sola', 'last_name' => 'Later', 'email' => $AM_mail('ints2'), 'dob' => '2012-01-01', 'discipline' => 'piano', 'session_year' => 2092]);
+$AM_hSN = mam_adm_get((int) mam_adm_capture('summer_applications', $AM_sN));
+t_ok($AM_hSN['intake_term_id'] === null && $AM_hSN['intake_label'] === 'Summer 2092', 'with no summer 2092 authored: NULL, labelled Summer 2092');
+// Authored later: the next capture (the copy, a refresh) fills it — once.
+$AM_t92 = mam_calendar_term_save(['year_label' => '2092', 'code' => 'summer', 'term_no' => 3, 'label' => 'Summer Term',
+    'starts_on' => '2092-07-15', 'ends_on' => '2092-09-08', 'teaching_weeks' => 8, 'status' => 'planned']);
+mam_adm_capture('summer_applications', $AM_sN, ['source' => 'copy']);
+t_eq((int) mam_adm_get((int) $AM_hSN['id'])['intake_term_id'], $AM_t92, 'once the term is authored, the copy fills it');
+t_eq(mam_adm_intake_term('scholarship', ['session' => 'toni', 'created_at' => '2091-02-01']), null, 'a scholarship names no intake');
+t_eq(mam_adm_intake_term('instructor', ['session_year' => 2091]), null, 'nor does a faculty application');
+$AM_any = (int) mam_db_row('SELECT COUNT(*) AS n FROM admission_applications a LEFT JOIN academic_terms t ON t.id = a.intake_term_id
+    WHERE a.intake_term_id IS NOT NULL AND t.id IS NULL')['n'];
+t_eq($AM_any, 0, 'every intake_term_id names a real authored term');
+// Tidy the shared DB: the headers' references fall back to NULL (ON DELETE SET NULL is the schema's; set it here for SQLite without FK actions on).
+mam_db()->exec('UPDATE admission_applications SET intake_term_id = NULL WHERE intake_term_id IN (' . implode(',', array_map('intval', array_merge(array_values($AM_terms), [$AM_t92]))) . ')');
+mam_db()->exec('DELETE FROM term_refund_schedule WHERE term_id IN (' . implode(',', array_map('intval', array_merge(array_values($AM_terms), [$AM_t92]))) . ')');
+mam_db()->exec('DELETE FROM academic_terms WHERE id IN (' . implode(',', array_map('intval', array_merge(array_values($AM_terms), [$AM_t92]))) . ')');

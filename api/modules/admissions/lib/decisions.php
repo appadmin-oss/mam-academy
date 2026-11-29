@@ -372,3 +372,96 @@ function mam_summer_refusal(string $code): string {
         'reason_required'    => 'A refusal needs a reason the family can read.',
     ][$code] ?? 'Could not update the status.';
 }
+
+/* ── Faculty ─────────────────────────────────────────────────────────────── */
+
+/**
+ * The Faculty screen's status change — the ONE implementation, through the
+ * admissions model (mam_adm_transition / mam_adm_decide / mam_admission_convert)
+ * rather than a raw write that the header then followed.
+ *
+ *   • the old machine (mam_faculty_app_can_transition) is checked first and its
+ *     refusal is the same; instructor_applications.status is kept in step by
+ *     mam_adm_legacy_write, through that same machine;
+ *   • reviewing  → stage under_review (a declined candidate is reopened);
+ *   • declined   → a decline DECISION, which needs a reason the candidate can
+ *     read (the same rule as a year-round refusal) and sends the letter;
+ *   • approved   → an offer decision (no letter of its own) and then the
+ *     conversion, which makes the instructor account, sends the invitation (a
+ *     link, never a password) and the welcome letter once. approved → approved
+ *     retries the account; it is idempotent.
+ *
+ * Throws RuntimeException: not_found, illegal_transition, reason_required.
+ * Returns ['ok','changed','from','to','message','emailed'].
+ */
+function mam_faculty_set_status(int $fid, string $to, ?int $by = null, ?string $reason = null): array {
+    $row = mam_db_row('SELECT id, status FROM instructor_applications WHERE id = ?', [$fid]);
+    if (!$row) throw new RuntimeException('not_found');
+    $from = (string) $row['status'];
+    $reason = trim((string) $reason);
+    if (!mam_faculty_app_can_transition($from, $to)) throw new RuntimeException('illegal_transition');
+    if ($to === 'declined' && $reason === '') throw new RuntimeException('reason_required');
+    $admId = mam_adm_ensure('instructor_applications', $fid);
+    $label = mam_faculty_app_status_label($to);
+    $out = ['ok' => true, 'changed' => $from !== $to, 'from' => $from, 'to' => $to, 'message' => 'Moved to “' . $label . '”.', 'emailed' => false];
+
+    if ($to === 'reviewing') {
+        mam_adm_transition($admId, 'under_review', ['actor' => $by, 'reason' => $reason !== '' ? $reason : 'Faculty screen: with the panel']);
+        return $out;
+    }
+    if ($to === 'declined') {
+        $r = mam_adm_decide($admId, ['outcome' => 'decline', 'reason' => $reason], $by);
+        $out['emailed'] = (bool) $r['emailed'];
+        $out['message'] = 'Declined' . ($out['emailed'] ? ' and the candidate emailed.' : ' — the email to the candidate did not send; check Mail on System health.');
+        return $out;
+    }
+    // approved
+    $d = mam_adm_decision($admId);
+    if ($from !== 'approved' && (!$d || $d['outcome'] !== 'offer')) {
+        mam_adm_decide($admId, ['outcome' => 'offer', 'notify' => false, 'reason' => $reason], $by);
+    }
+    $c = mam_admission_convert($admId, ['actor' => $by, 'via' => 'faculty']);
+    if (!$c['ok']) {
+        $out['ok'] = false;
+        $out['message'] = 'Approved, but the instructor account could not be created: ' . (string) $c['error'];
+        return $out;
+    }
+    $out['emailed'] = (bool) $c['emailed'];
+    $acct = '';
+    foreach ($c['steps'] as $s) if (($s['step'] ?? '') === 'account') $acct = (string) $s['detail'];
+    $out['message'] = 'Approved. ' . $acct;
+    return $out;
+}
+
+/** The sentence for a refused faculty move. */
+function mam_faculty_refusal(string $code, string $from = '', string $to = ''): string {
+    if ($code === 'illegal_transition' && $from !== '' && $to !== '') {
+        return '“' . mam_faculty_app_status_label($from) . '” cannot move to “' . mam_faculty_app_status_label($to) . '”.';
+    }
+    return [
+        'not_found'          => 'That application no longer exists.',
+        'illegal_transition' => 'That status change isn’t allowed from the current stage.',
+        'reason_required'    => 'Declining needs a reason the candidate can read. Write it in “Reason the candidate can read”, then save.',
+    ][$code] ?? 'Could not update the status.';
+}
+
+/**
+ * The console's "cancel this application" (app_delete) — a stage move through
+ * the model, closed as withdrawn. No letter: the office's cancel has never
+ * written to the family (the old path sent nothing either), and the family's
+ * own withdrawal goes through /status. applications.status is kept in step by
+ * mam_adm_legacy_write (cancelled, with its application_events row).
+ * Throws application_not_found / illegal_transition.
+ */
+function mam_admissions_cancel(int $appId, ?int $by = null, ?string $reason = null): array {
+    $reason = trim((string) $reason) ?: 'cancelled by an admin';
+    $row = mam_db_row('SELECT status FROM applications WHERE id = ?', [$appId]);
+    if (!$row) throw new RuntimeException('application_not_found');
+    $from = (string) $row['status'];
+    if ($from === 'cancelled') return ['ok' => true, 'changed' => false, 'from' => $from, 'to' => 'cancelled'];
+    if (!mam_admissions_can_transition($from, 'cancelled')) throw new RuntimeException('illegal_transition');
+    $admId = mam_adm_ensure('applications', $appId);
+    mam_adm_refresh($admId);
+    mam_adm_transition($admId, 'closed', ['closed_reason' => 'withdrawn', 'actor' => $by, 'reason' => $reason, 'notify' => false]);
+    return ['ok' => true, 'changed' => true, 'from' => $from, 'to' => 'cancelled'];
+}

@@ -135,14 +135,24 @@ $facLabel = static fn(string $s): string => mam_faculty_app_status_label($s);
           <?php if (!$fd['legal']): ?>
             <p class="ac-sub">Nothing further to decide.</p>
           <?php else: ?>
-            <?php ac_form('faculty_app_status', 'faculty', ['app_id' => (int) $fd['id']], 'class="ac-row"'); ?>
-              <select class="ac-select ac-grow" name="status" required aria-label="Move this application to">
-                <option value="">Choose the next step…</option>
-                <?php foreach ($fd['legal'] as $st): ?>
-                  <option value="<?= ac_h($st) ?>"><?= ac_h($st === (string) $fd['status'] ? 'Approve again (retry the account)' : $facLabel($st)) ?></option>
-                <?php endforeach; ?>
-              </select>
-              <button type="submit" class="ac-btn ac-btn--primary ac-btn--sm">Save</button>
+            <?php ac_form('faculty_app_status', 'faculty', ['app_id' => (int) $fd['id']]); ?>
+              <div class="ac-grid">
+                <label class="ac-field">
+                  <span class="ac-label">Move to</span>
+                  <select class="ac-select" name="status" required>
+                    <option value="">Choose the next step…</option>
+                    <?php foreach ($fd['legal'] as $st): ?>
+                      <option value="<?= ac_h($st) ?>"><?= ac_h($st === (string) $fd['status'] ? 'Approve again (retry the account)' : $facLabel($st)) ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                </label>
+                <label class="ac-field">
+                  <span class="ac-label">Reason the candidate can read</span>
+                  <textarea class="ac-textarea" name="reason" rows="3" maxlength="2000"
+                    placeholder="Required to decline — it is emailed to the candidate in these words. Kept in the history either way."></textarea>
+                </label>
+              </div>
+              <div class="ac-row ac-mt"><button type="submit" class="ac-btn ac-btn--primary ac-btn--sm">Save</button></div>
             <?php ac_form_end(); ?>
           <?php endif; ?>
           <?php if ((string) $fd['status'] === 'approved' && ($fd['subjects'] ?? [])): ?>
@@ -152,7 +162,7 @@ $facLabel = static fn(string $s): string => mam_faculty_app_status_label($s);
             </div>
           <?php endif; ?>
         </div>
-      <?php ac_card_close('The panel emails the candidate a time for the interview; there is no booking page for instructors.'); ?>
+      <?php ac_card_close('The panel emails the candidate a time for the interview; there is no booking page for instructors. Approving makes the account and sends an invitation and a welcome letter; declining sends the reason.'); ?>
     <?php endif; ?>
   </div>
 </div>

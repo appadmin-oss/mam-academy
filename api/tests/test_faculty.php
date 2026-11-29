@@ -315,5 +315,11 @@ t_eq((string) mam_db_row('SELECT status FROM users WHERE id = ?', [$FP_xid])['st
 t_ok($FP_r4['active'] === false, '…and the caller is told it is not active');
 
 $FP_admin = (string) file_get_contents(dirname(__DIR__, 2) . '/admin/index.php');
-t_ok(str_contains($FP_admin, 'mam_faculty_promote_to_instructor(') && str_contains($FP_admin, "mam_auth_send_invite((int) \$pr['user_id'], 'instructor'"),
+/* Since 2026-11-29 the approve goes through the admissions model's one
+   conversion writer (decisions.php → mam_admission_convert →
+   mam_adm_convert_instructor), which provisions and invites; the handler no
+   longer does it by hand. test_admissions_model.php drives it end to end. */
+$FP_conv = (string) file_get_contents(dirname(__DIR__, 2) . '/api/modules/admissions/lib/admission-convert.php');
+t_ok(str_contains($FP_admin, 'mam_faculty_set_status(') && str_contains($FP_conv, 'mam_faculty_promote_to_instructor(')
+    && str_contains($FP_conv, "mam_auth_send_invite((int) \$pr['user_id'], 'instructor'"),
     'the admin\'s approve action provisions and invites');

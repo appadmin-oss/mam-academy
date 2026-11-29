@@ -143,6 +143,12 @@ $keep = static fn(array $extra = []) => array_filter(['type' => 'all', 'kind' =>
               if ($det['relationship'] === 'guardian') ac_def('Guardian', ac_h(ac_join([(string) $det['guardian_name'], (string) $det['guardian_email']])) . ' <span class="ac-subi">applied, signs and is written to</span>');
               ac_def('Person', $det['applicant_person_id'] ? 'Keyed to person #' . (int) $det['applicant_person_id'] : '<span class="ac-sub">Not keyed to a person yet (the identity copy has not reached them, or the application is held)</span>');
               ac_def('Applied', ac_h(ac_join([mam_adm_date_words($det['submitted_at'] ?? null), (string) ($det['intake_label'] ?? '')])));
+              if (!empty($det['intake_term'])) {
+                  ac_def('Intake', ac_h((string) $det['intake_term']['label'] . ' ' . (string) $det['intake_term']['year_label']) . ' <span class="ac-subi">'
+                      . ac_h(mam_adm_date_words((string) $det['intake_term']['starts_on'])) . ' – ' . ac_h(mam_adm_date_words((string) $det['intake_term']['ends_on'])) . '</span>');
+              } elseif ((string) ($det['intake_label'] ?? '') !== '') {
+                  ac_def('Intake', ac_h((string) $det['intake_label']) . ' <span class="ac-subi">not on the academic calendar yet</span>');
+              }
               if ($dc) ac_def('Decision', ac_h(ac_join([['offer' => 'Offer', 'waitlist' => 'Waiting list', 'decline' => 'Decline'][$dc['outcome']] ?? $dc['outcome'],
                   mam_adm_aid_label($dc), !empty($dc['expires_at']) ? 'held until ' . mam_adm_date_words($dc['expires_at']) : '', !empty($dc['accepted_at']) ? 'accepted' : '',
                   ($dc['source'] ?? '') === 'legacy' ? 'copied from the old status' : ''])));

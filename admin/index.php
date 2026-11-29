@@ -2017,45 +2017,29 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         header('Location: ?v=faculty&err=' . urlencode('Choose approve or dismiss.')); exit;
     }
     if ($action === 'faculty_app_status') {
+        /* Through the admissions model (decisions.php, mam_faculty_set_status):
+           the old machine's refusal first, then a stage move, a decision or the
+           one conversion writer — instructor_applications.status is kept in
+           step by the model. It used to be a raw write the header followed, and
+           the account was made here by hand rather than by the conversion. */
         $me  = mam_current_user();
         $fid = (int)($_POST['app_id'] ?? 0);
         $st  = (string)($_POST['status'] ?? '');
-        $msg = '1';
         $cur = $fid > 0 ? mam_db_row('SELECT status FROM instructor_applications WHERE id = ?', [$fid]) : null;
         if (!$cur) { header('Location: ?v=faculty&err=' . urlencode('That application no longer exists.')); exit; }
-        /* The status machine (faculty.php): any of the four used to be written
-           over any other, so a declined candidate could be approved from a stale
-           screen without being reopened. */
         if (!mam_faculty_app_can_transition((string) $cur['status'], $st)) {
-            header('Location: ?v=faculty&app=' . $fid . '&err=' . urlencode('“' . mam_faculty_app_status_label((string) $cur['status']) . '” cannot move to “' . mam_faculty_app_status_label($st) . '”.')); exit;
+            header('Location: ?v=faculty&app=' . $fid . '&err=' . urlencode(mam_faculty_refusal('illegal_transition', (string) $cur['status'], $st))); exit;
         }
-        if ($fid > 0) {
-            mam_db_update('instructor_applications', ['status' => $st], ['id' => $fid]);
-            mam_audit('faculty_app_status', 'instructor_application', $fid, ['from' => $cur['status'], 'status' => $st]);
-            // The admissions model follows the old column (never the reverse).
-            if (function_exists('mam_adm_follow')) mam_adm_follow('instructor_applications', $fid, $me ? (int) $me['id'] : null, 'Faculty screen: ' . $st);
-            if ($msg === '1') $msg = 'Moved to “' . mam_faculty_app_status_label($st) . '”.';
-            // Approval gives them an instructor account (mam_faculty_promote_to_instructor),
-            // and a new account gets a set-your-password link. Re-saving "approved"
-            // is safe: the promotion is idempotent and only a NEW account is invited.
-            if ($st === 'approved') {
-                try {
-                    $pr = mam_faculty_promote_to_instructor($fid, $me ? (int) $me['id'] : null);
-                    if ($pr && $pr['invite']) {
-                        $inv = mam_auth_send_invite((int) $pr['user_id'], 'instructor', 'faculty_invite');
-                        $msg = ($inv && !empty($inv['sent'])) ? 'Approved — instructor account created and invitation sent'
-                                                               : 'Approved — instructor account created, but the invitation email did not send';
-                    } elseif ($pr) {
-                        $msg = $pr['active'] ? 'Approved — their existing account can now teach'
-                                             : 'Approved — instructor role added, but their account is not active';
-                    }
-                } catch (Throwable $e) {
-                    mam_log('error', 'faculty_promote_failed', ['app' => $fid, 'err' => $e->getMessage()]);
-                    $msg = 'Approved, but the instructor account could not be created: ' . $e->getMessage();
-                }
-            }
+        try {
+            $res = mam_faculty_set_status($fid, $st, $me ? (int) $me['id'] : null, (string)($_POST['reason'] ?? ''));
+        } catch (RuntimeException $e) {
+            header('Location: ?v=faculty&app=' . $fid . '&err=' . urlencode(mam_faculty_refusal($e->getMessage(), (string) $cur['status'], $st))); exit;
+        } catch (Throwable $e) {
+            mam_log('error', 'faculty_status_failed', ['app' => $fid, 'to' => $st, 'err' => $e->getMessage()]);
+            header('Location: ?v=faculty&app=' . $fid . '&err=' . urlencode('The status was not saved: ' . $e->getMessage())); exit;
         }
-        header('Location: ?v=faculty&app=' . $fid . '&ok=' . urlencode($msg)); exit;
+        mam_audit('faculty_app_status', 'instructor_application', $fid, ['from' => $cur['status'], 'status' => $st, 'via' => 'admission_model']);
+        header('Location: ?v=faculty&app=' . $fid . '&' . ($res['ok'] ? 'ok' : 'err') . '=' . urlencode((string) $res['message'])); exit;
     }
     /* Accept an approved candidate's teaching matrix into
        instructor_assignments. This is the payoff for collecting (course, level)
@@ -3396,7 +3380,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             header('Location: ?v=applications&app=' . $aid . '&err=' . urlencode('This applicant is enrolled. Withdraw the enrolment from Teaching → Enrol & staffing instead; the application stays as the record of how they joined.')); exit;
         }
         try {
-            mam_admissions_transition($aid, 'cancelled', ((int)($adminUser['id'] ?? 0)) ?: null, trim((string)($_POST['reason'] ?? '')) ?: 'cancelled by an admin', ['closed_reason' => 'withdrawn']);
+            // Through the admissions model (decisions.php): closed as withdrawn,
+            // applications.status kept in step ('cancelled by an admin').
+            mam_admissions_cancel($aid, ((int)($adminUser['id'] ?? 0)) ?: null, trim((string)($_POST['reason'] ?? '')));
             mam_audit('application_cancel', 'application', $aid);
         } catch (RuntimeException $e) {
             header('Location: ?v=applications&app=' . $aid . '&err=' . urlencode(mam_admissions_decide_refusal($e->getMessage()))); exit;

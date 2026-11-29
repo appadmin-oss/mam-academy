@@ -381,11 +381,46 @@ function mam_adm_legacy_write(array $h, string $stage, ?string $closedReason, ?s
 
 /* ── The header: shape, capture, follow ──────────────────────────────────── */
 
+/**
+ * The authored academic term an application is for — `admission_applications.intake_term_id`.
+ *
+ * Only ever an AUTHORED row of `academic_terms` (calendar.php); a computed
+ * window has no id and is never stored. Never a guess: an application that
+ * names no intake has none, and when no authored term matches the field stays
+ * NULL and the header keeps its label (`intake_label`).
+ *   • summer: the authored `summer` term of the application's session_year;
+ *   • year-round: the term coded as `applications.session` (toni / medi /
+ *     summer / domi) that had not yet ended on the day the application was
+ *     submitted — the one the applicant could still join. No session, no term;
+ *   • scholarship and faculty applications name no intake.
+ */
+function mam_adm_intake_term(string $kind, array $row): ?int {
+    try {
+        if ($kind === 'summer') {
+            $y = (int) ($row['session_year'] ?? 0);
+            if ($y <= 0) return null;
+            $t = mam_db_row("SELECT id FROM academic_terms WHERE code = 'summer' AND year_label = ? ORDER BY starts_on LIMIT 1", [(string) $y]);
+            return $t ? (int) $t['id'] : null;
+        }
+        if ($kind === 'student') {
+            $code = strtolower(trim((string) ($row['session'] ?? '')));
+            if (!in_array($code, ['toni', 'medi', 'summer', 'domi'], true)) return null;
+            $on = substr((string) ($row['created_at'] ?? ''), 0, 10);
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $on)) return null;
+            $t = mam_db_row('SELECT id FROM academic_terms WHERE code = ? AND ends_on >= ? ORDER BY starts_on LIMIT 1', [$code, $on]);
+            return $t ? (int) $t['id'] : null;
+        }
+    } catch (Throwable $e) {
+        mam_log('warn', 'admission_intake_term_failed', ['kind' => $kind, 'err' => $e->getMessage()]);
+    }
+    return null;
+}
+
 /** The header fields and choices an old row gives. Pure apart from code lookups. */
 function mam_adm_shape(string $kind, array $row): array {
     $norm = static fn($e) => function_exists('mam_id_norm_email') ? mam_id_norm_email((string) $e) : strtolower(trim((string) $e));
     $json = static fn(array $a) => json_encode(array_filter($a, static fn($v) => $v !== null && $v !== ''), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    $out = ['kind' => $kind, 'choices' => []];
+    $out = ['kind' => $kind, 'choices' => [], 'intake_term_id' => mam_adm_intake_term($kind, $row)];
     switch ($kind) {
         case 'student':
             $hold = mam_application_identity_held($row);
@@ -560,6 +595,9 @@ function mam_adm_capture(string $table, int $id, array $o = []): ?int {
         }
         if (empty($existing['applicant_person_id']) && $people['applicant']) $upd['applicant_person_id'] = $people['applicant'];
         if (empty($existing['submitted_by_person_id']) && $people['submitted_by']) $upd['submitted_by_person_id'] = $people['submitted_by'];
+        // Filled once an authored term matches; never repointed afterwards (a
+        // term's dates edited later must not move an application between terms).
+        if (empty($existing['intake_term_id']) && !empty($shape['intake_term_id'])) $upd['intake_term_id'] = (int) $shape['intake_term_id'];
         if ((string) ($existing['legacy_status'] ?? '') !== (string) ($row['status'] ?? '')) $upd['legacy_status'] = (string) ($row['status'] ?? '');
         if ($upd) { $upd['updated_at'] = $now; mam_db_update('admission_applications', $upd, ['id' => (int) $existing['id']]); }
         mam_adm_write_choices((int) $existing['id'], $shape['choices']);
@@ -570,6 +608,7 @@ function mam_adm_capture(string $table, int $id, array $o = []): ?int {
     $admId = (int) mam_db_insert('admission_applications', $fields + [
         'kind' => $kind, 'source_table' => $table, 'source_id' => $id,
         'applicant_person_id' => $people['applicant'], 'submitted_by_person_id' => $people['submitted_by'],
+        'intake_term_id' => $shape['intake_term_id'] ?: null,
         'stage' => $map['stage'], 'closed_reason' => $map['closed_reason'], 'legacy_status' => (string) ($row['status'] ?? ''),
         'stage_at' => $now, 'created_at' => $now, 'updated_at' => $now,
     ]);
@@ -1408,6 +1447,9 @@ function mam_adm_card(int $id): ?array {
     $kind = (string) $h['kind'];
     $h['kind_short'] = mam_adm_kind_short($kind);
     $h['decision'] = mam_adm_decision($id);
+    // The intake: the authored term when one matched (mam_adm_intake_term), else the label only.
+    $h['intake_term'] = !empty($h['intake_term_id'])
+        ? (mam_db_row('SELECT id, code, label, year_label, starts_on, ends_on FROM academic_terms WHERE id = ?', [(int) $h['intake_term_id']]) ?: null) : null;
     $h['stage_label'] = mam_adm_stage_label($kind, (string) $h['stage'], $h['closed_reason'] ?? null, $h['decision']['outcome'] ?? null);
     $h['decisions'] = mam_db_all('SELECT d.*, u.name AS decided_by_name, c.name AS course_name, l.name AS level_name, p.name AS programme_name
                                     FROM admission_decisions d LEFT JOIN users u ON u.id = d.decided_by LEFT JOIN courses c ON c.id = d.course_id

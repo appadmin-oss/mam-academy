@@ -190,7 +190,7 @@ $AF_pay2 = (int) mam_db_insert('payments', ['application_id' => $AF_en, 'referen
 mam_payment_refund_apply(mam_db_row('SELECT * FROM payments WHERE id = ?', [$AF_pay2]), 'x');
 t_eq($AF_status($AF_en), 'enrolled', 'a refund never re-opens an enrolled application (it used to set in_review from any status)');
 $AF_del = substr($AF_idx, (int) strpos($AF_idx, "if (\$action === 'app_delete')"), 2000);
-t_ok(str_contains($AF_del, "=== 'enrolled'") && str_contains($AF_del, 'mam_admissions_transition($aid, \'cancelled\''), 'app_delete refuses an enrolled application and otherwise uses the state machine');
+t_ok(str_contains($AF_del, "=== 'enrolled'") && str_contains($AF_del, 'mam_admissions_cancel($aid'), 'app_delete refuses an enrolled application and otherwise uses the state machine (through the admissions model)');
 t_ok(!str_contains($AF_del, "mam_db_update('applications', ['status' => 'cancelled'"), 'with no raw status write');
 t_ok(!str_contains($AF_src('api/modules/finance/lib/payments.php'), "mam_db_update('applications', ['status' =>"), 'payments.php writes no application status raw');
 
