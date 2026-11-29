@@ -1475,11 +1475,50 @@ function mam_payment_settle_fee(array $payment, ?array $providerData = null): vo
     }
 }
 
+/**
+ * Who the payer is to the learner whose fees these are: 'self' (an adult paying
+ * their own fees), 'guardian', or 'other' (somebody the records do not link).
+ * Reads the identity module first — the same PERSON behind two logins is
+ * still "self", and an active guardianship (or one under review at 18) is a
+ * guardian — then the account-level parent_links. Never inferred from an
+ * email address.
+ */
+function mam_fee_payer_relationship(int $payerId, int $studentId): string {
+    if ($payerId <= 0 || $studentId <= 0) return 'other';
+    if ($payerId === $studentId) return 'self';
+    try {
+        if (function_exists('mam_id_person_for_user')) {
+            $pp = mam_id_person_for_user($payerId);
+            $sp = mam_id_person_for_user($studentId);
+            if ($pp && $sp) {
+                if ($pp === $sp) return 'self';
+                if (mam_db_row("SELECT 1 FROM guardianships WHERE guardian_person_id = ? AND learner_person_id = ? AND status IN ('active','review')", [$pp, $sp])) return 'guardian';
+            }
+        }
+        if (mam_db_row('SELECT 1 FROM parent_links WHERE parent_id = ? AND student_id = ?', [$payerId, $studentId])) return 'guardian';
+    } catch (\Throwable $e) {
+        mam_log('warn', 'fee_payer_relationship_failed', ['payer' => $payerId, 'student' => $studentId, 'err' => $e->getMessage()]);
+    }
+    return 'other';
+}
+
+/** "your fees" / "Ada's fees" / "your child's fees" — whose fees, in the reader's words. */
+function mam_fee_whose_fees(string $relationship, ?string $studentName): string {
+    $first = trim(explode(' ', trim((string) $studentName))[0] ?? '');
+    if ($relationship === 'self') return 'your fees';
+    if ($first !== '') return $first . "'s fees";
+    return $relationship === 'guardian' ? "your child's fees" : "the learner's fees";
+}
+
 /** A receipt to whoever pressed Pay. Best-effort; a mail outage does not undo a payment. */
 function mam_fee_online_receipt(array $payment, array $inv, int $taken, int $over): void {
     $payer = mam_db_row('SELECT name, email FROM users WHERE id = ?', [(int) ($payment['fee_payer_id'] ?? 0)]);
     if (!$payer || !filter_var((string) $payer['email'], FILTER_VALIDATE_EMAIL)) return;
     $stu = mam_db_row('SELECT name FROM users WHERE id = ?', [(int) $inv['student_id']]);
+    // An adult paying their own fees was told "towards your child's fees" (or
+    // their own name in the third person). Worded by who the payer is to them.
+    $rel = mam_fee_payer_relationship((int) ($payment['fee_payer_id'] ?? 0), (int) $inv['student_id']);
+    $whose = mam_fee_whose_fees($rel, $stu['name'] ?? null);
     $cur = (string) $inv['currency'];
     $now = mam_db_row('SELECT total_minor, paid_minor FROM fee_invoices WHERE id = ?', [(int) $inv['id']]);
     $left = $now ? max(0, (int) $now['total_minor'] - (int) $now['paid_minor']) : 0;
@@ -1488,7 +1527,7 @@ function mam_fee_online_receipt(array $payment, array $inv, int $taken, int $ove
     $appUrl = rtrim((string) mam_env('APP_URL', ''), '/');
     $inner = "<h2 style='font-family:Georgia,serif;margin:0 0 12px;font-size:22px;color:#1A120B'>Payment received</h2>"
         . "<p style='color:#4A3624;font-size:15px'>Hi " . $h($first) . " — thank you. We have received <strong>"
-        . $h(mam_fee_display($taken + $over, $cur)) . "</strong> towards " . $h($stu['name'] ?? 'your child') . "'s fees ("
+        . $h(mam_fee_display($taken + $over, $cur)) . "</strong> towards " . $h($whose) . " ("
         . $h($inv['public_ref']) . ", " . $h($inv['term_label']) . ").</p>"
         . "<p style='color:#4A3624;font-size:15px'>Reference: <strong>" . $h($payment['reference']) . "</strong>. "
         . ($left > 0 ? 'Still to pay on this invoice: <strong>' . $h(mam_fee_display($left, $cur)) . '</strong>.' : 'This invoice is now paid in full.') . "</p>"
@@ -1497,7 +1536,7 @@ function mam_fee_online_receipt(array $payment, array $inv, int $taken, int $ove
         . ($appUrl !== '' ? mam_email_button($appUrl . '/portal/parent/', 'See your statement') : '');
     $html = mam_email_layout([
         'header' => 'MAM ACADEMY',
-        'preheader' => 'Payment received for ' . (string) ($stu['name'] ?? 'your child'),
+        'preheader' => 'Payment received towards ' . $whose,
         'reason' => 'You received this because you paid a fee invoice at MAM Academy.',
         'body' => $inner,
     ]);
@@ -1786,7 +1825,8 @@ function mam_fee_claim_tell_family(int $claimId): void {
                 . ($office ? 'the ' . $h($amt) . ' recorded at the office' . ($c['ack_no'] ? ' (acknowledgement ' . $h($c['ack_no']) . ')' : '')
                            : 'we checked the ' . $h($amt) . ' transfer you reported')
                 . ' for ' . $h($what) . ', reference ' . $h($c['reference']) . ', could not be confirmed. The office says: <em>' . $h($c['reject_reason']) . '</em>')
-            . $p('If the money has left your account, reply to this email with your bank\'s confirmation (or bring the cash receipt) and we will sort it out. Nothing about the child\'s lessons, report or record is held back over fees.');
+            . $p('If the money has left your account, reply to this email with your bank\'s confirmation (or bring the cash receipt) and we will sort it out. Nothing about '
+                . (($to['self'] ?? false) ? 'your' : 'the child\'s') . ' lessons, report or record is held back over fees.');
     }
     $inner .= $app !== '' ? mam_email_button($app . (!empty($c['invoice_id']) ? '/portal/parent/' : '/status'), !empty($c['invoice_id']) ? 'See your statement' : 'See your application') : '';
     $html = mam_email_layout(['header' => 'MAM ACADEMY',

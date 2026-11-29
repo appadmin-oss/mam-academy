@@ -451,7 +451,9 @@ function mam_fee_offline_settle_charge(array $c, int $by): int {
 function mam_fee_offline_family_to(array $c): ?array {
     if (!empty($c['parent_id'])) {
         $g = mam_db_row('SELECT name, email FROM users WHERE id = ?', [(int) $c['parent_id']]);
-        if ($g) return ['email' => (string) $g['email'], 'greet' => trim(explode(' ', (string) $g['name'])[0] ?? '') ?: 'there'];
+        $sid = !empty($c['invoice_id']) ? (int) (mam_db_row('SELECT student_id FROM fee_invoices WHERE id = ?', [(int) $c['invoice_id']])['student_id'] ?? 0) : 0;
+        if ($g) return ['email' => (string) $g['email'], 'greet' => trim(explode(' ', (string) $g['name'])[0] ?? '') ?: 'there',
+                        'self' => $sid > 0 && mam_fee_payer_relationship((int) $c['parent_id'], $sid) === 'self'];
     }
     if (!empty($c['invoice_id'])) {
         $inv = mam_db_row('SELECT student_id, guardian_id FROM fee_invoices WHERE id = ?', [(int) $c['invoice_id']]);
@@ -459,17 +461,20 @@ function mam_fee_offline_family_to(array $c): ?array {
         $uid = !empty($inv['guardian_id']) ? (int) $inv['guardian_id']
             : (function_exists('mam_fee_student_self_pays') && mam_fee_student_self_pays((int) $inv['student_id']) ? (int) $inv['student_id'] : 0);
         $u = $uid ? mam_db_row('SELECT name, email FROM users WHERE id = ?', [$uid]) : null;
-        return $u ? ['email' => (string) $u['email'], 'greet' => trim(explode(' ', (string) $u['name'])[0] ?? '') ?: 'there'] : null;
+        // 'self': an adult learner is their own payer (the invoice names them), so
+        // a letter must not talk about "the child".
+        return $u ? ['email' => (string) $u['email'], 'greet' => trim(explode(' ', (string) $u['name'])[0] ?? '') ?: 'there',
+                     'self' => mam_fee_payer_relationship($uid, (int) $inv['student_id']) === 'self'] : null;
     }
     $p = mam_db_row('SELECT purpose, reference FROM payments WHERE id = ?', [(int) ($c['payment_id'] ?? 0)]);
     if ($p && (string) $p['purpose'] === 'store') {
         $o = mam_db_row('SELECT customer_name, customer_email FROM store_orders WHERE reference = ?', [(string) $p['reference']]);
-        return $o ? ['email' => (string) $o['customer_email'], 'greet' => trim(explode(' ', (string) $o['customer_name'])[0] ?? '') ?: 'there'] : null;
+        return $o ? ['email' => (string) $o['customer_email'], 'greet' => trim(explode(' ', (string) $o['customer_name'])[0] ?? '') ?: 'there', 'self' => true] : null;
     }
     $app = mam_db_row('SELECT a.* FROM payments p JOIN applications a ON a.id = p.application_id WHERE p.id = ?', [(int) ($c['payment_id'] ?? 0)]);
     if (!$app || !function_exists('mam_application_contact')) return null;
     $to = mam_application_contact($app);
-    return !empty($to['email']) ? ['email' => (string) $to['email'], 'greet' => (string) ($to['greet'] ?: 'there')] : null;
+    return !empty($to['email']) ? ['email' => (string) $to['email'], 'greet' => (string) ($to['greet'] ?: 'there'), 'self' => empty($to['guardian'])] : null;
 }
 
 /** The facts a letter about a claim states, escaped by the caller. */

@@ -150,6 +150,32 @@ $FF_row = array_values(array_filter($FF_m['invoices'] ?? [], fn($r) => (int) $r[
 t_eq((int) ($FF_row[0]['self_pay'] ?? 0), 1, 'the student portal offers Pay online on their own invoice');
 t_ok(str_contains($FF_src('assets/js/portal-student.js'), "'student/fee-pay'"), 'and the button posts to the student route');
 
+// The receipt for that charge spoke to an adult about "your child's fees"
+// (loose ends, 2026-11-29). Worded by who the payer is to the learner.
+t_eq(mam_fee_payer_relationship($FF_adult, $FF_adult), 'self', 'an adult paying their own invoice is "self"');
+t_eq(mam_fee_payer_relationship($FF_par, $FF_kid), 'guardian', 'a linked guardian is "guardian"');
+t_eq(mam_fee_payer_relationship($FF_admin, $FF_kid), 'other', 'somebody the records do not link is neither');
+t_eq(mam_fee_whose_fees('self', 'FF Adult'), 'your fees', 'self reads "your fees"');
+t_eq(mam_fee_whose_fees('guardian', 'Tolu Kid'), "Tolu's fees", 'a guardian reads the child\'s first name');
+t_eq(mam_fee_whose_fees('guardian', ''), "your child's fees", '…or "your child" when there is no name');
+$FF_rcInv = mam_db_row('SELECT * FROM fee_invoices WHERE id = ?', [$FF_ai]);
+mam_fee_online_receipt($FF_ap, $FF_rcInv, 1000, 0);
+$FF_rc = mam_db_row("SELECT subject, body FROM mail_log WHERE context = 'fee_receipt' AND to_email = ? ORDER BY id DESC LIMIT 1", [$FF_adultEmail]);
+t_ok($FF_rc && str_contains((string) $FF_rc['body'], 'towards your fees') && !str_contains((string) $FF_rc['body'], 'child'),
+    'the adult learner\'s receipt says "your fees" and never "your child"');
+$FF_kidInv = mam_db_row('SELECT * FROM fee_invoices WHERE student_id = ? AND guardian_id = ? ORDER BY id DESC LIMIT 1', [$FF_kid, $FF_par]);
+if ($FF_kidInv) {
+    $FF_parEmail = (string) mam_db_row('SELECT email FROM users WHERE id = ?', [$FF_par])['email'];
+    mam_fee_online_receipt(['fee_payer_id' => $FF_par, 'reference' => "FF-RC-$FF_sfx"], $FF_kidInv, 1000, 0);
+    $FF_kidName = trim(explode(' ', (string) mam_db_row('SELECT name FROM users WHERE id = ?', [$FF_kid])['name'])[0]);
+    $FF_rk = mam_db_row("SELECT body FROM mail_log WHERE context = 'fee_receipt' AND to_email = ? ORDER BY id DESC LIMIT 1", [$FF_parEmail]);
+    t_ok($FF_rk && str_contains((string) $FF_rk['body'], 'towards ' . htmlspecialchars($FF_kidName . "'s fees", ENT_QUOTES)), 'a guardian\'s receipt names the child');
+} else {
+    t_ok(false, 'fixture: the guardian invoice for the receipt wording test exists');
+}
+t_ok((mam_fee_offline_family_to(['invoice_id' => $FF_ai])['self'] ?? null) === true, 'an office letter to an adult learner knows it is writing to the learner');
+t_ok((mam_fee_offline_family_to(['invoice_id' => $FF_inv("FF letter $FF_sfx", '10.00')])['self'] ?? null) === false, '…and to a guardian, that it is not');
+
 /* ── 4 ── */
 t_group('finance fixes — 4. the console money figures compare like with like');
 
