@@ -2328,6 +2328,17 @@ The rules that are easy to "simplify":
   and writes nothing.
 - The tuition figure is ONE function, `mam_adm_tuition_figure()`, read by the
   conversion's invoice and the offer composer's quote.
+- **Never lowercase a kind label** to put it in a sentence: `mam_adm_kind_phrase()`
+  ("application to MAM Academy", `MAM_ACADEMY_NAME`) and `mam_adm_kind_heading()`
+  are the in-sentence forms; `strtolower(mam_adm_kind_label())` printed "mam
+  academy" on /offer and in the decline letter.
+- **One kind row, one stage row** on Applications: the model's list. An old LIST
+  address (`type=summer|scholarship|assess`, no type, old stage keys) maps onto it
+  in `mam_console_admissions_query()`; one naming a record (`app`) still opens the
+  old per-kind screen. "Needs assessment" is `stage=assess` (a flag). The card's
+  "What the family sees" is the Next sentence + a /status link; the stepper is the
+  only stage display and a FINAL stage is drawn done (enrolled) or `outcome`
+  (closed), never current. The copy tool lives on System health.
 
 ### Loose ends (2026-11-29)
 

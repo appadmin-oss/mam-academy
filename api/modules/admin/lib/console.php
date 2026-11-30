@@ -753,6 +753,39 @@ function mam_console_payment_row_label(array $p): string {
  * from THOSE tables (they used to be counted and never shown: the scholarship
  * filter read the applications table's pathway for a value nothing writes).
  */
+/**
+ * The Applications screen's ONE kind filter (2026-11-30). The board used to
+ * draw two rows that both filtered by kind — the old intake row (All
+ * applications · Year-round · Needs assessment · Summer · Scholars) over the
+ * admissions model's own (Every kind · Year-round · Summer · Scholars ·
+ * Faculty). The list is the model's now; an old LIST address maps onto it so
+ * bookmarks and links keep working: type=summer|scholarship → that kind,
+ * type=assess → Year-round + the "Needs assessment" flag on the stage row,
+ * no type → every kind, and an old year-round stage key to the model's.
+ * An address that names a record (`app`) still opens that record's own
+ * screen (the card's "Old screen" link, ⌘K, the Scholars email).
+ */
+function mam_console_admissions_query(array $q): array {
+    $type = (string) ($q['type'] ?? '');
+    if ($type === 'all' || !empty($q['app'])) return $q;
+    // Before the copy has filled the model, the old lists are the only ones with rows.
+    if (mam_console_int('adm.model.n', 'SELECT COUNT(*) FROM admission_applications') === 0) return $q;
+    $kind = ['summer' => 'summer', 'scholarship' => 'scholarship', 'assess' => 'student'][$type] ?? (string) ($q['kind'] ?? '');
+    $st = (string) ($q['stage'] ?? '');
+    $stage = $type === 'assess' ? 'assess'
+        : (['' => 'open', 'review' => 'under_review', 'in_review' => 'under_review', 'waitlisted' => 'waitlist', 'accepted' => 'decision_made',
+            'offered' => 'decision_made', 'paid' => 'unfinished', 'cancelled' => 'closed', 'expired' => 'closed', 'other' => 'all'][$st]
+           ?? (in_array($st, array_merge(MAM_ADM_STAGES, ['open', 'all', 'waitlist', 'unfinished', 'unreleased', 'assess']), true) ? $st : 'open'));
+    return ['type' => 'all', 'kind' => $kind, 'stage' => $stage] + array_diff_key($q, ['type' => 1, 'kind' => 1, 'stage' => 1]);
+}
+
+/** Which kind chip a screen lights: the model's kind, or the old record screen's. */
+function mam_console_admissions_kind_now(array $d): string {
+    $type = (string) ($d['type'] ?? '');
+    if ($type === 'all') return (string) ($d['all']['kind'] ?? '');
+    return ['summer' => 'summer', 'scholarship' => 'scholarship'][$type] ?? 'student';
+}
+
 function mam_console_admissions(array $q = []): array {
     $stage = (string) ($q['stage'] ?? '');
     $type  = (string) ($q['type'] ?? '');
@@ -768,6 +801,8 @@ function mam_console_admissions(array $q = []): array {
         'all'         => mam_console_int('adm.t.all', "SELECT COUNT(*) FROM admission_applications"),
     ];
     $base = ['types' => $types, 'stage' => $stage, 'type' => $type, 'q' => $search,
+             // The one kind row counts the admissions model on every screen.
+             'adm_counts' => mam_console_try('adm.kind.counts', fn() => mam_adm_counts(), ['kind' => [], 'stage' => [], 'total' => 0]),
              'stages' => mam_console_funnel_stages(), 'rows' => [], 'detail' => null,
              'summer_rows' => [], 'summer_detail' => null, 'scholar_rows' => [], 'scholar_detail' => null,
              'stale' => mam_console_int('adm.stale',
@@ -806,13 +841,11 @@ function mam_console_admissions(array $q = []): array {
         $astage = (string) ($q['stage'] ?? 'open');
         $base['all'] = [
             'kind' => in_array($kind, MAM_ADM_KINDS, true) ? $kind : '',
-            'stage' => in_array($astage, array_merge(MAM_ADM_STAGES, ['open', 'all', 'waitlist', 'unfinished', 'unreleased']), true) ? $astage : 'open',
-            'counts' => mam_console_try('adm.all.counts', fn() => mam_adm_counts(), ['kind' => [], 'stage' => [], 'total' => 0]),
+            'stage' => in_array($astage, array_merge(MAM_ADM_STAGES, ['open', 'all', 'waitlist', 'unfinished', 'unreleased', 'assess']), true) ? $astage : 'open',
+            'counts' => $base['adm_counts'],
             'rows' => mam_console_try('adm.all.rows', fn() => mam_adm_list(['kind' => $kind, 'stage' => $astage, 'q' => $search]), []),
             'detail' => null,
             'review' => mam_console_try('adm.all.review', fn() => mam_adm_review_list('open', 50), []),
-            'last_run' => mam_console_row('adm.all.run', 'SELECT * FROM admission_runs ORDER BY id DESC LIMIT 1'),
-            'copy_mode' => mam_console_try('adm.all.mode', fn() => mam_adm_copy_mode(), 'report'),
             // Ticked rows (?sel[]=): the moves valid for EVERY one of them (admission-decide.php).
             'bulk' => !empty($q['sel']) && is_array($q['sel'])
                 ? mam_console_try('adm.all.bulk', fn() => mam_adm_bulk_actions(array_slice(array_map('intval', $q['sel']), 0, 200)), null) : null,
@@ -2866,6 +2899,9 @@ function mam_console_system(): array {
     return [
         'registry' => $registry,
         'state' => $state,
+        // The admissions copy (an operator tool; it lived under the Applications list until 2026-11-30).
+        'adm_copy' => ['last_run' => mam_console_row('sy.adm.run', 'SELECT * FROM admission_runs ORDER BY id DESC LIMIT 1'),
+                       'mode' => mam_console_try('sy.adm.mode', fn() => mam_adm_copy_mode(), 'report')],
         'on' => $on,
         'total' => count($registry),
         /* Whether a backup is still happening. This screen already carries the

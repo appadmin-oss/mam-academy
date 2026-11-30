@@ -114,11 +114,31 @@ function mam_adm_can(string $kind, string $from, string $to): bool {
     return in_array($to, mam_adm_transitions()[$kind][$from] ?? [], true);
 }
 
-/** What the kind is called on a family's screen. */
+/** The academy's proper name, as every page and letter spells it. */
+const MAM_ACADEMY_NAME = 'MAM Academy';
+
+/**
+ * What the kind is called INSIDE a sentence ("your application to MAM Academy").
+ * ⚠️ Never lowercase mam_adm_kind_label() to get this: the labels carry proper
+ * names (MAM Academy, the Scholars Initiative), and strtolower() on the whole
+ * string printed "your application to mam academy" on /offer and in letters.
+ */
+function mam_adm_kind_phrase(string $kind): string {
+    return ['student' => 'application to ' . MAM_ACADEMY_NAME, 'summer' => 'summer programme application',
+            'scholarship' => MAM_SCHOLARS_NAME . ' application', 'instructor' => 'faculty application',
+            'bursary' => 'bursary application'][$kind] ?? 'application';
+}
+
+/** What the kind is called on a family's screen (the phrase, capitalised at its first letter only). */
 function mam_adm_kind_label(string $kind): string {
-    return ['student' => 'Application to MAM Academy', 'summer' => 'Summer programme application',
-            'scholarship' => MAM_SCHOLARS_NAME . ' application', 'instructor' => 'Faculty application',
-            'bursary' => 'Bursary application'][$kind] ?? 'Application';
+    return ucfirst(mam_adm_kind_phrase($kind));
+}
+
+/** "Wale, your application to MAM Academy" / "Tobi’s application to MAM Academy" / "Your …". */
+function mam_adm_kind_heading(string $kind, string $first, bool $forChild): string {
+    $phrase = mam_adm_kind_phrase($kind);
+    if ($first === '') return 'Your ' . $phrase;
+    return $forChild ? $first . '’s ' . $phrase : $first . ', your ' . $phrase;
 }
 
 /** The office's short name for a kind (console). */
@@ -1067,7 +1087,7 @@ function mam_adm_notice_message(array $h, string $tpl, array $c, ?array $d): arr
             $body .= $p(ucfirst($e($who)) . $is . ' on our waiting list. There is nothing you need to do: if a place opens, we will email you.');
             break;
         case 'decision_decline':
-            $subject = 'Your ' . strtolower(mam_adm_kind_label($kind));
+            $subject = 'Your ' . mam_adm_kind_phrase($kind);
             $body .= $p('Thank you for applying. We are sorry: ' . ($kind === 'instructor' ? 'we are not taking your application forward this time.' : ($kind === 'scholarship' ? 'the committee has not made an award this time.' : 'we cannot offer ' . $e($who) . ' a place this time.')))
                 . $why($d['reason_for_family'] ?? null) . $p('If you have a question about this decision, reply to this email.');
             break;
@@ -1112,7 +1132,7 @@ function mam_adm_notice_message(array $h, string $tpl, array $c, ?array $d): arr
     $subject .= ' (' . $ref . ')';
     $body .= mam_adm_email_status_block($h);
     return ['subject' => $subject, 'html' => mam_email_layout(['header' => 'MAM ACADEMY', 'preheader' => $subject,
-        'reason' => 'You received this because of ' . strtolower(mam_adm_kind_label($kind)) . ' ' . $ref . '.', 'body' => $body])];
+        'reason' => 'You received this because of your ' . mam_adm_kind_phrase($kind) . ' ' . $ref . '.', 'body' => $body])];
 }
 
 /** The reason recorded on the last stage move, if any. */
@@ -1353,6 +1373,7 @@ function mam_adm_status_view(array $h): array {
         'reference' => (string) $h['reference'],
         'kind' => $kind,
         'kind_label' => mam_adm_kind_label($kind),
+        'kind_heading' => mam_adm_kind_heading($kind, $first, (string) ($h['relationship'] ?? '') === 'guardian'),
         'first_name' => $first,
         'programme' => mam_adm_programme_label($h),
         'stage' => (string) $h['stage'],
@@ -1486,6 +1507,8 @@ function mam_adm_list(array $f = []): array {
     elseif ($stage === 'unfinished') $w[] = "(h.stage = 'offer_accepted' OR (h.stage = 'decision_made' AND " . sprintf($cur, 'accepted_at') . " IS NOT NULL))";
     // Decided, not yet released to the family (decide ≠ release).
     elseif ($stage === 'unreleased') $w[] = sprintf($cur, 'held_at') . " IS NOT NULL AND " . sprintf($cur, 'released_at') . " IS NULL AND h.stage <> 'closed'";
+    // A flag, not a stage: still open and the assessment has to place them.
+    elseif ($stage === 'assess') $w[] = "h.stage NOT IN ('enrolled','closed') AND h.needs_assessment = 1";
     elseif (in_array($stage, MAM_ADM_STAGES, true)) { $w[] = 'h.stage = ?'; $a[] = $stage; }
     $q = trim((string) ($f['q'] ?? ''));
     if ($q !== '') {
@@ -1520,6 +1543,7 @@ function mam_adm_counts(): array {
     $s['waitlist'] = (int) (mam_db_row("SELECT COUNT(*) AS n FROM admission_applications h WHERE h.stage = 'decision_made' AND " . sprintf($cur, 'outcome') . " = 'waitlist'")['n'] ?? 0);
     $s['open'] = array_sum(array_diff_key($s, ['enrolled' => 1, 'closed' => 1, 'waitlist' => 1])) - $s['waitlist'];
     $s['unfinished'] = (int) (mam_db_row("SELECT COUNT(*) AS n FROM admission_applications h WHERE h.stage = 'offer_accepted' OR (h.stage = 'decision_made' AND " . sprintf($cur, 'accepted_at') . " IS NOT NULL)")['n'] ?? 0);
+    $s['assess'] = (int) (mam_db_row("SELECT COUNT(*) AS n FROM admission_applications WHERE stage NOT IN ('enrolled','closed') AND needs_assessment = 1")['n'] ?? 0);
     $s['unreleased'] = (int) (mam_db_row("SELECT COUNT(*) AS n FROM admission_applications h WHERE h.stage <> 'closed' AND " . sprintf($cur, 'held_at') . " IS NOT NULL AND " . sprintf($cur, 'released_at') . " IS NULL")['n'] ?? 0);
     return ['kind' => $k, 'stage' => $s, 'total' => array_sum($k)];
 }

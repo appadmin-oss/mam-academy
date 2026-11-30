@@ -439,3 +439,51 @@ t_eq((string) mam_adm_get($AD_o)['stage'], 'decision_made', '…and changes noth
 t_eq(mam_adm_offer_page($AD_lq['ref'], 'x')['ok'], false, 'a wrong token opens nothing');
 t_ok(str_contains(mam_adm_notice_message(mam_adm_get($AD_sc), 'decision_offer', mam_adm_contact(mam_adm_get($AD_sc)), mam_adm_decision($AD_sc))['html'], 'Accept or decline the award'), 'the scholarship letter asks for an answer too');
 
+
+/* ── Polish (2026-11-30): the academy's name, one kind row, one stepper ─── */
+t_group('admissions decisions — the academy keeps its capitals; the stepper ends on the outcome');
+
+t_eq(mam_adm_kind_phrase('student'), 'application to MAM Academy', 'the in-sentence phrase keeps the proper name');
+t_eq(mam_adm_kind_label('student'), 'Application to MAM Academy', 'the label is the phrase with a capital first letter');
+t_eq(mam_adm_kind_phrase('scholarship'), MAM_SCHOLARS_NAME . ' application', 'and the Scholars Initiative keeps its capitals');
+t_eq(mam_adm_kind_heading('student', 'Wale', false), 'Wale, your application to MAM Academy', '/offer: "Wale, your application to MAM Academy"');
+t_eq(mam_adm_kind_heading('student', 'Tobi', true), 'Tobi’s application to MAM Academy', 'a guardian reads the child’s application');
+$AD_ov = mam_adm_offer_page($AD_lq['ref'], $AD_lq['t'])['view'];
+t_eq((string) $AD_ov['kind_heading'], 'Tayo, your application to MAM Academy', 'the offer page view carries the heading with the capitals');
+t_ok(str_contains($AD_pg, "\$v['kind_heading']") && !preg_match('/strtolower\(/', $AD_pg), '/offer prints the heading and lowercases nothing');
+foreach (['api/modules/admissions/lib/admission-model.php', 'api/modules/admissions/lib/admission-decide.php', 'offer.php', 'assets/js/status.js'] as $AD_f) {
+    t_ok(!preg_match('/strtolower\(\s*mam_adm_kind_label|kind_label[^\n]*toLowerCase/', $AD_src($AD_f)), "$AD_f never lowercases a kind label");
+}
+$AD_dl = mam_adm_notice_message(mam_adm_get($AD_n), 'decision_decline', mam_adm_contact(mam_adm_get($AD_n)), mam_adm_decision($AD_n));
+t_ok(str_contains($AD_dl['subject'], 'Your application to MAM Academy') && !str_contains($AD_dl['html'], 'mam academy'), 'the decline letter says MAM Academy too, in the subject and the footer');
+
+// The stepper: enrolled is done, closed ends on its outcome — never a "now" step.
+$AD_se = mam_adm_next_actions($AD_y)['stepper'];
+t_ok($AD_se['final'] && !in_array('current', array_column($AD_se['steps'], 'state'), true) && end($AD_se['steps'])['state'] === 'done' && end($AD_se['steps'])['key'] === 'enrolled',
+    'enrolled: every step done, Enrolled included, none current');
+$AD_sc2 = mam_adm_next_actions($AD_n)['stepper'];
+t_ok($AD_sc2['final'] && !in_array('current', array_column($AD_sc2['steps'], 'state'), true) && end($AD_sc2['steps'])['state'] === 'outcome' && end($AD_sc2['steps'])['key'] === 'closed',
+    'closed: the last step is the closing outcome, not a current step');
+t_ok($AD_se['sla'] === null && !$AD_se['overdue'], 'a final stage has no due date and is never overdue');
+$AD_dp = $AD_src('partials/admin-console/_admissions-decide.php');
+t_ok(str_contains($AD_dp, "'outcome' => 'final outcome'") && (bool) preg_match('/\.ac-step\.is-outcome \.ac-step-dot \{/', $AD_src('assets/css/admin-v2.css')), 'the outcome step is drawn and named for a screen reader');
+
+t_group('admissions decisions — one kind row, one stage row, one stage display');
+
+$AD_all = $AD_src('partials/admin-console/_admissions-all.php');
+$AD_brd = $AD_src('partials/admin-console/admissions.php');
+t_eq(substr_count($AD_all . $AD_brd, 'aria-label="Kind"'), 1, 'the Applications screen draws ONE kind row');
+t_ok(!str_contains($AD_all . $AD_brd, 'Every kind') && !str_contains($AD_brd, "'assess' => ['Needs assessment'"), 'the second kind row and the old intake row are gone');
+t_ok(str_contains($AD_all, "'assess' => 'Needs assessment'"), '"Needs assessment" is a filter on the stage row');
+$AD_q = mam_console_admissions_query(['v' => 'admissions', 'type' => 'summer']);
+t_ok($AD_q['type'] === 'all' && $AD_q['kind'] === 'summer' && $AD_q['stage'] === 'open', 'an old ?type=summer lands on the one list, filtered to summer');
+$AD_q = mam_console_admissions_query(['type' => 'assess']);
+t_ok($AD_q['type'] === 'all' && $AD_q['kind'] === 'student' && $AD_q['stage'] === 'assess', 'an old ?type=assess lands on Year-round + Needs assessment');
+$AD_q = mam_console_admissions_query(['stage' => 'in_review']);
+t_ok($AD_q['type'] === 'all' && $AD_q['kind'] === '' && $AD_q['stage'] === 'under_review', 'an old year-round stage key maps to the model\'s');
+t_eq(mam_console_admissions_query(['type' => 'summer', 'app' => '7']), ['type' => 'summer', 'app' => '7'], 'an address naming a record still opens that record\'s screen');
+$AD_va = mam_adm_get($AD_app(['email' => $AD_mail('viola'), 'first_name' => 'Vi', 'last_name' => 'Ola', 'dob' => '1990-03-03'], ['pathway' => 'standard', 'discipline' => 'viola', 'level' => null]));
+t_ok((int) $AD_va['needs_assessment'] === 1 && in_array((int) $AD_va['id'], array_map('intval', array_column(mam_adm_list(['stage' => 'assess', 'kind' => 'student']), 'id')), true)
+    && (int) (mam_adm_counts()['stage']['assess'] ?? 0) > 0, 'the Needs assessment filter lists it and counts it');
+t_ok(!str_contains($AD_all, "\$fv['timeline']") && str_contains($AD_all, '/status?ref='), '"What the family sees" is the sentence and a link to /status, not a second stage list');
+t_ok(!str_contains($AD_all, "'adm_copy_run'") && str_contains($AD_src('partials/admin-console/system.php'), "ac_form('adm_copy_run', 'system'"), 'the copy tool is on System health, not under the list');

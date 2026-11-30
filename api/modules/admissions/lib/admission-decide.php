@@ -318,7 +318,15 @@ function mam_adm_stepper(array $h, ?array $d = null): array {
     $stage = (string) $h['stage'];
     $d = $d ?? mam_adm_decision((int) $h['id']);
     $steps = [];
-    foreach (mam_adm_timeline($h, $d) as $s) $steps[] = ['key' => $s['key'], 'label' => $s['label'], 'state' => $s['state']];
+    // A FINAL stage is not a step in progress: enrolled (or any stage the kind
+    // cannot leave) is drawn done, and a closed application ends on its
+    // outcome ("Not offered a place", "Withdrawn", …), never on a "now" step.
+    $final = in_array($stage, ['enrolled', 'closed'], true) || !(mam_adm_transitions()[$kind][$stage] ?? ['?']);
+    foreach (mam_adm_timeline($h, $d) as $s) {
+        $state = $s['state'];
+        if ($final && $state === 'current') $state = $s['key'] === 'closed' ? 'outcome' : 'done';
+        $steps[] = ['key' => $s['key'], 'label' => $s['label'], 'state' => $state];
+    }
     $since = substr((string) ($h['stage_at'] ?: ($h['submitted_at'] ?: $h['created_at'])), 0, 10);
     $today = mam_session_today();
     $days = $since !== '' ? max(0, (int) ((strtotime($today) - strtotime($since)) / 86400)) : 0;
@@ -336,7 +344,7 @@ function mam_adm_stepper(array $h, ?array $d = null): array {
         $sla = $overdue ? 'Longer than the ' . MAM_ADM_STAGE_SLA[$stage] . ' days this step should take.' : null;
     }
     return ['steps' => $steps, 'stage' => $stage, 'label' => mam_adm_stage_label($kind, $stage, $h['closed_reason'] ?? null, $d['outcome'] ?? null),
-            'days' => $days, 'since' => $since, 'sla' => $sla, 'overdue' => $overdue && !in_array($stage, ['enrolled', 'closed'], true)];
+            'days' => $days, 'since' => $since, 'sla' => $final ? null : $sla, 'overdue' => $overdue && !$final, 'final' => $final];
 }
 
 /* ── The moves ───────────────────────────────────────────────────────────── */
@@ -814,7 +822,7 @@ function mam_adm_ask(int $id, string $message, ?int $by): array {
         . "<p style='margin:0 0 12px;font-size:15px;line-height:1.7;color:#4A3624'>Reply to this email with what we asked for. Nothing has been decided yet.</p>"
         . mam_adm_email_status_block($h);
     $html = mam_email_layout(['header' => 'MAM ACADEMY', 'preheader' => $subject,
-        'reason' => 'You received this because of ' . strtolower(mam_adm_kind_label((string) $h['kind'])) . ' ' . $h['reference'] . '.', 'body' => $body]);
+        'reason' => 'You received this because of your ' . mam_adm_kind_phrase((string) $h['kind']) . ' ' . $h['reference'] . '.', 'body' => $body]);
     $sent = mam_send((string) $c['email'], $subject, $html, 'admission_ask', true);
     if ((string) $h['stage'] === 'submitted') mam_adm_transition($id, 'under_review', ['actor' => $by, 'reason' => 'Asked the family for something', 'notify' => false]);
     mam_db_insert('admission_events', ['admission_id' => $id, 'from_stage' => $h['stage'], 'to_stage' => (string) mam_adm_get($id)['stage'],

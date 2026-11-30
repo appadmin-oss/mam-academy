@@ -30,14 +30,14 @@ function ac_adm_decide(int $admId, string $screen, string $back, array $self = [
     foreach ($na['actions'] as $a) $byKey[$a['key']] = $a;
     $fixHref = static fn(array $fix) => isset($fix['screen']) ? ac_url((string) $fix['screen'], (array) ($fix['params'] ?? [])) : '#adm-act-' . $admId . '-' . $fix['act'];
     ?>
-  <?php ac_card_open('Decide', $st['label'] . ' · ' . $st['days'] . ' day' . ($st['days'] === 1 ? '' : 's') . ' at this stage',
+  <?php ac_card_open('Decide', !empty($st['final']) ? $st['label'] : $st['label'] . ' · ' . $st['days'] . ' day' . ($st['days'] === 1 ? '' : 's') . ' at this stage',
       $st['overdue'] ? ac_pill('Overdue', 'bad') : ''); ?>
     <div class="ac-cardbody ac-dec">
       <ol class="ac-steps" aria-label="Stages of this application">
         <?php foreach ($st['steps'] as $s): ?>
           <li class="ac-step is-<?= ac_h($s['state']) ?>"<?= $s['state'] === 'current' ? ' aria-current="step"' : '' ?>>
-            <span class="ac-step-dot" aria-hidden="true"><?php if ($s['state'] === 'done'): ?><i class="fa-solid fa-check"></i><?php endif; ?></span>
-            <span class="ac-step-label"><?= ac_h($s['label']) ?><?php if ($s['state'] !== 'upcoming'): ?><span class="ac-vh"> (<?= $s['state'] === 'done' ? 'done' : 'now' ?>)</span><?php endif; ?></span>
+            <span class="ac-step-dot" aria-hidden="true"><?php if ($s['state'] === 'done'): ?><i class="fa-solid fa-check"></i><?php elseif ($s['state'] === 'outcome'): ?><i class="fa-solid fa-xmark"></i><?php endif; ?></span>
+            <span class="ac-step-label"><?= ac_h($s['label']) ?><?php if ($s['state'] !== 'upcoming'): ?><span class="ac-vh"> (<?= ['done' => 'done', 'outcome' => 'final outcome'][$s['state']] ?? 'now' ?>)</span><?php endif; ?></span>
           </li>
         <?php endforeach; ?>
       </ol>

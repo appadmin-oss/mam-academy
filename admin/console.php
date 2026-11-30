@@ -91,7 +91,7 @@ $flashErr = isset($_GET['err']) ? (is_string($_GET['err']) ? $_GET['err'] : 'Tha
 /* ── The screen's own data. One provider, called once. ──────────────────── */
 $providers = [
     'dashboard'      => fn() => mam_console_dashboard(),
-    'admissions'     => fn() => mam_console_admissions($_GET),
+    'admissions'     => fn() => mam_console_admissions(mam_console_admissions_query($_GET)),
     'auditions'      => fn() => mam_console_auditions(),
     'bursaries'      => fn() => mam_console_bursaries(),
     'funnel'         => fn() => mam_console_funnel(),

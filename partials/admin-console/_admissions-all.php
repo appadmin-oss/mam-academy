@@ -13,9 +13,10 @@ $c = $A['counts'] ?? ['kind' => [], 'stage' => [], 'total' => 0];
 $det = $A['detail'] ?? null;
 $kindNow = (string) ($A['kind'] ?? '');
 $stageNow = (string) ($A['stage'] ?? 'open');
-$kinds = ['' => 'Every kind', 'student' => 'Year-round', 'summer' => 'Summer', 'scholarship' => 'Scholars Initiative', 'instructor' => 'Faculty'];
+/* The kind row is drawn once, above, by admissions.php (one kind row, one
+   stage row). "Needs assessment" is a flag, so it sits on the stage row. */
 $stages = ['open' => 'Open', 'submitted' => 'Received', 'under_review' => 'Under review', 'assessment' => 'Assessment',
-           'decision_made' => 'Decision made', 'unreleased' => 'Decided, not released', 'waitlist' => 'Waiting list', 'offer_accepted' => 'Offer accepted',
+           'assess' => 'Needs assessment', 'decision_made' => 'Decision made', 'unreleased' => 'Decided, not released', 'waitlist' => 'Waiting list', 'offer_accepted' => 'Offer accepted',
            'unfinished' => 'Accepted, not enrolled', 'enrolled' => 'Enrolled', 'closed' => 'Closed', '' => 'Everything'];
 $tone = static fn(string $st, ?string $o = null) => ['enrolled' => 'good', 'closed' => '', 'decision_made' => $o === 'waitlist' ? 'warn' : 'accent',
     'offer_accepted' => 'good', 'submitted' => 'warn', 'under_review' => 'warn', 'assessment' => 'warn'][$st] ?? '';
@@ -23,13 +24,6 @@ $bulk = $A['bulk'] ?? null;
 $bulkIds = $bulk ? array_map('intval', $bulk['ids']) : [];
 $keep = static fn(array $extra = []) => array_filter(['type' => 'all', 'kind' => $kindNow, 'stage' => $stageNow] + $extra, static fn($v) => $v !== '' && $v !== null);
 ?>
-<div class="ac-tabs" aria-label="Kind">
-  <?php foreach ($kinds as $k => $label):
-    $n = $k === '' ? (int) ($c['total'] ?? 0) : (int) ($c['kind'][$k] ?? 0); ?>
-    <a class="ac-tab" href="<?= ac_h(ac_url('admissions', array_filter(['type' => 'all', 'kind' => $k, 'stage' => $stageNow], static fn($v) => $v !== ''))) ?>"
-       <?= $kindNow === $k ? 'aria-current="true"' : '' ?>><?= ac_h($label) ?><span class="ac-tabn"><?= $n ?></span></a>
-  <?php endforeach; ?>
-</div>
 <div class="ac-toolbar">
 <div class="ac-tabs" aria-label="Stage">
   <?php foreach ($stages as $k => $label): ?>
@@ -48,7 +42,7 @@ $keep = static fn(array $extra = []) => array_filter(['type' => 'all', 'kind' =>
 </div>
 
 <?php if ((int) ($c['total'] ?? 0) === 0): ?>
-  <?php ac_banner('warn', 'fa-circle-info', '<strong>The admissions model is empty.</strong> New applications land here as they are submitted; older ones arrive when the copy runs (below). Until then the Year-round, Summer and Scholars lists show them as before.'); ?>
+  <?php ac_banner('warn', 'fa-circle-info', '<strong>The admissions model is empty.</strong> New applications land here as they are submitted; older ones arrive when the copy runs (System health → Admissions copy). Until then the Year-round, Summer and Scholars lists show them as before.'); ?>
 <?php endif; ?>
 
 <div class="ac-cols ac-cols--main ac-cols--md">
@@ -141,19 +135,7 @@ $keep = static fn(array $extra = []) => array_filter(['type' => 'all', 'kind' =>
     <?php ac_card_close('Nothing here is merged or closed by code: each item waits for a person.'); ?>
   <?php endif; ?>
 
-  <?php ac_card_open('The copy', 'mode: ' . (string) ($A['copy_mode'] ?? 'report')); ?>
-    <div class="ac-cardbody">
-      <p class="ac-sub">Fills this list from the four application tables. <strong>Report</strong> runs it and rolls it back, so you see what it would do; <strong>Copy now</strong> writes. It never changes the old tables, merges, closes or emails. The nightly job follows the <code>admission_copy_mode</code> setting.</p>
-      <?php if (!empty($A['last_run'])): $lr = json_decode((string) $A['last_run']['counts'], true) ?: []; ?>
-        <p class="ac-sub">Last run: <?= ac_h(ac_join([(string) $A['last_run']['mode'], (string) $A['last_run']['finished_at'],
-            'applications ' . sprintf('%+d', (int) ($lr['delta']['applications'] ?? 0)), 'review open ' . (int) ($lr['after']['review_open'] ?? 0)])) ?></p>
-      <?php endif; ?>
-      <div class="ac-row">
-        <?php ac_form('adm_copy_run', 'admissions', ['mode' => 'report'], 'class="ac-row"'); ?><button type="submit" class="ac-btn ac-btn--sm">Report</button><?php ac_form_end(); ?>
-        <?php ac_form('adm_copy_run', 'admissions', ['mode' => 'apply'], 'class="ac-row" onsubmit="return confirm(' . ac_h(json_encode('Copy now? Headers, choices and decisions are written. Nothing old is changed, merged or emailed.')) . ')"'); ?><button type="submit" class="ac-btn ac-btn--sm">Copy now</button><?php ac_form_end(); ?>
-      </div>
-    </div>
-  <?php ac_card_close('Running the copy needs the settings capability.'); ?>
+  <?php /* The copy (Report / Copy now) is an operator tool, not part of the list: it is on System health. */ ?>
   </div>
 
   <div class="ac-stack">
@@ -215,15 +197,13 @@ $keep = static fn(array $extra = []) => array_filter(['type' => 'all', 'kind' =>
         <?php ac_card_close('Never merged: a person decides, and either way it is recorded. To close one, use “Close as duplicate” on the Decide card.'); ?>
       <?php endif; ?>
 
-      <?php ac_card_open('What the family sees', '/status'); ?>
-        <div class="ac-cardbody">
-          <ol class="ac-list">
-            <?php foreach ($fv['timeline'] as $s): ?>
-              <li><?= $s['state'] === 'done' ? '✓' : ($s['state'] === 'current' ? '●' : '○') ?> <?= $s['state'] === 'current' ? '<strong>' . ac_h($s['label']) . '</strong>' : ac_h($s['label']) ?>
-                <?php if ($s['date'] !== '' && $s['state'] !== 'upcoming'): ?><span class="ac-sub"> · <?= ac_h(mam_adm_date_words($s['date'])) ?></span><?php endif; ?></li>
-            <?php endforeach; ?>
-          </ol>
-          <p class="ac-mt"><strong>Next:</strong> <?= ac_h($fv['next']['text']) ?></p>
+      <?php /* What the family reads, in one sentence. The stages are drawn ONCE, by
+         the stepper at the top of the Decide card below — this card used to
+         repeat them as a second timeline. */
+        $stLink = '/status?ref=' . rawurlencode((string) $det['reference']); ?>
+      <?php ac_card_open('What the family sees', '', '<a class="ac-btn ac-btn--sm" href="' . ac_h($stLink) . '" target="_blank" rel="noopener">Open /status</a>'); ?>
+        <div class="ac-cardbody ac-famprev">
+          <p><strong>Next:</strong> <?= ac_h($fv['next']['text']) ?></p>
           <?php if ($fv['reason']): ?><p class="ac-sub">Reason shown: <?= ac_h($fv['reason']) ?></p><?php endif; ?>
         </div>
       <?php ac_card_close(); ?>

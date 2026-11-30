@@ -10,14 +10,14 @@ $tc     = $d['types'] ?? [];
 <?php ac_head('Applications',
     'Year-round, summer and the MAM Scholars Initiative · '
     . ((int) ($tc['programme'] ?? 0) + (int) ($tc['summer'] ?? 0) + (int) ($tc['scholarship'] ?? 0)) . ' applications',
-    '<a class="ac-btn" href="' . ac_h(ac_url('admissions', ['stage' => 'submitted'])) . '">Needs a first look</a>'
+    '<a class="ac-btn" href="' . ac_h(ac_url('admissions', ['type' => 'all', 'stage' => 'submitted'])) . '">Needs a first look</a>'
     . '<a class="ac-btn" href="' . ac_h(ac_url('funnel')) . '">Where they stop</a>'); ?>
 
 <?php if ((int) ($d['stale'] ?? 0) > 0): ?>
   <?php ac_banner('warn', 'fa-clock',
     '<strong>' . (int) $d['stale'] . ' past the five-day promise.</strong> That is a staffing figure, not an '
     . 'applicant-quality figure — the applicants have not got worse, the queue has got longer.',
-    '<a class="ac-btn ac-btn--sm" href="' . ac_h(ac_url('admissions', ['stage' => 'submitted'])) . '">Open them</a>'); ?>
+    '<a class="ac-btn ac-btn--sm" href="' . ac_h(ac_url('admissions', ['type' => 'all', 'stage' => 'submitted'])) . '">Open them</a>'); ?>
 <?php endif; ?>
 
 <?php if ($type === '' || $type === 'assess'): ?>
@@ -44,18 +44,20 @@ $tc     = $d['types'] ?? [];
 <?php endif; ?>
 
 <div class="ac-toolbar">
-<div class="ac-tabs">
+<div class="ac-tabs" aria-label="Kind">
   <?php
-    /* The intakes. "Needs assessment" replaced an Audition filter that every
-       application matched: /apply sends auditer=true for everybody, because
-       every applicant books the assessment. */
-    $typeLabels = ['all' => ['All applications', 'all'], '' => ['Year-round', 'programme'], 'assess' => ['Needs assessment', 'assess'],
-                   'summer' => ['Summer', 'summer'], 'scholarship' => ['Scholars Initiative', 'scholarship']];
-    foreach ($typeLabels as $k => [$label, $countKey]):
-      $href = ac_url('admissions', ['type' => $k]); ?>
-    <a class="ac-tab" href="<?= ac_h($href) ?>" <?= $type === $k ? 'aria-current="true"' : '' ?>>
-      <?= ac_h($label) ?><span class="ac-tabn"><?= (int) ($tc[$countKey] ?? 0) ?></span>
-    </a>
+    /* ONE kind row (2026-11-30): the admissions model's list, every way in.
+       The old intake row (All applications · Year-round · Needs assessment ·
+       Summer · Scholars) filtered by kind a second time; its addresses map
+       onto this one (mam_console_admissions_query), and "Needs assessment" —
+       a flag, not a kind — is on the stage row. */
+    $kc = $d['adm_counts'] ?? ['kind' => [], 'total' => 0];
+    $kindNow = mam_console_admissions_kind_now($d);
+    $kindStage = $type === 'all' ? (string) ($d['all']['stage'] ?? 'open') : 'open';
+    foreach (['' => 'All applications', 'student' => 'Year-round', 'summer' => 'Summer', 'scholarship' => 'Scholars Initiative', 'instructor' => 'Faculty'] as $k => $label):
+      $n = $k === '' ? (int) ($kc['total'] ?? 0) : (int) ($kc['kind'][$k] ?? 0); ?>
+    <a class="ac-tab" href="<?= ac_h(ac_url('admissions', array_filter(['type' => 'all', 'kind' => $k, 'stage' => $kindStage], static fn($v) => $v !== ''))) ?>"
+       <?= $kindNow === $k ? 'aria-current="true"' : '' ?>><?= ac_h($label) ?><span class="ac-tabn"><?= $n ?></span></a>
   <?php endforeach; ?>
 </div>
   <?php if ($type === 'summer' || $type === 'scholarship'): ?>

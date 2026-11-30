@@ -142,6 +142,21 @@ $behind = ($d['schema']['target'] ?? null) !== null
   </div>
 <?php ac_card_close(); ?>
 
+<?php $ac = $d['adm_copy'] ?? []; ?>
+<?php ac_card_open('Admissions copy', 'mode: ' . (string) ($ac['mode'] ?? 'report')); ?>
+  <div class="ac-cardbody">
+    <p class="ac-sub">Fills the Applications list from the four application tables. <strong>Report</strong> runs it and rolls it back, so you see what it would do; <strong>Copy now</strong> writes. It never changes the old tables, merges, closes or emails. The nightly job follows the <code>admission_copy_mode</code> setting.</p>
+    <?php if (!empty($ac['last_run'])): $lr = json_decode((string) $ac['last_run']['counts'], true) ?: []; ?>
+      <p class="ac-sub">Last run: <?= ac_h(ac_join([(string) $ac['last_run']['mode'], (string) $ac['last_run']['finished_at'],
+          'applications ' . sprintf('%+d', (int) ($lr['delta']['applications'] ?? 0)), 'review open ' . (int) ($lr['after']['review_open'] ?? 0)])) ?></p>
+    <?php endif; ?>
+    <div class="ac-row">
+      <?php ac_form('adm_copy_run', 'system', ['mode' => 'report'], 'class="ac-row"'); ?><button type="submit" class="ac-btn ac-btn--sm">Report</button><?php ac_form_end(); ?>
+      <?php ac_form('adm_copy_run', 'system', ['mode' => 'apply'], 'class="ac-row" onsubmit="return confirm(' . ac_h(json_encode('Copy now? Headers, choices and decisions are written. Nothing old is changed, merged or emailed.')) . ')"'); ?><button type="submit" class="ac-btn ac-btn--sm">Copy now</button><?php ac_form_end(); ?>
+    </div>
+  </div>
+<?php ac_card_close('Running the copy needs the settings capability.'); ?>
+
 <?php ac_card_open('Automations', (int) ($d['on'] ?? 0) . ' on',
     (function () { ob_start(); ac_action_btn('run_automations', 'system', [], 'Run the sweeps now', 'ac-btn ac-btn--sm'); return ob_get_clean(); })()); ?>
   <div class="ac-tablewrap">
