@@ -7,10 +7,15 @@ $stage  = (string) ($d['stage'] ?? '');
 $type   = (string) ($d['type'] ?? '');
 $tc     = $d['types'] ?? [];
 ?>
-<?php ac_head('Applications',
-    'Year-round, summer and the MAM Scholars Initiative · '
-    . ((int) ($tc['programme'] ?? 0) + (int) ($tc['summer'] ?? 0) + (int) ($tc['scholarship'] ?? 0)) . ' applications',
-    '<a class="ac-btn ac-btn--ghost" href="' . ac_h(ac_url('funnel')) . '">Where they stop</a>'); ?>
+<?php
+  /* The inbox: ONE number — the admissions model's total, the same figure as the
+     kind control's "All" and the list's "N of M shown" (it read the old intake
+     tables, which held a row the model does not, and said 18 over a list of 17;
+     every Applications screen now says the model's number, as its kind control does).
+     "Where they stop" is in the inbox's Show menu, beside the views it explains. */
+  $admN = (int) (($d['adm_counts'] ?? [])['total'] ?? 0);
+  ac_head('Applications', 'Year-round, summer, the MAM Scholars Initiative and faculty · ' . $admN . ' application' . ($admN === 1 ? '' : 's'),
+    $type === 'all' ? '' : '<a class="ac-btn ac-btn--ghost" href="' . ac_h(ac_url('funnel')) . '">Where they stop</a>'); ?>
 
 <?php
   /* ONE kind control (2026-11-30): the admissions model's list, every way in,

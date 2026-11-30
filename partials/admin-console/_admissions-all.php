@@ -39,6 +39,10 @@ $keep = static fn(array $extra = []) => array_filter(array_merge(['type' => 'all
     'sort' => $sortNow === 'triage' ? '' : $sortNow, 'due' => $dueNow, 'q' => $qNow], $extra), static fn($v) => $v !== '' && $v !== null);
 $listUrl = ac_url('admissions', $keep());
 $rowsN = count($A['rows'] ?? []);
+/* ONE count: the page title's number is the model's total (admissions.php reads
+   the same $d['adm_counts']), and the list says how many of it this view shows. */
+$allN = (int) ($c['total'] ?? 0);
+$countLine = $rowsN === $allN ? $rowsN . ' application' . ($rowsN === 1 ? '' : 's') : $rowsN . ' of ' . $allN . ' shown';
 $viewLabel = $dueNow !== '' ? 'Overdue' : ($views[$stageNow] ?? $chips[$stageNow] ?? $older[$stageNow] ?? 'Open');
 ?>
 <div class="ac-toolbar ac-inbox-bar">
@@ -50,14 +54,16 @@ $viewLabel = $dueNow !== '' ? 'Overdue' : ($views[$stageNow] ?? $chips[$stageNow
         <a class="ac-facet-opt" href="<?= ac_h(ac_url('admissions', array_diff_key($keep(['stage' => $k]), ['due' => 1]))) ?>"<?= $stageNow === $k && $dueNow === '' ? ' aria-current="true"' : '' ?>>
           <span><?= ac_h($l) ?></span><span class="ac-sub"><?= $viewN($k) ?></span></a>
       <?php endforeach; ?>
+      <a class="ac-facet-opt ac-facet-clear" href="<?= ac_h(ac_url('funnel')) ?>"><span>Where they stop</span><span class="ac-sub">Intake funnel</span></a>
     </div>
   </details>
   <?php foreach ($chips as $k => $l): $on = $stageNow === $k && $dueNow === ''; ?>
     <a class="ac-fchip" href="<?= ac_h(ac_url('admissions', array_diff_key($keep(['stage' => $on ? 'open' : $k]), ['due' => 1]))) ?>"<?= $on ? ' aria-current="true"' : '' ?>><?= ac_h($l) ?><span class="ac-fchip-n"><?= $viewN($k) ?></span></a>
   <?php endforeach; ?>
   <?php $od = (int) ($A['overdue'] ?? 0); if ($od > 0 || $dueNow !== ''): ?>
-    <a class="ac-fchip is-bad" href="<?= ac_h(ac_url('admissions', $dueNow !== '' ? array_diff_key($keep(), ['due' => 1]) : $keep(['due' => 'overdue']))) ?>"<?= $dueNow !== '' ? ' aria-current="true"' : '' ?>
-       title="Past the reply-by date, or longer at a stage than it should take"><i class="fa-solid fa-clock" aria-hidden="true"></i><?= $od ?> overdue</a>
+    <?php /* A filter chip like the others; only its count is toned, as a dot (the bad token), never the whole pill. */ ?>
+    <a class="ac-fchip" href="<?= ac_h(ac_url('admissions', $dueNow !== '' ? array_diff_key($keep(), ['due' => 1]) : $keep(['due' => 'overdue']))) ?>"<?= $dueNow !== '' ? ' aria-current="true"' : '' ?>
+       title="Past the reply-by date, or longer at a stage than it should take">Overdue<span class="ac-fchip-n is-bad"><?= $od ?></span></a>
   <?php endif; ?>
   <form method="get" class="ac-searchform" role="search">
     <input type="hidden" name="v" value="admissions"><input type="hidden" name="type" value="all">
@@ -77,7 +83,7 @@ $viewLabel = $dueNow !== '' ? 'Overdue' : ($views[$stageNow] ?? $chips[$stageNow
   <div class="ac-stack ac-inbox-listcol">
   <section class="ac-card ac-inbox-list" aria-label="Applications">
     <div class="ac-inbox-head">
-      <span class="ac-inbox-count"><?= $rowsN ?> application<?= $rowsN === 1 ? '' : 's' ?></span>
+      <span class="ac-inbox-count" data-adm-count><?= ac_h($countLine) ?></span>
       <nav class="ac-inbox-sort" aria-label="Order">
         <?php foreach (['triage' => 'Triage', 'newest' => 'Newest', 'oldest' => 'Oldest'] as $k => $l): ?>
           <a href="<?= ac_h(ac_url('admissions', $keep(['sort' => $k === 'triage' ? null : $k]))) ?>"<?= $sortNow === $k ? ' aria-current="true"' : '' ?>><?= ac_h($l) ?></a>
@@ -110,9 +116,16 @@ $viewLabel = $dueNow !== '' ? 'Overdue' : ($views[$stageNow] ?? $chips[$stageNow
 
     <?php if (!($A['groups'] ?? [])): ?>
       <?php ac_empty($dueNow !== '' ? 'Nothing is overdue' : 'Nothing here', $qNow !== '' ? 'No application matches “' . $qNow . '”.' : 'No application is in this view.'); ?>
-    <?php else: foreach ($A['groups'] as $g): $gid = 'adm-g-' . $g['key']; ?>
+    <?php else: foreach ($A['groups'] as $g): $gid = 'adm-g-' . $g['key'];
+      /* A run's usual stage is said once, in its heading; a row names its stage
+         only when it differs (a dot and the words), so "Application received" is
+         not printed seven times and the waiting time stays on the first line. */
+      $sc = array_count_values(array_map(static fn($r) => (string) $r['stage_label'], $g['rows']));
+      arsort($sc);
+      $usual = $g['label'] !== '' ? (string) array_key_first($sc) : ''; ?>
       <?php if ($g['label'] !== ''): ?>
-        <h3 class="ac-inbox-group<?= $g['key'] === 'overdue' ? ' is-bad' : '' ?>" id="<?= ac_h($gid) ?>"><?= ac_h($g['label']) ?> <span class="ac-inbox-groupn"><?= count($g['rows']) ?></span></h3>
+        <h3 class="ac-inbox-group<?= $g['key'] === 'overdue' ? ' is-bad' : '' ?>" id="<?= ac_h($gid) ?>"><?= ac_h($g['label']) ?> <span class="ac-inbox-groupn"><?= count($g['rows']) ?></span>
+          <?php if ($usual !== ''): ?><span class="ac-inbox-gstage"><?= ac_h($usual) ?></span><?php endif; ?></h3>
       <?php endif; ?>
       <ul class="ac-inbox-rows"<?= $g['label'] !== '' ? ' aria-labelledby="' . ac_h($gid) . '"' : '' ?>>
         <?php foreach ($g['rows'] as $r):
@@ -120,28 +133,28 @@ $viewLabel = $dueNow !== '' ? 'Overdue' : ($views[$stageNow] ?? $chips[$stageNow
           $sla = $r['sla'];
           $name = (string) $r['applicant_name'] ?: '—';
           $waitTitle = $sla['open'] ? ac_join([$sla['days'] . ' day' . ($sla['days'] === 1 ? '' : 's') . ' at this stage',
-              $sla['due'] ? ($sla['overdue'] ? 'past ' : 'due ') . mam_adm_date_words($sla['due']) : '']) : ''; ?>
+              $sla['due'] ? ($sla['overdue'] ? 'past ' : 'due ') . mam_adm_date_words($sla['due']) : '']) : '';
+          $by = (string) ($r['relationship'] ?? '') === 'guardian' ? ((string) ($r['guardian_name'] ?? '') ?: 'a guardian') : '';
+          $stageHere = (string) $r['stage_label'] !== $usual ? (string) $r['stage_label'] : ''; ?>
           <li class="ac-inbox-row<?= $sel ? ' is-selected' : '' ?>" data-adm-row>
             <input class="ac-inbox-tick" type="checkbox" form="admSel" name="sel[]" value="<?= (int) $r['id'] ?>"
               aria-label="Select <?= ac_h($name) ?>"<?= in_array((int) $r['id'], $bulkIds, true) ? ' checked' : '' ?>>
             <a class="ac-inbox-link" href="<?= ac_h(ac_url('admissions', $keep(['app' => (int) $r['id']]))) ?>"<?= $sel ? ' aria-current="true"' : '' ?>>
-              <span class="ac-inbox-name"><?= ac_h($name) ?></span>
-              <?= ac_meta1([(string) $r['reference'], (string) $r['kind_short'], (string) ($r['applying_for'] ?? ''),
-                  (string) ($r['relationship'] ?? '') === 'guardian' ? 'by ' . ((string) ($r['guardian_name'] ?? '') ?: 'a guardian') : '']) ?>
-              <?php if ((int) $r['duplicates'] > 0 || ((int) $r['needs_assessment'] === 1 && $sla['open']) || !empty($r['known']) || (int) ($r['earlier'] ?? 0) > 0): ?>
-                <span class="ac-inbox-flags">
-                  <?php if ((int) $r['duplicates'] > 0): ?><?= ac_pill('Duplicate?', 'bad') ?><?php endif; ?>
-                  <?php if ((int) $r['needs_assessment'] === 1 && $sla['open']): ?><?= ac_pill('Assess', 'warn') ?><?php endif; ?>
-                  <?php if (!empty($r['known'])): ?><?= ac_pill('Already ours') ?><?php endif; ?>
-                  <?php if ((int) ($r['earlier'] ?? 0) > 0): ?><?= ac_pill((int) $r['earlier'] . ' earlier') ?><?php endif; ?>
-                </span>
-              <?php endif; ?>
+              <div class="ac-inbox-l1">
+                <span class="ac-inbox-name"><?= ac_h($name) ?></span>
+                <span class="ac-inbox-wait<?= $sla['tone'] !== '' ? ' is-' . ac_h($sla['tone']) : '' ?>"<?= $waitTitle !== '' ? ' title="' . ac_h($waitTitle) . '"' : '' ?>>
+                  <?php if ($sla['open']): ?><?= (int) $sla['days'] ?>d<span class="ac-vh"> waiting<?= $sla['overdue'] ? ', overdue' : '' ?></span><?php else: ?><span aria-hidden="true">—</span><?php endif; ?></span>
+              </div>
+              <div class="ac-inbox-l2">
+                <?php if ($stageHere !== ''): ?><span class="ac-inbox-stage is-<?= ac_h($tone((string) $r['stage'], $r['outcome'] ?? null) ?: 'none') ?>"><?= ac_h($stageHere) ?></span><?php endif; ?>
+                <?= ac_meta1([(string) $r['reference'], (string) $r['kind_short'], (string) ($r['applying_for'] ?? '')]) ?>
+                <?php if ($by !== ''): ?><span class="ac-inbox-by" title="Applied by <?= ac_h($by) ?>"><span class="ac-inbox-byw">by </span><?= ac_h($by) ?></span><?php endif; ?>
+                <?php if ((int) $r['duplicates'] > 0): ?><?= ac_pill('Duplicate?', 'bad') ?><?php endif; ?>
+                <?php if ((int) $r['needs_assessment'] === 1 && $sla['open']): ?><?= ac_pill('Assess', 'warn') ?><?php endif; ?>
+                <?php if (!empty($r['known'])): ?><?= ac_pill('Already ours') ?><?php endif; ?>
+                <?php if ((int) ($r['earlier'] ?? 0) > 0): ?><?= ac_pill((int) $r['earlier'] . ' earlier') ?><?php endif; ?>
+              </div>
             </a>
-            <span class="ac-inbox-side">
-              <?= ac_pill((string) $r['stage_label'], $tone((string) $r['stage'], $r['outcome'] ?? null)) ?>
-              <span class="ac-inbox-wait<?= $sla['tone'] !== '' ? ' is-' . ac_h($sla['tone']) : '' ?>"<?= $waitTitle !== '' ? ' title="' . ac_h($waitTitle) . '"' : '' ?>>
-                <?php if ($sla['open']): ?><?= (int) $sla['days'] ?>d<span class="ac-vh"> waiting<?= $sla['overdue'] ? ', overdue' : '' ?></span><?php else: ?>—<?php endif; ?></span>
-            </span>
           </li>
         <?php endforeach; ?>
       </ul>
@@ -190,29 +203,38 @@ $viewLabel = $dueNow !== '' ? 'Overdue' : ($views[$stageNow] ?? $chips[$stageNow
     <?php if (!$det): ?>
       <div class="ac-card"><div class="ac-cardbody"><?php ac_empty('No application open', 'Choose one from the list.'); ?></div></div>
     <?php else:
+      require_once __DIR__ . '/_admissions-decide.php';
       $fv = $det['family_view'];
       $dc = $det['decision'];
       $kind = (string) $det['kind'];
-      $na = mam_console_try('adm.decide.' . (int) $det['id'], fn() => mam_adm_next_actions((int) $det['id']), null);
+      $na = ac_adm_na((int) $det['id']);
       $st = $na['stepper'] ?? null;
-      $ch = array_map(static fn($x) => ac_join([(string) ($x['course_name'] ?? '') ?: ((string) ($x['instrument_text'] ?? '') !== '' ? '“' . $x['instrument_text'] . '” (not a course)' : 'No course'),
-          (string) ($x['level_name'] ?? '') ?: ($kind === 'instructor' ? '' : 'level: the assessment sets it'), (string) ($x['programme_name'] ?? ''),
-          ($x['expression'] ?? '') === 'all' ? 'all three expressions' : (string) ($x['expression'] ?? ''), (string) ($x['mode'] ?? '')]), $det['choices']);
+      $hl = mam_adm_highlights($det);
+      $self = ['v' => 'admissions'] + $keep(['app' => (int) $det['id']]);
       $stLink = '/status?ref=' . rawurlencode((string) $det['reference']); ?>
+    <?php /* The open application as a record page (Salesforce's highlights panel,
+             Linear's issue view): WHO and WHERE IT STANDS and WHAT TO DO first, in a
+             header that stays in view while the rest scrolls on a desktop; the key
+             facts as a strip under it; then what is missing, the details, history. */ ?>
     <article class="ac-card ac-inbox-detail" aria-labelledby="adm-d-name" id="adm-dec-<?= (int) $det['id'] ?>">
       <header class="ac-inbox-dhead">
         <a class="ac-inbox-back" href="<?= ac_h($listUrl) ?>"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> Applications</a>
         <div class="ac-inbox-dtitle">
           <h2 id="adm-d-name"><?= ac_h((string) $det['applicant_name'] ?: '—') ?></h2>
           <?= ac_pill((string) $det['stage_label'], $tone((string) $det['stage'], $dc['outcome'] ?? null)) ?>
+          <?php if ($st) ac_adm_steps($st, true); ?>
         </div>
         <p class="ac-inbox-dmeta">
-          <span class="ac-mono"><?= ac_h((string) $det['reference']) ?></span>
+          <span><?= ac_h((string) $det['reference']) ?></span>
           <span><?= ac_h((string) $det['kind_short']) ?></span>
           <?php if ($st && empty($st['final'])): ?><span><?= (int) $st['days'] ?> day<?= (int) $st['days'] === 1 ? '' : 's' ?> at this stage</span><?php endif; ?>
           <?php if ($st && $st['sla']): ?><span class="<?= $st['overdue'] ? 'is-bad' : '' ?>"><?= ac_h(rtrim(preg_replace('/\. The family was promised.*$/', '', (string) $st['sla']), '.')) ?></span><?php endif; ?>
         </p>
+        <?php /* The moves: the server's recommended one first (admission-decide.php). */
+          ac_adm_decide((int) $det['id'], 'admissions', 'all', $self, true, 'head'); ?>
       </header>
+
+      <?php ac_adm_decide((int) $det['id'], 'admissions', 'all', $self, true, 'panels'); ?>
 
       <?php if ($det['duplicates']): foreach ($det['duplicates'] as $dup): ?>
         <div class="ac-inline-banner is-bad" role="note">
@@ -235,22 +257,31 @@ $viewLabel = $dueNow !== '' ? 'Overdue' : ($views[$stageNow] ?? $chips[$stageNow
         </div>
       <?php endforeach; endif; ?>
 
-      <dl class="ac-sumdl">
-        <div><dt><?= $kind === 'instructor' ? 'Would teach' : 'Applying for' ?></dt><dd><?= $ch ? implode('<br>', array_map('ac_h', $ch)) : '—' ?></dd></div>
-        <div><dt>Learner</dt><dd><?= ac_h(ac_join([(string) $det['applicant_email'] ?: 'no email of their own', (string) ($det['applicant_dob'] ?? '')])) ?></dd></div>
-        <?php if ($det['relationship'] === 'guardian'): ?>
-          <div><dt>Guardian</dt><dd><?= ac_h(ac_join([(string) $det['guardian_name'], (string) $det['guardian_email']])) ?></dd></div>
-        <?php endif; ?>
-        <div><dt>Applied</dt><dd><?= ac_h(ac_join([mam_adm_date_words($det['submitted_at'] ?? null), (string) ($det['intake_label'] ?? '')])) ?></dd></div>
-        <?php if ($dc): ?>
-          <div><dt>Decision</dt><dd><?= ac_h(ac_join([['offer' => 'Offer', 'waitlist' => 'Waiting list', 'decline' => 'Decline'][$dc['outcome']] ?? $dc['outcome'],
-              mam_adm_aid_label($dc), !empty($dc['expires_at']) ? 'held until ' . mam_adm_date_words($dc['expires_at']) : '', !empty($dc['accepted_at']) ? 'accepted' : '',
-              !empty($dc['held_at']) && empty($dc['released_at']) ? 'not released' : '', ($dc['source'] ?? '') === 'legacy' ? 'copied from the old status' : ''])) ?></dd></div>
-        <?php endif; ?>
-      </dl>
-      <details class="ac-more">
+      <?php /* The key facts (mam_adm_highlights): a label over a clean value each. */ ?>
+      <section class="ac-inbox-facts" aria-label="<?= $kind === 'instructor' ? 'Would teach' : 'Applying for' ?>">
+        <dl class="ac-facts">
+          <?php foreach ($hl['facts'] as $f): ?>
+            <div<?= $f['title'] !== '' ? ' title="' . ac_h($f['title']) . '"' : '' ?>><dt><?= ac_h($f['label']) ?></dt><dd><?= ac_h($f['value']) ?><?php if ($f['note'] !== ''): ?> <span class="ac-facts-note"><?= ac_h($f['note']) ?></span><?php endif; ?></dd></div>
+          <?php endforeach; ?>
+        </dl>
+        <dl class="ac-contacts">
+          <div><dt>Learner</dt><dd><?= ac_h($hl['learner']) ?></dd></div>
+          <?php if ($hl['guardian'] !== null): ?><div><dt>Guardian</dt><dd><?= ac_h($hl['guardian']) ?></dd></div><?php endif; ?>
+          <?php if ($dc): ?>
+            <div><dt>Decision</dt><dd><?= ac_h(ac_join([['offer' => 'Offer', 'waitlist' => 'Waiting list', 'decline' => 'Decline'][$dc['outcome']] ?? $dc['outcome'],
+                mam_adm_aid_label($dc), !empty($dc['expires_at']) ? 'held until ' . mam_adm_date_words($dc['expires_at']) : '', !empty($dc['accepted_at']) ? 'accepted' : '',
+                !empty($dc['held_at']) && empty($dc['released_at']) ? 'not released' : '', ($dc['source'] ?? '') === 'legacy' ? 'copied from the old status' : ''])) ?></dd></div>
+          <?php endif; ?>
+          <?php /* Letters: the admission-letters work adds ONE row here — <div><dt>Letters</dt><dd>…</dd></div> —
+                   (the last letter and its state). Keep this list a plain label/value list so it slots in. */ ?>
+        </dl>
+      </section>
+
+      <?php ac_adm_decide((int) $det['id'], 'admissions', 'all', $self, true, 'readiness'); ?>
+
+      <details class="ac-more ac-inbox-more">
         <summary>More details</summary>
-        <dl class="ac-sumdl">
+        <dl class="ac-contacts">
           <?php /* What the family reads, in one sentence, and the page they read it on. The stages are drawn once, by the stepper. */ ?>
           <div><dt>Family sees</dt><dd><?= ac_h($fv['next']['text']) ?><?= $fv['reason'] ? ' <span class="ac-subi">Reason shown: ' . ac_h($fv['reason']) . '</span>' : '' ?>
             · <a href="<?= ac_h($stLink) ?>" target="_blank" rel="noopener">Open /status</a></dd></div>
@@ -271,10 +302,6 @@ $viewLabel = $dueNow !== '' ? 'Overdue' : ($views[$stageNow] ?? $chips[$stageNow
         </dl>
       </details>
 
-      <?php /* The guided decision: stepper, readiness, the action bar (admission-decide.php). */
-        require_once __DIR__ . '/_admissions-decide.php';
-        ac_adm_decide((int) $det['id'], 'admissions', 'all', ['v' => 'admissions'] + $keep(['app' => (int) $det['id']]), true); ?>
-
       <?php /* History: the last thing that happened, the rest on request. */
         $hist = [];
         foreach ($det['events'] as $ev) {
@@ -288,8 +315,8 @@ $viewLabel = $dueNow !== '' ? 'Overdue' : ($views[$stageNow] ?? $chips[$stageNow
         usort($hist, static fn($a, $b) => strcmp($b[0], $a[0]));
         $histLine = static fn(array $h) => '<li><span class="ac-sub">' . ac_h(mam_console_date($h[0], 'j M H:i')) . '</span> ' . ac_h($h[1]) . '</li>'; ?>
       <?php if ($hist): ?>
-        <section class="ac-inbox-hist" aria-label="History">
-          <h3 class="ac-dec-h">History</h3>
+        <section class="ac-inbox-hist" aria-labelledby="adm-hist-<?= (int) $det['id'] ?>">
+          <h3 class="ac-dec-h" id="adm-hist-<?= (int) $det['id'] ?>">History</h3>
           <ul class="ac-list"><?= $histLine($hist[0]) ?></ul>
           <?php if (count($hist) > 1): ?>
             <details class="ac-more"><summary>Show all <?= count($hist) ?></summary>
@@ -298,6 +325,7 @@ $viewLabel = $dueNow !== '' ? 'Overdue' : ($views[$stageNow] ?? $chips[$stageNow
           <?php endif; ?>
         </section>
       <?php endif; ?>
+      <?php /* ← A "Letters" section, if the letters work wants more than its row above, goes here: after History, before the card ends. */ ?>
     </article>
     <?php endif; ?>
   </div>

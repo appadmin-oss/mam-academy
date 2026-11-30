@@ -110,6 +110,10 @@
      A master-detail list sticks under the top bar AND the strip, so this is
      what its offset adds — a fact of the strip's rules, not a guess. */
   --ac-strip-h: 50px;
+  /* One height for every control in a filter toolbar (the kind control, the
+     Show menu, a filter chip, the search and its button): 36px on a desk,
+     the 44px touch floor on a phone (set in the phone block below). */
+  --ac-ctl-h: 36px;
 
   /* ── Type ─────────────────────────────────────────────────────────────── */
   /* ⚠️ This console does NOT take the portals' 12px floor, and a sweep that
@@ -1528,22 +1532,43 @@
    inside the card, a side bar, or a paragraph of explanation. */
 [data-admin="v2"] .ac-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* The toolbar: kind · Show · flag chips · search, one row where it fits. */
+/* The toolbar: kind · Show · flag chips · search, one row where it fits.
+   2026-11-30 (second pass): it held five control styles at four heights (a
+   36px segmented control, 32px pills, a red pill, a 30px search). Now every
+   control is --ac-ctl-h tall with the same 1px rule and --ac-r corner: the
+   segmented control, ONE filter style (Show menu and chips alike), the search
+   joined to its button. A chip's count is a small badge; "Overdue" is a chip
+   like the others and only its count is red. */
 [data-admin="v2"] .ac-inbox-bar { flex-wrap: wrap; row-gap: var(--ac-sp-2); }
+[data-admin="v2"] .ac-inbox-bar .ac-kindseg { box-sizing: border-box; height: var(--ac-ctl-h); align-items: stretch; }
+[data-admin="v2"] .ac-inbox-bar .ac-kindseg > a { height: auto; }
 [data-admin="v2"] .ac-kindseg > a { gap: var(--ac-sp-1); }
 [data-admin="v2"] .ac-seg > [aria-current="true"] { background: var(--ac-ink); color: var(--ac-on-ink); }
 [data-admin="v2"] .ac-segn { font-weight: 500; font-variant-numeric: tabular-nums; }
-[data-admin="v2"] .ac-showmenu .ac-facet-chip { border-style: solid; color: var(--ac-ink-2); }
-[data-admin="v2"] .ac-fchip {
-  display: inline-flex; align-items: center; gap: var(--ac-sp-2); min-height: 32px; padding: 0 var(--ac-sp-3);
-  border: 1px solid var(--ac-line-3); border-radius: var(--ac-pill); background: var(--ac-surface);
+[data-admin="v2"] .ac-inbox-bar :is(.ac-facet-chip, .ac-fchip) {
+  box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--ac-sp-2);
+  height: var(--ac-ctl-h); min-height: 0; padding: 0 var(--ac-sp-3);
+  border: 1px solid var(--ac-line-3); border-radius: var(--ac-r); background: var(--ac-surface);
   color: var(--ac-ink-2); font-size: var(--ac-fs-meta); font-weight: 600; text-decoration: none; white-space: nowrap;
 }
-[data-admin="v2"] .ac-fchip-n { font-weight: 700; font-variant-numeric: tabular-nums; }
+[data-admin="v2"] .ac-inbox-bar .ac-facet.is-on .ac-facet-chip { background: var(--ac-surface); border-color: var(--ac-ink-5); color: var(--ac-ink); }
+[data-admin="v2"] .ac-showmenu .ac-facet-chip::after {
+  content: ""; width: 6px; height: 6px; margin-left: var(--ac-sp-1); border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+[data-admin="v2"] .ac-fchip-n {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 var(--ac-sp-1); box-sizing: border-box;
+  border-radius: var(--ac-pill); background: var(--ac-chip); color: var(--ac-ink-3);
+  font-size: var(--ac-fs-caption); font-weight: 700; font-variant-numeric: tabular-nums;
+}
+[data-admin="v2"] .ac-fchip-n.is-bad { background: var(--ac-bad); color: var(--ac-on-ink); }
 [data-admin="v2"] .ac-fchip[aria-current="true"] { background: var(--ac-ink); border-color: var(--ac-ink); color: var(--ac-on-ink); }
-[data-admin="v2"] .ac-fchip.is-bad { border-color: rgba(176, 32, 60, 0.34); background: var(--ac-bad-w); color: var(--ac-bad); }
-[data-admin="v2"] .ac-fchip.is-bad[aria-current="true"] { background: var(--ac-bad); border-color: var(--ac-bad); color: var(--ac-on-ink); }
+[data-admin="v2"] .ac-fchip[aria-current="true"] .ac-fchip-n:not(.is-bad) { background: rgba(255, 255, 255, 0.18); color: var(--ac-on-ink); }
 [data-admin="v2"] .ac-fchip:focus-visible { outline: 2px solid var(--ac-accent-d); outline-offset: 2px; }
+[data-admin="v2"] .ac-inbox-bar .ac-searchform .ac-searchbox,
+[data-admin="v2"] .ac-inbox-bar .ac-searchform .ac-btn { box-sizing: border-box; height: var(--ac-ctl-h); min-height: 0; }
+[data-admin="v2"] .ac-inbox-bar .ac-searchform .ac-searchbox { border-radius: var(--ac-r) 0 0 var(--ac-r); }
+[data-admin="v2"] .ac-inbox-bar .ac-searchform .ac-btn { border-radius: 0 var(--ac-r) var(--ac-r) 0; }
 
 /* The list. */
 @media (min-width: 1181px) {
@@ -1567,7 +1592,7 @@
 [data-admin="v2"] .ac-inbox-groupn { font-variant-numeric: tabular-nums; }
 [data-admin="v2"] .ac-inbox-rows { margin: 0; padding: 0; list-style: none; }
 [data-admin="v2"] .ac-inbox-row {
-  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--ac-sp-3); align-items: start;
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ac-sp-3); align-items: start;
   padding: var(--ac-sp-3) var(--ac-sp-4); border-bottom: 1px solid var(--ac-line);
 }
 [data-admin="v2"] .ac-inbox-rows:last-of-type > .ac-inbox-row:last-child { border-bottom: 0; }
@@ -1578,11 +1603,23 @@
 /* The whole row opens the application; the tick stays its own target above it. */
 [data-admin="v2"] .ac-inbox-link::after { content: ""; position: absolute; inset: 0; }
 [data-admin="v2"] .ac-inbox-link:focus-visible { outline: none; }
-[data-admin="v2"] .ac-inbox-name { font-size: var(--ac-fs-body); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-admin="v2"] .ac-inbox-link .ac-meta1 { margin-top: 0; }
-[data-admin="v2"] .ac-inbox-flags { display: flex; flex-wrap: wrap; gap: var(--ac-sp-1); }
-[data-admin="v2"] .ac-inbox-side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--ac-sp-1); }
-[data-admin="v2"] .ac-inbox-wait { font-size: var(--ac-fs-meta); font-weight: 700; color: var(--ac-ink-4); font-variant-numeric: tabular-nums; }
+/* A row is two lines: the name with the waiting time right-aligned on the
+   first; the stage (only when it is not the run's usual one), the reference
+   line, who applied and the flags on the second. The middle field gives way
+   first, so "by Hauwa Musa" keeps the name. */
+[data-admin="v2"] .ac-inbox-l1, [data-admin="v2"] .ac-inbox-l2 { display: flex; align-items: baseline; gap: var(--ac-sp-2); min-width: 0; }
+[data-admin="v2"] .ac-inbox-l2 { align-items: center; font-size: var(--ac-fs-meta); color: var(--ac-ink-4); }
+[data-admin="v2"] .ac-inbox-name { flex: 1 1 auto; min-width: 0; font-size: var(--ac-fs-body); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-admin="v2"] .ac-inbox-link .ac-meta1 { margin-top: 0; flex: 0 100 auto; min-width: 2.5em; white-space: nowrap; }
+[data-admin="v2"] .ac-inbox-by { flex: 0 1 auto; min-width: 4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-admin="v2"] .ac-inbox-l2 > .ac-pill { flex: none; }
+[data-admin="v2"] .ac-inbox-stage { flex: none; display: inline-flex; align-items: center; gap: var(--ac-sp-1); color: var(--ac-ink-3); font-weight: 600; white-space: nowrap; }
+[data-admin="v2"] .ac-inbox-stage::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ac-ink-4); }
+[data-admin="v2"] .ac-inbox-stage.is-warn::before { background: var(--ac-warn); }
+[data-admin="v2"] .ac-inbox-stage.is-good::before { background: var(--ac-good); }
+[data-admin="v2"] .ac-inbox-stage.is-accent::before { background: var(--ac-accent); }
+[data-admin="v2"] .ac-inbox-gstage { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ac-ink-4); }
+[data-admin="v2"] .ac-inbox-wait { flex: none; margin-left: auto; font-size: var(--ac-fs-meta); font-weight: 700; color: var(--ac-ink-4); font-variant-numeric: tabular-nums; }
 [data-admin="v2"] .ac-inbox-wait.is-warn { color: var(--ac-warn); }
 [data-admin="v2"] .ac-inbox-wait.is-bad { color: var(--ac-bad); }
 [data-admin="v2"] .ac-inbox-bulk {
@@ -1599,11 +1636,34 @@
 [data-admin="v2"] details.ac-inbox-review:not([open]) > summary { border-bottom: 0; }
 
 /* The open application: one card. */
-[data-admin="v2"] .ac-inbox-detail { overflow: visible; display: flex; flex-direction: column; gap: var(--ac-sp-4); padding: var(--ac-sp-5); }
-[data-admin="v2"] .ac-inbox-dhead { display: flex; flex-direction: column; gap: var(--ac-sp-1); }
+/* 2026-11-30, second pass: a record page. The header (name, stage, where it
+   stands, the moves) comes first and, on a desktop, stays in view under the
+   top bar while the card scrolls; the key facts are a strip of label over
+   value; sections are separated by space, not boxes. Type: the name 20/600,
+   facts 14, labels 12 muted, on the 4px grid. */
+[data-admin="v2"] .ac-inbox-detail { overflow: visible; display: flex; flex-direction: column; gap: var(--ac-sp-6); padding: var(--ac-sp-5); }
+[data-admin="v2"] .ac-inbox-dhead {
+  display: flex; flex-direction: column; gap: var(--ac-sp-2);
+  margin: calc(-1 * var(--ac-sp-5)) calc(-1 * var(--ac-sp-5)) 0; padding: var(--ac-sp-5) var(--ac-sp-5) var(--ac-sp-4);
+  border-bottom: 1px solid var(--ac-line); border-radius: var(--ac-r-lg) var(--ac-r-lg) 0 0; background: var(--ac-surface);
+}
+@media (min-width: 1181px) {
+  [data-admin="v2"] .ac-inbox-dhead { position: sticky; top: calc(var(--ac-topbar-h) + var(--ac-strip-h)); z-index: 3; }
+}
+[data-admin="v2"] .ac-inbox-dhead > .ac-dec { gap: var(--ac-sp-2); margin-top: var(--ac-sp-2); }
+/* The panels part is only its (closed) panels: no box of its own, so it adds no gap while they are shut. */
+[data-admin="v2"] .ac-inbox-detail > .ac-dec.is-panels { display: contents; }
+[data-admin="v2"] .ac-inbox-dhead .ac-actbar + .ac-dec-why, [data-admin="v2"] .ac-inbox-dhead .ac-actbar + .ac-dec-blockers { margin-top: 0; }
 [data-admin="v2"] .ac-inbox-back { display: none; align-items: center; gap: var(--ac-sp-2); align-self: flex-start; min-height: 32px; font-size: var(--ac-fs-meta); font-weight: 600; text-decoration: none; }
 [data-admin="v2"] .ac-inbox-dtitle { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ac-sp-2) var(--ac-sp-3); }
-[data-admin="v2"] .ac-inbox-dtitle h2 { margin: 0; font-size: var(--ac-fs-name); font-weight: 700; line-height: 1.25; text-wrap: balance; }
+[data-admin="v2"] .ac-inbox-dtitle h2 { margin: 0; font-size: var(--ac-fs-h2); font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; }
+/* The stepper as small dots beside the pill; the stage's name is the pill. */
+[data-admin="v2"] .ac-dec-track.is-compact { gap: var(--ac-sp-2); }
+[data-admin="v2"] .ac-dec-track.is-compact .ac-step { width: 14px; }
+[data-admin="v2"] .ac-dec-track.is-compact .ac-step::before { top: 3px; height: 2px; }
+[data-admin="v2"] .ac-dec-track.is-compact .ac-step-dot { width: 8px; height: 8px; border-width: 1.5px; }
+[data-admin="v2"] .ac-dec-track.is-compact .ac-step.is-current .ac-step-dot { outline-width: 2px; background: var(--ac-accent-d); }
+[data-admin="v2"] .ac-dec-track.is-compact .ac-dec-now { font-size: var(--ac-fs-caption); }
 [data-admin="v2"] .ac-inbox-dmeta { margin: 0; display: flex; flex-wrap: wrap; gap: 0 var(--ac-sp-2); font-size: var(--ac-fs-meta); color: var(--ac-ink-4); font-variant-numeric: tabular-nums; }
 [data-admin="v2"] .ac-inbox-dmeta > span + span::before { content: "·"; margin-right: var(--ac-sp-2); color: var(--ac-ink-5); }
 [data-admin="v2"] .ac-inbox-dmeta .is-bad { color: var(--ac-bad); font-weight: 600; }
@@ -1615,6 +1675,21 @@
 [data-admin="v2"] .ac-inline-banner-t { flex: 1 1 200px; min-width: 0; }
 [data-admin="v2"] .ac-nowrap { white-space: nowrap; }
 [data-admin="v2"] .ac-pop-opt.ac-pop-phone, [data-admin="v2"] .ac-actmore.is-phone-only { display: none; }
+/* The key facts: label (12, muted) over value (14), as many per row as fit. */
+[data-admin="v2"] .ac-inbox-facts { display: flex; flex-direction: column; gap: var(--ac-sp-4); }
+[data-admin="v2"] .ac-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--ac-sp-4) var(--ac-sp-4); }
+[data-admin="v2"] .ac-facts > div { min-width: 0; }
+[data-admin="v2"] .ac-facts dt, [data-admin="v2"] .ac-contacts dt { margin: 0; font-size: var(--ac-fs-caption); font-weight: 500; color: var(--ac-ink-4); line-height: 1.45; }
+[data-admin="v2"] .ac-facts dd { margin: var(--ac-sp-1) 0 0; font-size: var(--ac-fs-body); font-weight: 600; color: var(--ac-ink); line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+[data-admin="v2"] .ac-facts-note { display: block; font-size: var(--ac-fs-caption); font-weight: 500; color: var(--ac-warn); }
+/* Contacts and other one-line facts: label beside value. */
+[data-admin="v2"] .ac-contacts { margin: 0; display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--ac-sp-2) var(--ac-sp-3); align-items: baseline; }
+[data-admin="v2"] .ac-contacts > div { display: contents; }
+[data-admin="v2"] .ac-contacts dd { margin: 0; font-size: var(--ac-fs-body); color: var(--ac-ink); line-height: 1.45; overflow-wrap: anywhere; }
+/* Links in the card read as text until pointed at; inline prose (a blocker's fix) keeps its underline. */
+[data-admin="v2"] .ac-inbox-detail a:not(.ac-btn):not(.ac-pop-opt) { text-decoration: none; }
+[data-admin="v2"] .ac-inbox-detail .ac-dec-blockers a { text-decoration: underline; }
+[data-admin="v2"] .ac-inbox-detail .ac-more > summary { color: var(--ac-ink-3); }
 [data-admin="v2"] .ac-sumdl { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ac-sp-3) var(--ac-sp-4); }
 [data-admin="v2"] .ac-sumdl > div { min-width: 0; }
 [data-admin="v2"] .ac-sumdl dt { margin: 0 0 var(--ac-sp-1); font-size: var(--ac-fs-caption); font-weight: 600; color: var(--ac-ink-4); }
@@ -1669,25 +1744,30 @@
 [data-admin="v2"] .ac-step-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [data-admin="v2"] .ac-dec-now { margin: 0; font-size: var(--ac-fs-meta); color: var(--ac-ink-4); }
 [data-admin="v2"] .ac-dec-now strong { color: var(--ac-ink); }
+[data-admin="v2"] .ac-dec-sla { margin: 0; font-size: var(--ac-fs-meta); color: var(--ac-ink-4); }
 [data-admin="v2"] .ac-dec-sla.is-overdue { color: var(--ac-bad); font-weight: 600; }
 
 /* Readiness: "5 of 8 ready", a meter, the open items; the rest on request. */
 [data-admin="v2"] .ac-ready-box { display: flex; flex-direction: column; gap: var(--ac-sp-2); }
 [data-admin="v2"] .ac-ready-sum { display: flex; align-items: center; gap: var(--ac-sp-3); font-size: var(--ac-fs-meta); color: var(--ac-ink-3); }
+[data-admin="v2"] .ac-ready-sum .ac-dec-h { margin: 0; font-weight: 500; color: var(--ac-ink-3); }
 [data-admin="v2"] .ac-ready-sum strong { color: var(--ac-ink); font-variant-numeric: tabular-nums; }
 [data-admin="v2"] .ac-ready-sum .ac-meter { flex: 0 1 160px; }
 [data-admin="v2"] .ac-ready { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
-[data-admin="v2"] .ac-ready-item { display: flex; gap: var(--ac-sp-3); align-items: flex-start; padding: var(--ac-sp-2) 0; border-bottom: 1px solid var(--ac-line); }
+[data-admin="v2"] .ac-ready-item { display: flex; gap: var(--ac-sp-3); align-items: flex-start; padding: var(--ac-sp-3) 0; border-bottom: 1px solid var(--ac-line); }
 [data-admin="v2"] .ac-ready-item:last-child { border-bottom: 0; }
 [data-admin="v2"] .ac-ready-item > i { margin-top: var(--ac-sp-1); font-size: var(--ac-fs-body); flex: none; }
 [data-admin="v2"] .ac-ready-item.is-ok > i { color: var(--ac-good); }
-[data-admin="v2"] .ac-ready-item.is-todo > i { color: var(--ac-bad); }
-[data-admin="v2"] .ac-ready-item.is-wait > i { color: var(--ac-warn); }
+/* One neutral to-do mark; red only on an item that stops the main move. */
+[data-admin="v2"] .ac-ready-item.is-todo > i, [data-admin="v2"] .ac-ready-item.is-wait > i { color: var(--ac-ink-4); }
+[data-admin="v2"] .ac-ready-item.is-stop > i { color: var(--ac-bad); }
 [data-admin="v2"] .ac-ready-item.is-na > i { color: var(--ac-ink-5); }
 [data-admin="v2"] .ac-ready-main { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 [data-admin="v2"] .ac-ready-main .ac-sub { margin-top: 0; }
 [data-admin="v2"] .ac-ready-label { font-size: var(--ac-fs-body); font-weight: 600; color: var(--ac-ink); }
-[data-admin="v2"] .ac-ready-fix, [data-admin="v2"] .ac-ready-fixform { flex: none; margin-left: auto; font-size: var(--ac-fs-meta); font-weight: 600; }
+[data-admin="v2"] .ac-ready-fixform { flex: none; margin-left: auto; }
+/* ONE affordance for every fix: a quiet small button with a verb. */
+[data-admin="v2"] .ac-ready-btn { font-size: var(--ac-fs-meta); font-weight: 600; color: var(--ac-ink); }
 [data-admin="v2"] .ac-ready.is-done .ac-ready-item { padding: var(--ac-sp-1) 0; border: 0; gap: var(--ac-sp-2); align-items: baseline; flex-wrap: wrap; }
 [data-admin="v2"] .ac-ready.is-done .ac-ready-item > i { margin-top: 0; font-size: var(--ac-fs-meta); }
 [data-admin="v2"] .ac-ready.is-done .ac-ready-label { font-size: var(--ac-fs-meta); }
@@ -1747,7 +1827,9 @@
 [data-admin="v2"] .ac-toast-x:focus-visible { outline: 2px solid var(--ac-on-ink); outline-offset: 0; }
 
 /* The ? overlay. */
-[data-admin="v2"] .ac-keys { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: var(--ac-sp-4); background: var(--ac-scrim); }
+/* margin: 0 — it sits in .ac-scroll, whose "> * + *" rhythm gave it a 16px top
+   margin, and a fixed box with a margin left a strip where the top bar showed. */
+[data-admin="v2"] .ac-keys { position: fixed; inset: 0; margin: 0; z-index: 200; display: grid; place-items: center; padding: var(--ac-sp-4); background: var(--ac-scrim); }
 [data-admin="v2"] .ac-keys[hidden] { display: none; }
 [data-admin="v2"] .ac-keys-box { width: min(440px, 100%); padding: var(--ac-sp-5); border-radius: var(--ac-r-xl); background: var(--ac-surface); box-shadow: var(--ac-elev-overlay); }
 [data-admin="v2"] .ac-keys-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--ac-sp-3); }
@@ -1771,12 +1853,14 @@
 }
 @media (max-width: 720px) {
   [data-admin="v2"] .ac-toolbar.ac-inbox-bar { flex-direction: row; align-items: center; }
-  [data-admin="v2"] .ac-inbox-bar .ac-kindseg { width: 100%; overflow-x: auto; scrollbar-width: none; }
-  [data-admin="v2"] .ac-inbox-bar .ac-kindseg > a { height: 36px; flex: 1 0 auto; }
+  /* All five kinds in view: the segmented control wraps to a second row rather than scrolling one off the edge. */
+  [data-admin="v2"] .ac-inbox-bar .ac-kindseg { width: 100%; height: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  [data-admin="v2"] .ac-inbox-bar .ac-kindseg > a { height: 36px; }
   [data-admin="v2"] .ac-inbox-bar .ac-searchform { flex: 1 1 100%; }
   [data-admin="v2"] .ac-scroll:has(.ac-inbox.is-detail) > .ac-head { display: none; }
   [data-admin="v2"] .ac-inbox-bar { gap: var(--ac-sp-2); }
-  [data-admin="v2"] .ac-fchip, [data-admin="v2"] .ac-showmenu .ac-facet-chip { min-height: 44px; padding: 0 var(--ac-sp-3); }
+  [data-admin="v2"] { --ac-ctl-h: 44px; }
+  [data-admin="v2"] .ac-inbox-byw { display: none; }
   [data-admin="v2"] .ac-keys-open { display: none; }
   [data-admin="v2"] .ac-inbox-row { padding: var(--ac-sp-3); gap: var(--ac-sp-2) var(--ac-sp-3); }
   [data-admin="v2"] .ac-inbox-tick { width: 22px; height: 22px; }
@@ -1784,19 +1868,23 @@
   [data-admin="v2"] .ac-inbox-detail { padding: var(--ac-sp-4); }
   [data-admin="v2"] .ac-sumdl { grid-template-columns: minmax(0, 1fr); }
   /* The stepper turns vertical with its names on a phone. */
-  [data-admin="v2"] .ac-dec-track { align-items: flex-start; }
-  [data-admin="v2"] .ac-steps { flex-direction: column; gap: var(--ac-sp-2); }
-  [data-admin="v2"] .ac-step { width: auto; justify-content: flex-start; gap: var(--ac-sp-2); align-items: center; }
-  [data-admin="v2"] .ac-step::before { display: none; }
-  [data-admin="v2"] .ac-step-label { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: var(--ac-fs-meta); color: var(--ac-ink-4); }
-  [data-admin="v2"] .ac-step.is-current .ac-step-label, [data-admin="v2"] .ac-step.is-outcome .ac-step-label { color: var(--ac-ink); font-weight: 700; }
-  [data-admin="v2"] .ac-dec-now { display: none; }
-  /* The action bar stays under the thumb, above the home indicator. */
+  [data-admin="v2"] .ac-dec-track:not(.is-compact) { align-items: flex-start; }
+  [data-admin="v2"] .ac-dec-track:not(.is-compact) .ac-steps { flex-direction: column; gap: var(--ac-sp-2); }
+  [data-admin="v2"] .ac-dec-track:not(.is-compact) .ac-step { width: auto; justify-content: flex-start; gap: var(--ac-sp-2); align-items: center; }
+  [data-admin="v2"] .ac-dec-track:not(.is-compact) .ac-step::before { display: none; }
+  [data-admin="v2"] .ac-dec-track:not(.is-compact) .ac-step-label { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: var(--ac-fs-meta); color: var(--ac-ink-4); }
+  [data-admin="v2"] .ac-dec-track:not(.is-compact) :is(.ac-step.is-current, .ac-step.is-outcome) .ac-step-label { color: var(--ac-ink); font-weight: 700; }
+  [data-admin="v2"] .ac-dec-track:not(.is-compact) .ac-dec-now { display: none; }
+  /* The action bar stays under the thumb, above the home indicator — from the
+     first screen to the last (it lives in the header, so it is fixed, not sticky). */
   [data-admin="v2"] .ac-inbox-detail .ac-actbar {
-    position: sticky; bottom: 0; z-index: 5; margin: 0 calc(-1 * var(--ac-sp-4));
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; margin: 0;
     padding: var(--ac-sp-3) var(--ac-sp-4) calc(var(--ac-sp-3) + env(safe-area-inset-bottom));
-    background: var(--ac-surface); border-top: 1px solid var(--ac-line);
+    background: var(--ac-surface); border-top: 1px solid var(--ac-line); box-shadow: var(--ac-elev-2);
   }
+  [data-admin="v2"] .ac-inbox-detail { padding-bottom: calc(var(--ac-sp-12) + var(--ac-sp-8) + env(safe-area-inset-bottom)); }
+  [data-admin="v2"] .ac-inbox-dhead { margin: calc(-1 * var(--ac-sp-4)) calc(-1 * var(--ac-sp-4)) 0; padding: var(--ac-sp-4); }
+  [data-admin="v2"] .ac-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   [data-admin="v2"] .ac-dec-grid { grid-template-columns: minmax(0, 1fr); }
   [data-admin="v2"] .ac-dec-date { max-width: none; }
   [data-admin="v2"] .ac-toast { bottom: calc(var(--ac-sp-12) + var(--ac-sp-12) + env(safe-area-inset-bottom)); }
@@ -1810,7 +1898,7 @@
   [data-admin="v2"] .ac-inbox-detail .ac-actmore.is-phone-only { display: block; }
   [data-admin="v2"] .ac-inbox-detail .ac-actmore > .ac-pop-menu { top: auto; bottom: calc(100% + 8px); }
   [data-admin="v2"] .ac-ready:not(.is-done) .ac-ready-item { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--ac-sp-3); row-gap: var(--ac-sp-1); }
-  [data-admin="v2"] .ac-ready-fix, [data-admin="v2"] .ac-ready-fixform { grid-column: 2; justify-self: start; margin-left: 0; }
+  [data-admin="v2"] .ac-ready-fixform { grid-column: 2; justify-self: start; margin-left: 0; }
 }
 
 /* ══ MOTION (2026-11 design-system pass) ═════════════════════════════════════

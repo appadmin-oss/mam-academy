@@ -2366,6 +2366,40 @@ redrawn as an inbox after NGG's (`cr-core.jsx` crInboxSla/Sort/Groups,
   stays a banner. The record screens (Year-round/Summer/Scholars/Faculty) get the
   same action bar inside their own "Decide" card (`ac_adm_decide(..., $bare=false)`).
 
+### The record page (2026-11-30, second pass — same two tests)
+
+The open application redrawn as a record page; presentation only (no rule in
+`mam_adm_next_actions` / `mam_adm_action_bar` / the handlers changed).
+Screenshots: `/home/user/ux/admissions-inbox/v2/{before,after}/`.
+
+- **`ac_adm_decide(..., $bare, $part = 'all')`** draws one part when asked:
+  `'head'` (the action bar + why/blockers — the inbox puts it INSIDE
+  `<header class="ac-inbox-dhead">`), `'panels'`, `'readiness'`. The record
+  screens still call it with no `$part` and get everything, bar before
+  readiness. `ac_adm_na($id)` memoises `mam_adm_next_actions` per request (the
+  header, the bar and readiness read one answer); `ac_adm_steps($st, $compact)`
+  is the stepper. The `.is-panels` wrapper is `display: contents` so closed
+  panels add no gap.
+- **`mam_adm_highlights($card, ?$today)`** (admission-model.php) is the key-fact
+  strip: clean values only (`mam_adm_instrument_words`: "violin" → "Violin";
+  `mam_adm_programme_name`: the catalogue's "Standard", not the seed row's
+  "Standard Program"; an age from the DOB, the date in words in its title).
+  `mam_adm_list` Title-Cases `applying_for` the same way.
+- **Readiness fix labels are verbs** ("Release hold", "Link guardian", "Ask
+  family", "Record waiver", "Check payment", "Book assessment", "Choose
+  placement", "Put on waiting list", "Close duplicate") — the same label on a
+  blocker's fix. Every fix renders as `ac-btn ac-btn--sm ac-ready-btn`; an open
+  item is red (`.is-stop`) only when its fix (by `act`, or `screen:`) is one the
+  REFUSED primary's blockers name.
+- **One count:** `admissions.php`'s subtitle reads `$d['adm_counts']['total']`
+  (it read the old intake tables: 18 over a list of 17); the list says
+  "N of M shown" when the view filters.
+- ⚠️ **A fixed box inside `.ac-scroll` gets its `> * + *` 16px margin** — the
+  ? overlay showed a strip of top bar above its scrim until `margin: 0`.
+- **Letters slot:** the admission-letters work adds ONE `<div><dt>Letters</dt><dd>…</dd></div>`
+  to the `.ac-contacts` list after Decision (a comment marks it), or a section
+  after History (also marked).
+
 ### Loose ends (2026-11-29)
 
 - **"Today" in a test is the LAGOS day.** Six portal assertions failed from

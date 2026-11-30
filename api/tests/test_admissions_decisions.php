@@ -551,7 +551,7 @@ t_ok(str_contains($AD_all, "\$A['groups']") && str_contains($AD_all, 'ac-inbox-w
 t_ok(str_contains($AD_dp, 'class="ac-actbar"') && str_contains($AD_dp, 'mam_adm_action_bar($na)') && !str_contains($AD_dp, 'ac-dec-act'),
     'the moves are ONE action bar, not a card per move');
 t_ok(str_contains($AD_dp, 'class="ac-pop ac-actmore') && str_contains($AD_dp, 'ac-pop-off') && str_contains($AD_dp, 'ac-dec-blockers'), 'the rest are in More, and a refused one there still says why');
-t_ok(str_contains($AD_dp, 'ac-ready-done') && str_contains($AD_dp, " ready</span>") && str_contains($AD_dp, "in_array(\$it['state'], ['todo', 'wait'], true)"),
+t_ok(str_contains($AD_dp, 'ac-ready-done') && str_contains($AD_dp, " ready</h3>") && str_contains($AD_dp, "in_array(\$it['state'], ['todo', 'wait'], true)"),
     'readiness is one line ("N of M ready"), only the open items shown, the done ones behind a disclosure');
 t_ok(str_contains($AD_dp, 'class="ac-act-panel"') && !preg_match('/class="ac-act-panel[^"]*"[^>]*\sopen[\s>]/', $AD_dp), 'a move\'s panel is closed until its button opens it');
 t_ok(str_contains($AD_dp, 'mam_adm_act_needs_form($a, $kind)'), '…and only a move that needs input has one');
@@ -568,3 +568,51 @@ t_ok(str_contains($AD_cjs, "function typingIn(t)") && str_contains($AD_cjs, "t.t
 t_ok(str_contains($AD_cjs, "keys.addEventListener('keydown'") && str_contains($AD_cjs, "e.key !== 'Tab'"), 'the overlay traps Tab and gives focus back on close');
 t_ok(str_contains($AD_all, 'data-ac-toast') && str_contains($AD_src('admin/console.php'), '$flashToast'), 'a move ends in a toast naming who and what happened');
 t_ok(str_contains($AD_all, '$keep = static fn(array $extra = []) => array_filter(array_merge('), 'a filter link lays its value OVER the page\'s (array_merge) — with `+` the Show menu, sort and overdue links kept the old value');
+
+/* ── The record page (2026-11-30, second pass): the owner's "Improve the
+      interface" — the moves were under the fold beneath an 8-item list, the
+      facts were one debug string, two counts disagreed, five fixes looked five
+      ways. Presentation only; these pin what the redesign rests on. ── */
+t_group('admissions decisions — the open application as a record page');
+
+$AD_all = $AD_src('partials/admin-console/_admissions-all.php');
+$AD_dp  = $AD_src('partials/admin-console/_admissions-decide.php');
+$AD_hd = (string) substr($AD_all, (int) strpos($AD_all, '<header class="ac-inbox-dhead">'), (int) strpos($AD_all, '</header>') - (int) strpos($AD_all, '<header class="ac-inbox-dhead">'));
+t_ok($AD_hd !== '' && str_contains($AD_hd, "true, 'head')") && str_contains($AD_hd, 'id="adm-d-name"') && str_contains($AD_hd, 'ac_adm_steps($st, true)'),
+    'the moves are IN the header, beside the name, the stage pill and the step dots');
+t_ok(strpos($AD_all, "true, 'head')") < strpos($AD_all, "true, 'panels')") && strpos($AD_all, "true, 'panels')") < strpos($AD_all, 'class="ac-inbox-facts"')
+    && strpos($AD_all, 'class="ac-facts"') < strpos($AD_all, "true, 'readiness')"), '…then the move panels, the key facts, and readiness after them');
+t_ok(str_contains($AD_dp, "string \$part = 'all'") && str_contains($AD_dp, "\$part === 'head'") && str_contains($AD_dp, "\$part === 'readiness'"),
+    'ac_adm_decide() keeps its signature and draws one part when asked (the record screens still draw all of it)');
+t_ok(!str_contains($AD_all, 'Step <?=') && substr_count($AD_dp, "'Step ' . \$cur . ' of '") === 1 && !str_contains($AD_dp, '<strong><?= ac_h($st[\'label\']) ?></strong>'),
+    'the stage is named once (the pill); the stepper says only "Step N of M"');
+
+$AD_hl = mam_adm_highlights(['kind' => 'student', 'applicant_dob' => '2014-11-30', 'submitted_at' => '2026-11-21 10:00:00', 'applicant_email' => 'kid@x.test', 'relationship' => 'self',
+    'choices' => [['course_name' => null, 'instrument_text' => 'violin', 'level_name' => null, 'programme_code' => 'standard', 'programme_name' => 'Standard Program', 'mode' => 'onsite', 'expression' => null]]], '2026-11-30');
+$AD_hv = array_column($AD_hl['facts'], 'value', 'label');
+t_eq($AD_hv, ['Instrument' => 'Violin', 'Programme' => 'Standard', 'Level' => 'Set by assessment', 'Mode' => 'Onsite', 'Applied' => '21 November 2026', 'Age' => '12'],
+    'the key facts are clean values: Title Case instrument, the catalogue\'s programme name, the level in words, the mode, the date in words, an age');
+t_ok(($AD_hl['facts'][0]['note'] ?? '') === 'needs assessment' && $AD_hl['guardian'] === null && $AD_hl['learner'] === 'kid@x.test', '…the instrument says it needs the assessment; the learner\'s contact is its own line');
+t_ok(!preg_match('/\b\d{4}-\d{2}-\d{2}\b/', json_encode(array_column($AD_hl['facts'], 'value'))) && !str_contains($AD_all, "\$det['applicant_dob']"),
+    'no raw ISO date in the detail: the birth date is an age (the date in words in its title)');
+t_ok(!str_contains($AD_all, "'level: the assessment sets it'") && !str_contains($AD_all, '(not a course)'), 'the debug-like "Applying for" string is gone');
+t_eq(mam_adm_instrument_words('steel pan') . '|' . mam_adm_instrument_words('MetaMusic') . '|' . mam_adm_programme_name('standard', 'Standard Program'), 'Steel Pan|MetaMusic|Standard',
+    'an instrument typed in lower case reads in Title Case; a programme reads by its catalogue name');
+t_ok(count(mam_adm_highlights(['kind' => 'student', 'choices' => []])['facts']) <= 7, 'the strip holds at most seven facts');
+
+$AD_brd = $AD_src('partials/admin-console/admissions.php');
+t_ok(str_contains($AD_brd, "\$admN = (int) ((\$d['adm_counts'] ?? [])['total'] ?? 0);") && str_contains($AD_all, "\$allN = (int) (\$c['total'] ?? 0);")
+    && str_contains($AD_all, "' of ' . \$allN . ' shown'"), 'ONE count source: the title and the list both read the model\'s total, and a filtered view says "N of M shown"');
+$AD_ct = (int) mam_adm_counts()['total'];
+t_eq(count(mam_adm_list(['stage' => 'all', 'limit' => 500])), min(500, $AD_ct), '…and that total is what the Everything view lists, row for row');
+t_ok(!str_contains($AD_all, 'ac-fchip is-bad') && str_contains($AD_all, 'ac-fchip-n is-bad'), '"Overdue" is a filter chip like the others; only its count is red');
+t_ok(str_contains($AD_all, "ac_url('funnel')") && !str_contains($AD_brd, "\$type === 'all' ? '<a"), '"Where they stop" moved into the Show menu');
+
+t_ok(substr_count($AD_dp, "\$btn = 'ac-btn ac-btn--sm ac-ready-btn'") === 1 && substr_count($AD_dp, 'class="<?= $btn ?>') >= 4
+    && !str_contains($AD_dp, 'class="ac-ready-fix"') && !str_contains($AD_dp, 'Same person: release'), 'ONE readiness affordance: every fix is the same quiet small button, its label the server\'s verb');
+$AD_vs = array_filter(array_map(static fn($i) => $i['fix']['label'] ?? null, mam_adm_next_actions((int) $AD_va['id'])['readiness']));
+t_ok($AD_vs && !array_diff($AD_vs, ['Release hold', 'Link guardian', 'Ask family', 'Record waiver', 'Check payment', 'Book assessment', 'Invite to interview', 'Choose placement', 'Put on waiting list', 'Close duplicate']),
+    '…and the verbs are short and plain (' . implode(', ', $AD_vs) . ')');
+t_ok(str_contains($AD_dp, "'fa-regular fa-circle'") && str_contains($AD_dp, 'is-stop') && str_contains($AD_dp, "\$p && !\$p['enabled']"), 'an open item is a neutral to-do; red only where it stops the refused main move');
+t_ok(str_contains($AD_all, 'Letters:') && strpos($AD_all, 'Letters:') < strpos($AD_all, 'class="ac-more ac-inbox-more"'), 'a "Letters" row has a marked place in the contacts list');
+

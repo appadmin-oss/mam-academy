@@ -359,6 +359,29 @@ control scale and was not part of the pass.
   list and the application are two views; on a phone the action bar is
   sticky above the safe area. Measured: the detail went from ~3,100px to
   ~530–920px at 1440. Explanatory paragraphs moved into `title`s or out.
+- **The open application as a record page (2026-11-30, second pass).** The
+  owner's "Improve the interface": the primary move sat under an eight-item
+  checklist, the facts were one debug string, two counts disagreed, the
+  toolbar had five control styles. Now, after Salesforce's highlights panel and
+  Linear/Front's issue view: the HEADER holds name (20/600), the stage pill
+  with the stepper as small dots beside it ("Step N of M" — the stage's name
+  is said once, by the pill), the meta line, and the action bar; it sticks
+  under the top bar at ≥1181px, and on a phone the bar is fixed above the safe
+  area. Then the move's panel, the key facts as a strip (label 12 muted over
+  value 14 — `mam_adm_highlights`: Instrument/Course, Programme by its
+  catalogue name, Level, Mode, Applied, Age; never a raw ISO date), the
+  contacts as label-beside-value lines (a "Letters" row slots in there),
+  readiness (one neutral to-do mark; red only on an item that stops the
+  refused main move; every fix the same quiet small button with a short verb),
+  More details, History. Sections are separated by space (24), not boxes;
+  links in the card underline on hover, except a blocker's inline fix. The
+  toolbar's controls all read `--ac-ctl-h` (36, 44 on a phone) with one rule
+  and one corner; "Overdue" is a chip whose count badge alone is red. A list
+  row is two lines: name and waiting time (right, tabular) on the first; the
+  stage only when it differs from its run's usual one (said once, in the run's
+  heading), the reference line, "by guardian" (the middle field truncates
+  first) and the flags on the second. The page title and the list read ONE
+  count (the model's total; a filtered view says "N of M shown").
 - **Bans held.** No side bar (the rail's current area is a tint and a
   weight; a timetable event is a tint with a full border); no area eyebrow
   above the strip (the `<nav>`'s accessible name carries it); no card grid as

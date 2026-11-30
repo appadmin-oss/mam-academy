@@ -1526,6 +1526,7 @@ function mam_adm_list(array $f = []): array {
                                  WHERE ch.admission_id = h.id ORDER BY ch.choice_rank LIMIT 1) AS applying_for
                           FROM admission_applications h' . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY h.id DESC LIMIT ' . $limit, $a);
     foreach ($rows as &$r) {
+        $r['applying_for'] = mam_adm_instrument_words((string) ($r['applying_for'] ?? ''));
         $r['stage_label'] = mam_adm_stage_label((string) $r['kind'], (string) $r['stage'], $r['closed_reason'] ?? null, $r['outcome'] ?? null);
         $r['kind_short'] = mam_adm_kind_short((string) $r['kind']);
         $r['duplicates'] = count(mam_adm_possible_duplicates($r));
@@ -1538,6 +1539,77 @@ function mam_adm_list(array $f = []): array {
     }
     unset($r);
     return $rows;
+}
+
+/**
+ * An instrument as the family typed it, in Title Case when they typed it all
+ * lower case ("violin" → "Violin", "steel pan" → "Steel Pan"); anything with
+ * capitals of its own ("Piano", "MetaMusic") is left as written.
+ */
+function mam_adm_instrument_words(string $t): string {
+    $t = trim(preg_replace('/\s+/', ' ', $t) ?? '');
+    return $t !== '' && $t === mb_strtolower($t) ? mb_convert_case($t, MB_CASE_TITLE) : $t;
+}
+
+/**
+ * A programme by its catalogue name — the one the public site, the apply form
+ * and config.js print ("Standard", "Certified Musician") — not the seed row's
+ * "Standard Program". Unknown codes keep the row's own name.
+ */
+function mam_adm_programme_name(?string $code, ?string $name = null): string {
+    return [
+        'standard' => 'Standard', 'certified-musician' => 'Certified Musician', 'grand-musician' => 'Grand Musician',
+        'crash' => 'Crash Programme', 'meta-order' => 'The MetaMusic Order',
+    ][strtolower(trim((string) $code))] ?? trim((string) $name);
+}
+
+/**
+ * The open application's key facts, as a record page's highlights strip
+ * (Salesforce's compact layout, Linear's issue properties): a short label and
+ * a clean value each — never a raw ISO date, never a lower-case instrument,
+ * never "level: the assessment sets it" glued into one string. Reads the card
+ * (mam_adm_card) only; no query. Returns:
+ *   facts    [['label', 'value', 'note' (muted, after the value), 'title']] — up to seven
+ *   learner  the learner's own contact line
+ *   guardian the guardian's line, or null when the learner applied for themself
+ */
+function mam_adm_highlights(array $h, ?string $today = null): array {
+    $kind = (string) ($h['kind'] ?? '');
+    $choices = array_values($h['choices'] ?? []);
+    $c0 = $choices[0] ?? [];
+    $facts = [];
+    $add = static function (string $label, string $value, string $note = '', string $title = '') use (&$facts) {
+        if ($value !== '') $facts[] = ['label' => $label, 'value' => $value, 'note' => $note, 'title' => $title];
+    };
+    if ($kind === 'instructor') {
+        $add('Would teach', implode(', ', array_values(array_filter(array_map(static fn($c) => (string) ($c['course_name'] ?? ''), $choices)))) ?: '—');
+    } else {
+        $course = (string) ($c0['course_name'] ?? '');
+        $instr = mam_adm_instrument_words((string) ($c0['instrument_text'] ?? ''));
+        $add($course !== '' ? 'Course' : 'Instrument', $course !== '' ? $course : ($instr !== '' ? $instr : '—'),
+            $course === '' && $instr !== '' ? 'needs assessment' : '', $course === '' && $instr !== '' ? 'Not a course on the catalogue: the assessment places them' : '');
+        $add('Programme', mam_adm_programme_name((string) ($c0['programme_code'] ?? ''), (string) ($c0['programme_name'] ?? '')));
+        if ($kind === 'student' || (string) ($c0['level_name'] ?? '') !== '') $add('Level', (string) ($c0['level_name'] ?? '') ?: 'Set by assessment');
+        $mode = strtolower(trim((string) ($c0['mode'] ?? '')));
+        $add('Mode', $mode === '' ? '' : (['onsite' => 'Onsite', 'online' => 'Online', 'hybrid' => 'Hybrid'][$mode] ?? ucfirst($mode)));
+        $ex = strtolower(trim((string) ($c0['expression'] ?? '')));
+        $add('Expression', $ex === '' ? '' : ($ex === 'all' ? 'All three' : ucfirst($ex)));
+        $more = array_values(array_filter(array_map(static fn($c) => (string) ($c['course_name'] ?? '') ?: mam_adm_instrument_words((string) ($c['instrument_text'] ?? '')), array_slice($choices, 1))));
+        if ($more) $add('Also', implode(', ', $more));
+    }
+    $add('Applied', mam_adm_date_words($h['submitted_at'] ?? null) ?: mam_adm_date_words($h['created_at'] ?? null));
+    $dob = substr(trim((string) ($h['applicant_dob'] ?? '')), 0, 10);
+    $today = $today ?? mam_session_today();
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob) && $dob <= $today) {
+        $age = (int) (new DateTimeImmutable($today))->diff(new DateTimeImmutable($dob))->y;
+        $add('Age', (string) $age, '', 'Born ' . mam_adm_date_words($dob));
+    }
+    $facts = array_slice($facts, 0, 7);
+    $learner = trim((string) ($h['applicant_email'] ?? '')) ?: 'No email of their own';
+    $guardian = (string) ($h['relationship'] ?? '') === 'guardian'
+        ? (implode(' · ', array_filter([trim((string) ($h['guardian_name'] ?? '')), trim((string) ($h['guardian_email'] ?? ''))])) ?: 'Not named')
+        : null;
+    return ['facts' => $facts, 'learner' => $learner, 'guardian' => $guardian];
 }
 
 /** Counts by kind and by stage, for the filters. */

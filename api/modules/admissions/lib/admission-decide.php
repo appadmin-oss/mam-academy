@@ -234,14 +234,14 @@ function mam_adm_readiness(array $h, ?array $f = null): array {
     if (in_array($kind, ['student', 'summer'], true)) {
         $add('identity', 'Identity clear', $f['hold'] ? 'todo' : 'ok',
             $f['hold'] ? 'Held: the email already belongs to someone else.' : 'No other person holds this email.',
-            $f['hold'] ? ['label' => 'Check and release the hold', 'act' => 'identity'] : null);
+            $f['hold'] ? ['label' => 'Release hold', 'act' => 'identity'] : null);
         if ($f['minor'] === false) {
             $add('guardian', 'Guardian', 'na', 'An adult applying for themself.');
         } else {
             $add('guardian', 'Guardian', $f['guardian'] ? 'ok' : 'todo',
                 $f['guardian'] ? 'Named on the application' . ((string) ($h['guardian_name'] ?? '') !== '' ? ': ' . $h['guardian_name'] : '') . '.'
                     : ($f['minor'] === null ? 'Age unknown and no guardian named — an unknown age counts as a child.' : 'Under 18 and no guardian named.'),
-                $f['guardian'] ? null : ['label' => 'Link a guardian'] + $open('guardians'));
+                $f['guardian'] ? null : ['label' => 'Link guardian'] + $open('guardians'));
         }
     }
     if ($kind === 'student') {
@@ -249,12 +249,12 @@ function mam_adm_readiness(array $h, ?array $f = null): array {
         $unanswered = ($c['photo'] === null || $c['photo'] === '') || ($c['media'] === null || $c['media'] === '');
         $add('consents', 'Consents answered', $unanswered ? 'todo' : 'ok',
             $unanswered ? 'Photos or recordings not answered yet. A no is an answer; a blank is not.' : 'Photos and recordings both answered.',
-            $unanswered ? ['label' => 'Ask the family on the record'] + $open('admissions', ['app' => (int) $h['source_id']]) : null);
+            $unanswered ? ['label' => 'Ask family'] + $open('admissions', ['app' => (int) $h['source_id']]) : null);
         $fee = $f['fee'];
         $add('fee', 'Registration fee', ['paid' => 'ok', 'waived' => 'ok', 'claim' => 'wait', 'unpaid' => 'todo'][$fee],
             ['paid' => 'Paid.', 'waived' => 'Waived, with the reason on the application.', 'claim' => 'Recorded at the office; waiting for a second check.',
              'unpaid' => 'Not paid. Record a payment that arrived, or a waiver with a reason.'][$fee],
-            $fee === 'unpaid' ? ['label' => 'Record a waiver', 'act' => 'waiver'] : ($fee === 'claim' ? ['label' => 'Check it'] + $open('invoices') : null));
+            $fee === 'unpaid' ? ['label' => 'Record waiver', 'act' => 'waiver'] : ($fee === 'claim' ? ['label' => 'Check payment'] + $open('invoices') : null));
     }
     if ($f['assessment'] !== null) {
         $a = $f['assessment'];
@@ -264,15 +264,15 @@ function mam_adm_readiness(array $h, ?array $f = null): array {
         } else {
             $add('assessment', $word, $a['done'] ? 'ok' : ($a['now'] ? 'wait' : 'todo'),
                 $a['done'] ? (!empty($a['by_offer']) ? 'No assessment: the offer set the level.' : 'Held.') : ($a['now'] ? 'Booked — waiting for it to happen.'
-                    : ($kind === 'student' ? ($f['instrument_text'] !== '' && !$f['course_id'] ? '“' . $f['instrument_text'] . '” is not a course: the assessment places them.' : 'The level is not known: the assessment sets it.')
+                    : ($kind === 'student' ? ($f['instrument_text'] !== '' && !$f['course_id'] ? mam_adm_instrument_words($f['instrument_text']) . ' is not a course: the assessment places them.' : 'The level is not known: the assessment sets it.')
                         : 'The panel has not met the candidate yet.')),
-                $a['done'] || $a['now'] ? null : ['label' => $kind === 'student' ? 'Book the assessment' : 'Invite to interview', 'act' => 'assess']);
+                $a['done'] || $a['now'] ? null : ['label' => $kind === 'student' ? 'Book assessment' : 'Invite to interview', 'act' => 'assess']);
         }
     }
     if (in_array($kind, ['student', 'summer'], true)) {
         $add('placement', 'Placement chosen', $f['course_id'] ? 'ok' : 'todo',
             $f['course_id'] ? mam_adm_placement_words($f['course_id'], $f['level_id'], $f['programme_id']) : 'No course yet. Choose one in the offer.',
-            $f['course_id'] ? null : ['label' => 'Choose it in the offer', 'act' => 'offer']);
+            $f['course_id'] ? null : ['label' => 'Choose placement', 'act' => 'offer']);
         $co = $f['cohort'];
         if (!$co) {
             $add('capacity', 'A seat in the class', 'na', 'Known once a course is chosen.');
@@ -282,11 +282,11 @@ function mam_adm_readiness(array $h, ?array $f = null): array {
             $add('capacity', 'A seat in the class', $co['full'] ? 'todo' : 'ok',
                 $co['title'] . ': ' . ($co['capacity'] === null ? 'no limit' : $co['filled'] . ' of ' . $co['capacity'] . ' taken'
                     . ($co['full'] ? ' — full.' : ', ' . $co['left'] . ' left.')),
-                $co['full'] ? ['label' => 'Put on the waiting list', 'act' => 'waitlist'] : null);
+                $co['full'] ? ['label' => 'Put on waiting list', 'act' => 'waitlist'] : null);
         }
         $add('duplicates', 'No duplicate', $f['duplicates'] ? 'todo' : 'ok',
             $f['duplicates'] ? count($f['duplicates']) . ' other open application' . (count($f['duplicates']) === 1 ? '' : 's') . ' for the same learner.' : 'No other open application for this learner.',
-            $f['duplicates'] ? ['label' => 'Close one as a duplicate', 'act' => 'duplicate'] : null);
+            $f['duplicates'] ? ['label' => 'Close duplicate', 'act' => 'duplicate'] : null);
     }
     if ($kind === 'instructor') {
         $ack = (int) ($f['row']['safeguarding_ack'] ?? 0) === 1;
@@ -493,12 +493,12 @@ function mam_adm_next_actions(int $id): array {
     $held = $d && !empty($d['held_at']) && empty($d['released_at']);
     $isWait = $d && $d['outcome'] === 'waitlist' && $stage === 'decision_made';
     $accepted = $stage === 'offer_accepted' || ($d && !empty($d['accepted_at']));
-    $holdB = $f['hold'] ? [['text' => 'Identity hold — the email belongs to someone else', 'fix' => ['label' => 'Check and release the hold', 'act' => 'identity']]] : [];
+    $holdB = $f['hold'] ? [['text' => 'Identity hold — the email belongs to someone else', 'fix' => ['label' => 'Release hold', 'act' => 'identity']]] : [];
     $guardB = (in_array($kind, ['student', 'summer'], true) && $f['minor'] !== false && !$f['guardian'])
-        ? [['text' => 'Guardian not yet linked', 'fix' => ['label' => 'Link a guardian', 'screen' => 'guardians', 'params' => []]]] : [];
-    $dupB = $f['duplicates'] ? [['text' => 'Possible duplicate — decide which application to keep first', 'fix' => ['label' => 'Close one as a duplicate', 'act' => 'duplicate']]] : [];
+        ? [['text' => 'Guardian not yet linked', 'fix' => ['label' => 'Link guardian', 'screen' => 'guardians', 'params' => []]]] : [];
+    $dupB = $f['duplicates'] ? [['text' => 'Possible duplicate — decide which application to keep first', 'fix' => ['label' => 'Close duplicate', 'act' => 'duplicate']]] : [];
     $fullB = ($f['cohort'] && $f['cohort']['full'] && !$f['alternatives'])
-        ? [['text' => 'Cohort full — waitlist instead', 'fix' => ['label' => 'Put on the waiting list', 'act' => 'waitlist']]] : [];
+        ? [['text' => 'Cohort full — waitlist instead', 'fix' => ['label' => 'Put on waiting list', 'act' => 'waitlist']]] : [];
     $altC = ($f['cohort'] && $f['cohort']['full'] && $f['alternatives'])
         ? 'Their first choice (' . $f['cohort']['title'] . ') is full. Offer one of ' . count($f['alternatives']) . ' other class' . (count($f['alternatives']) === 1 ? '' : 'es') . ' with room; the family can say they would rather wait.' : '';
     // Applications wait for months: the age is checked again now, not as it was on the form (NGG).
@@ -560,8 +560,8 @@ function mam_adm_next_actions(int $id): array {
     // Enrol.
     if (in_array($kind, ['student', 'summer'], true) && ($isOffer || $stage === 'offer_accepted') && $can('enrolled')) {
         $bl = array_merge($holdB, $guardB);
-        if ($kind === 'student' && $f['fee'] === 'unpaid') $bl[] = ['text' => 'Registration fee unpaid — record a waiver or payment', 'fix' => ['label' => 'Record a waiver', 'act' => 'waiver']];
-        if ($kind === 'student' && $f['fee'] === 'claim') $bl[] = ['text' => 'The registration fee is waiting for a second check', 'fix' => ['label' => 'Check it', 'screen' => 'invoices', 'params' => []]];
+        if ($kind === 'student' && $f['fee'] === 'unpaid') $bl[] = ['text' => 'Registration fee unpaid — record a waiver or payment', 'fix' => ['label' => 'Record waiver', 'act' => 'waiver']];
+        if ($kind === 'student' && $f['fee'] === 'claim') $bl[] = ['text' => 'The registration fee is waiting for a second check', 'fix' => ['label' => 'Check payment', 'screen' => 'invoices', 'params' => []]];
         if (!$f['course_id']) $bl[] = ['text' => 'No course chosen — make the offer with a course first', 'fix' => ['label' => 'Make an offer', 'act' => 'offer']];
         if ($held) $bl[] = ['text' => 'The offer is held — release it first', 'fix' => ['label' => 'Release the decision', 'act' => 'release']];
         $co = $f['cohort'];
