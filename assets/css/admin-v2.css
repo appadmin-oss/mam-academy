@@ -1523,7 +1523,7 @@
    starts open, marked by a full accent border (never a bar down one side); a
    refused move is a plain block with its reasons, its button disabled. */
 [data-admin="v2"] .ac-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-[data-admin="v2"] .ac-dec { display: flex; flex-direction: column; gap: var(--ac-sp-3); }
+[data-admin="v2"] .ac-dec { display: flex; flex-direction: column; gap: var(--ac-sp-3); container-type: inline-size; }
 [data-admin="v2"] .ac-dec-h { margin: var(--ac-sp-2) 0 0; font-size: var(--ac-fs-meta); font-weight: 700; color: var(--ac-ink-2); }
 [data-admin="v2"] .ac-steps { display: flex; margin: 0; padding: 0; list-style: none; counter-reset: none; }
 [data-admin="v2"] .ac-step { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--ac-sp-1); position: relative; text-align: center; }
@@ -1537,7 +1537,7 @@
 }
 [data-admin="v2"] .ac-step.is-done .ac-step-dot { background: var(--ac-ink); border-color: var(--ac-ink); }
 [data-admin="v2"] .ac-step.is-current .ac-step-dot { border-color: var(--ac-accent-d); background: var(--ac-accent-w); outline: 3px solid var(--ac-accent-w); }
-[data-admin="v2"] .ac-step-label { font-size: var(--ac-fs-caption); color: var(--ac-ink-4); line-height: 1.3; overflow-wrap: anywhere; }
+[data-admin="v2"] .ac-step-label { font-size: var(--ac-fs-caption); color: var(--ac-ink-4); line-height: 1.3; }
 [data-admin="v2"] .ac-step.is-current .ac-step-label { color: var(--ac-ink); font-weight: 700; }
 [data-admin="v2"] .ac-dec-sla { margin: 0; font-size: var(--ac-fs-meta); color: var(--ac-ink-4); display: flex; gap: var(--ac-sp-2); align-items: baseline; }
 [data-admin="v2"] .ac-dec-sla.is-overdue { color: var(--ac-bad); font-weight: 600; }
@@ -1584,11 +1584,16 @@
 [data-admin="v2"] .ac-tickrow > input { width: 18px; height: 18px; margin: var(--ac-sp-1) 0 0; flex: none; accent-color: var(--ac-accent-d); }
 [data-admin="v2"] .ac-tickrow-main { min-width: 0; flex: 1 1 auto; }
 [data-admin="v2"] .ac-bulkpick { display: flex; flex-wrap: wrap; gap: var(--ac-sp-2); align-items: center; padding: var(--ac-sp-3) var(--ac-sp-4); border-top: 1px solid var(--ac-line); }
-@media (max-width: 720px) {
+/* The card is narrow beside a list (and on a phone): six stage names do not fit
+   in a row there without breaking a word, so the stepper turns vertical by the
+   width of the card itself, not the viewport. */
+@container (max-width: 560px) {
   [data-admin="v2"] .ac-steps { flex-direction: column; gap: var(--ac-sp-2); }
   [data-admin="v2"] .ac-step { flex-direction: row; text-align: left; }
   [data-admin="v2"] .ac-step::before { display: none; }
   [data-admin="v2"] .ac-step-label { font-size: var(--ac-fs-meta); }
+}
+@media (max-width: 720px) {
   [data-admin="v2"] .ac-dec-grid { grid-template-columns: minmax(0, 1fr); }
   [data-admin="v2"] .ac-dec-date { max-width: none; }
 }

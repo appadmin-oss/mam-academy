@@ -77,7 +77,7 @@
             + (a.offer.expires ? '<span><strong>' + (a.offer.response === 'accepted' ? 'Was held until' : 'Held until') + ':</strong> ' + esc(a.offer.expires) + '</span>' : '') + '</div>'
           : '')
       + answer(a)
-      + (n.action && n.action.href ? '<p style="margin-top:16px"><a class="st-btn" href="' + esc(safeHref(n.action.href)) + '">' + esc(n.action.label) + '</a></p>' : '')
+      + (n.action && n.action.href && !(a.offer && a.offer.respond) ? '<p style="margin-top:16px"><a class="st-btn" href="' + esc(safeHref(n.action.href)) + '">' + esc(n.action.label) + '</a></p>' : '')
       + (n.emailed ? '<p class="st-mailed">We emailed about this on ' + esc(words(n.emailed)) + '.</p>' : '')
       + '</section>';
 

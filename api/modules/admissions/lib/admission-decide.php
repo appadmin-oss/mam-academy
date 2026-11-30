@@ -154,7 +154,8 @@ function mam_adm_facts(array $h): array {
         $placed = $kind === 'student' && !empty($row['customer_id'])
             && (bool) mam_db_row('SELECT 1 FROM auditer_results r JOIN users u ON u.id = r.student_id WHERE u.customer_id = ? LIMIT 1', [(int) $row['customer_id']]);
         $needed = $kind === 'student' ? ((int) ($h['needs_assessment'] ?? 0) === 1 || $f['level_id'] === null) : $kind === 'instructor';
-        $f['assessment'] = ['needed' => $needed, 'done' => $been || $placed || ($kind === 'student' && !empty($d['level_id'])), 'now' => (string) $h['stage'] === 'assessment'];
+        $byOffer = !$been && !$placed && $kind === 'student' && !empty($d['level_id']);
+        $f['assessment'] = ['needed' => $needed, 'done' => $been || $placed || $byOffer, 'now' => (string) $h['stage'] === 'assessment', 'by_offer' => $byOffer];
     }
     if (in_array($kind, ['student', 'summer'], true) && $f['course_id']) $f['cohort'] = mam_adm_target_cohort($h, $f['course_id'], $f['level_id'], $f['programme_id']);
     if ($f['cohort'] && $f['cohort']['full']) $f['alternatives'] = mam_adm_alternatives($h, (int) $f['course_id'], (int) ($f['cohort']['id'] ?? 0));
@@ -262,7 +263,7 @@ function mam_adm_readiness(array $h, ?array $f = null): array {
             $add('assessment', $word, 'na', $kind === 'student' ? 'Not needed: the course and level are known.' : 'Optional for this kind.');
         } else {
             $add('assessment', $word, $a['done'] ? 'ok' : ($a['now'] ? 'wait' : 'todo'),
-                $a['done'] ? 'Held.' : ($a['now'] ? 'Booked — waiting for it to happen.'
+                $a['done'] ? (!empty($a['by_offer']) ? 'No assessment: the offer set the level.' : 'Held.') : ($a['now'] ? 'Booked — waiting for it to happen.'
                     : ($kind === 'student' ? ($f['instrument_text'] !== '' && !$f['course_id'] ? '“' . $f['instrument_text'] . '” is not a course: the assessment places them.' : 'The level is not known: the assessment sets it.')
                         : 'The panel has not met the candidate yet.')),
                 $a['done'] || $a['now'] ? null : ['label' => $kind === 'student' ? 'Book the assessment' : 'Invite to interview', 'act' => 'assess']);

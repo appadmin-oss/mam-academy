@@ -82,7 +82,7 @@ $o = $v['offer'] ?? null;
         <?php endif; ?>
       <?php endif; ?>
       <section class="of-card" aria-labelledby="ofH">
-        <p id="ofH"><strong><?= site_h($v['first_name'] !== '' ? ($v['for_child'] ? $v['first_name'] . '’s ' : $v['first_name'] . ', your ') : 'Your ') ?><?= site_h(strtolower((string) $v['kind_label'])) ?></strong> · <?= site_h((string) $v['programme']) ?></p>
+        <p id="ofH"><strong><?= site_h($v['first_name'] !== '' ? $v['first_name'] : 'Your application') ?></strong> · <?= site_h((string) $v['kind_label']) ?> · <?= site_h((string) $v['programme']) ?></p>
         <p><?= site_h((string) $v['stage_label']) ?></p>
         <?php if ($o): ?>
           <div class="of-terms">

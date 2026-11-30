@@ -2274,6 +2274,61 @@ runbook in `docs/live-data-migration-plan.md`. The rules that are easy to
   2026-11-28): one choice row, expression `all`; no second/third discipline.
 - `choice_rank`, not `rank` (reserved on MySQL 8).
 
+### The guided decision (2026-11-30 — schema v117, `test_admissions_decisions.php`)
+
+`api/modules/admissions/lib/admission-decide.php` + `partials/admin-console/_admissions-decide.php`;
+research and what was adopted (Slate, NGG) in
+`docs/design/2026-11-design-system/ADMISSIONS-DECISIONS.md`. Every admissions
+card (All, Year-round, Summer, Scholars, Faculty) draws `ac_adm_decide()`.
+The rules that are easy to "simplify":
+
+- **The server decides what is open.** `mam_adm_next_actions($id)` returns the
+  moves (verb label, one-line consequence, ONE recommended with why, blockers
+  with a fix, cautions), the readiness checklist (`mam_adm_readiness`, DERIVED,
+  never ticked) and the stepper. Refused moves are LISTED, disabled, with the
+  reason — never hidden. `mam_adm_act()` re-asks it before doing anything, so a
+  form cannot post a refused move. Opening a card writes nothing (a test pins it).
+- **No second implementation.** `adm_act` / `adm_bulk` call `mam_adm_act` /
+  `mam_adm_bulk`, which call `mam_adm_decide` / `mam_adm_transition` /
+  `mam_admission_convert` / `mam_faculty_set_status`. `app_status`,
+  `summer_set_status`, `adm_decide`, `adm_transition`, `adm_convert`,
+  `adm_accept_offer`, `adm_close_duplicate` were DELETED (deny-by-default
+  refuses a stale form); `app_bulk_status` and the JSON summer route remain.
+  Approving a teacher (`act=approve`) needs `users`.
+- **Decide ≠ release.** `send=hold` records the decision with `held_at`; /status
+  reads "under review" until `release` (a move and a bulk move); a held offer
+  never lapses and cannot be accepted or enrolled. `send=quiet` decides and
+  shows it with no letter. A refusal is never held and never bulk.
+- **One letter a day.** `mam_adm_notify()` skips the SAME decision letter sent or
+  still retrying in the last 24h (`sent_within_24h`); a different outcome goes.
+- **The family answers an offer** on /status (token only after ref + email),
+  in the guardian portal (keyed on the PERSON: submitted_by or an active
+  guardianship), or with one tap from the letter: `/offer?ref=&t=` shows the
+  offer and answers ONLY on a CSRF-checked, throttled POST (a mail scanner
+  following the link answers nothing). The token is an HMAC over the decision
+  id, so a new decision voids it; the answer is claimed by compare-and-set
+  (`WHERE response IS NULL`). Accept → `offer_accepted` and the next step
+  (pay: invoice or /tuition); decline → closed / withdrawn with a letter;
+  `wait` only answers an ALTERNATIVE offer (`reason_code = 'alternative'`) and
+  puts them on the waiting list. Only student and scholarship take answers
+  (`mam_adm_kind_takes_response`: the kind's table has offer_accepted).
+- **Year-round `accepted → waitlisted` is now legal** in the old machine (an
+  offer moved back to the list, or the family chose to wait).
+- **Expiry** is `admissions_offer_days` (14) from a Lagos day; the nightly step
+  `admission_offer_expiry` closes an unanswered released offer as expired with
+  a letter saying the offer lapsed. Summer places take no answer and never lapse.
+- **A full class** blocks the offer ("Cohort full — waitlist instead") unless
+  the course has another class with room (`mam_adm_alternatives`), which the
+  offer composer then offers.
+- **Bulk** = the intersection of moves enabled for EVERY ticked application,
+  same stage and kind only, from `MAM_ADM_BULK_ACTS` (review, assess, waitlist,
+  offer, release). Selection is a GET (`sel[]`), so the server computes it.
+- **The AI placement suggestion** is shown only when `ai_provider` is set, is
+  asked for on purpose (`?suggest=<id>`), says "Suggestion — not a decision",
+  and writes nothing.
+- The tuition figure is ONE function, `mam_adm_tuition_figure()`, read by the
+  conversion's invoice and the offer composer's quote.
+
 ### Loose ends (2026-11-29)
 
 - **"Today" in a test is the LAGOS day.** Six portal assertions failed from
@@ -2289,9 +2344,10 @@ runbook in `docs/live-data-migration-plan.md`. The rules that are easy to
 - **One label for money waiting on a second person**: `MAM_CONSOLE_SECOND_CHECK`
   and `mam_console_payment_row_label()` (the detail query carries
   `claim_pending`). Don't spell "Waiting for a second check" again.
-- **Every per-kind console write goes through the model**: `app_status` /
-  `app_bulk_status` → `mam_admissions_decide`, `summer_set_status` →
-  `mam_summer_set_status`, `faculty_app_status` → `mam_faculty_set_status`
+- **Every per-kind console write goes through the model** (since 2026-11-30 the
+  cards post `adm_act` — see "The guided decision"; `app_status` and
+  `summer_set_status` are gone): `app_bulk_status` → `mam_admissions_decide`,
+  `faculty_app_status` → `mam_faculty_set_status`
   (approve = offer decision + `mam_admission_convert`; decline needs a reason
   and sends the letter), `app_delete` → `mam_admissions_cancel` (closed /
   withdrawn, no letter). A test pins all five to no raw write and no follow.
