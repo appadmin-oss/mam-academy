@@ -113,3 +113,26 @@ serif page titles are specific to this academy. What reads as generic is the
   loading, stale reads labelled.
 - The fill/text token split and `--on-ink`, measured in both themes.
 - The row as a hairline, not a card; one primary per view.
+
+## After the pass (re-measured on the same 220 captures)
+
+Captures in `/home/user/ux/design/after/`, same seed, same probe.
+
+| Finding | Before | After |
+|---|---|---|
+| Eyebrow label above a heading | 16 renders | 0 |
+| Side bar on a rounded box | 50 renders | 0 |
+| Card nested in a card | 32 renders | 0 (14 redundant wrappers removed; 3 cards that hold an empty state plus an action keep it, drawn flat) |
+| Decorative stripes | 1 rule | 0 |
+| Text under 12px | 456 nodes | 0 |
+| Contrast < 4.5:1 | 14 renders | 0 |
+| Distinct text sizes | 20 | 12 (7 text roles + 5 Bebas figure sizes) |
+| Horizontal overflow at 320 / 390 | 1 screen at 320 (Fees, 27px, found in this pass) / 0 | 0 / 0 |
+| Controls with no visible keyboard focus | `<summary>` everywhere; the instructor student search | 0 (Chrome's native date-picker stop keeps its own ring) |
+
+Priority issues: 1 (family Fees) — done; 2 (duplicate transfer form) —
+fixed; 3 (desktop structure) — one 1,040px column, prose at 72ch, row-cards
+restored, the bell keeps a dot; 4 (scales) — `--fs-*`, `--sp-*`, `--elev-*`
+tokens; 5 (banned decoration) — removed. Heuristic 6 (recognition) and 4
+(consistency) are the ones that moved; a re-score is left to the owner's
+review of the captures rather than claimed here.

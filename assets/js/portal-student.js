@@ -653,7 +653,7 @@
         + '</div></section>';
 
       if (!m) {
-        html += '<section class="p-card">' + empty('seedling', 'Nothing has been assessed yet. It will appear here as your work is marked.') + '</section>';
+        html += empty('seedling', 'Nothing has been assessed yet. It will appear here as your work is marked.');
       } else if (!m.sufficient) {
         /* ⛔ §2.2 and gotcha #12: below the coverage floor there is NO
            composite — not a composite with a warning. "Not enough evidence
@@ -1045,7 +1045,7 @@
       }
 
       if (!inv.length && !ch.length && !Number(owed.cents) && !tdue.length && !pays.length) {
-        html += '<section class="p-card">' + empty('circle-check', 'Nothing owing and nothing charged.') + '</section>';
+        html += empty('circle-check', 'Nothing owing and nothing charged.');
       }
 
       paint(html + '</div>');
@@ -1124,7 +1124,7 @@
             + '<i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></div>';
         }).join('') + '</div></section>';
       } else {
-        html += '<section class="p-card">' + empty('music', 'Nothing here yet. Add the first piece you are learning.') + '</section>';
+        html += empty('music', 'Nothing here yet. Add the first piece you are learning.');   // an empty state is already a card
       }
 
       paint(html + '</div>');
@@ -1496,7 +1496,7 @@
         html += '<p class="p-err" role="alert">Could not check your submissions just now — submission status unavailable. Reload the page to try again.</p>';
       }
       if (!list.length) {
-        html += '<section class="p-card">' + empty('list-check', 'Nothing set yet. When your teacher sets work it appears here, with the date it is due.') + '</section>';
+        html += empty('list-check', 'Nothing set yet. When your teacher sets work it appears here, with the date it is due.');
       }
       [['To hand in', ['overdue', 'redo', 'due', 'unconfirmed']], ['With your teacher', ['waiting']], ['Marked', ['marked']], ['Done', ['done']]].forEach(function (g) {
         var rows = list.filter(function (x) { return g[1].indexOf(x.state) >= 0; });
@@ -1600,7 +1600,7 @@
           }).join('') + '</div>'
           + (d.standing_rule ? '<div class="p-card-foot"><p class="p-caption">' + esc(d.standing_rule) + '</p></div>' : '') + '</section>';
       } else {
-        html += '<section class="p-card">' + empty('layer-group', 'No courses yet. Ask for your first one below.') + '</section>';
+        html += empty('layer-group', 'No courses yet. Ask for your first one below.');
       }
       if (wl.length) {
         html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Waiting for a place</span></div><div class="p-rows">'
@@ -1656,9 +1656,9 @@
         }).join('') + '</div>';
       }
       if (!cur || !(cur.courses || []).length) {
-        html += '<section class="p-card">' + empty('book-open', progs.length
+        html += empty('book-open', progs.length
           ? 'No syllabus has been published for this programme yet.'
-          : 'Once you are enrolled on a programme, its syllabus appears here.') + '</section>';
+          : 'Once you are enrolled on a programme, its syllabus appears here.');
       } else {
         var pg = cur.program || {};
         html += '<section class="p-card"><div class="p-title">' + esc(pg.name || '') + '</div>'
@@ -1685,7 +1685,7 @@
     screenReq('notices').then(function (d) {
       var ann = d.announcements || [], res = d.resources || [];
       var html = under('notices') + h1('Notices', 'Announcements and resources from your classes.') + '<div class="p-stack">';
-      if (!ann.length && !res.length) html += '<section class="p-card">' + empty('bullhorn', 'Nothing yet. What your teachers post for your class appears here.') + '</section>';
+      if (!ann.length && !res.length) html += empty('bullhorn', 'Nothing yet. What your teachers post for your class appears here.');
       if (ann.length) {
         html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Announcements</span></div><div class="p-rows">'
           + ann.map(function (a) {
@@ -1718,7 +1718,7 @@
       S.rs = d;
       var html = under('reschedule') + h1('Move a class', 'Ask your teacher to move one of your sessions.') + '<div class="p-stack">';
       if (!d.enabled) {
-        paint(html + '<section class="p-card">' + empty('calendar-xmark', 'Rescheduling is not switched on at your academy. If you need to move a class, tell the academy office.') + '</section></div>');
+        paint(html + empty('calendar-xmark', 'Rescheduling is not switched on at your academy. If you need to move a class, tell the academy office.') + '</div>');
         return;
       }
       var cfg = d.config || {}, ses = d.sessions || [], rq = d.requests || [];
@@ -1739,7 +1739,7 @@
               + ' per ' + (cfg.fee_mode === 'per_request' ? 'request' : 'session') + '. Ask at least ' + (cfg.window_hours || 24) + ' hours ahead.') + '</p>' : '')
           + '</section>';
       } else {
-        html += '<section class="p-card">' + empty('calendar', 'You have no sessions coming up to move.') + '</section>';
+        html += empty('calendar', 'You have no sessions coming up to move.');
       }
       if (rq.length) {
         html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Your requests</span></div><div class="p-rows">'
@@ -1769,7 +1769,7 @@
     screenReq('recitals').then(function (d) {
       var calls = d.open_calls || [], subs = d.submissions || [], el = d.eligible || [];
       var html = under('recitals') + h1('Recitals', 'Put a piece you have polished forward for a recital.') + '<div class="p-stack">';
-      if (!calls.length) html += '<section class="p-card">' + empty('masks-theater', 'No recital is taking pieces just now. You will hear when the next one opens.') + '</section>';
+      if (!calls.length) html += empty('masks-theater', 'No recital is taking pieces just now. You will hear when the next one opens.');
       calls.forEach(function (c) {
         var id = esc(c.id);
         html += '<section class="p-card" data-err-host><div class="p-line"><h2 class="p-title">' + esc(c.title) + '</h2><span class="p-chip is-good">Open</span></div>'
@@ -1883,7 +1883,7 @@
 
   function supportSurveys(d) {
     var sv = d.surveys || [];
-    if (!sv.length) return '<section class="p-card">' + empty('clipboard-question', 'No surveys open just now.') + '</section>';
+    if (!sv.length) return empty('clipboard-question', 'No surveys open just now.');
     return sv.map(function (s) {
       if (s.responded) {
         return '<section class="p-card"><div class="p-line"><h2 class="p-title">' + esc(s.title) + '</h2><span class="p-chip is-good">Answered</span></div>'
@@ -2083,7 +2083,7 @@
             + '<a class="p-ghost" href="/api/invoice/' + encodeURIComponent(x.reference) + '" target="_blank" rel="noopener">Invoice<span class="p-sr"> for ' + esc(x.reference) + ' (new tab)</span></a></div>';
         }).join('') + '</div></section>';
       } else {
-        html += '<section class="p-card">' + empty('file-pen', 'No applications on file.') + '</section>';
+        html += empty('file-pen', 'No applications on file.');
       }
       html += '<div class="p-actions"><a class="p-outline" href="/apply">Start a new application</a></div>';
 
@@ -2169,7 +2169,7 @@
         html += '<section class="p-card">' + empty('id-card', 'Your card has not been issued yet. You can get it now — it is also emailed to you.')
           + '<button type="button" class="p-action" id="cardClaim">Get my ID card</button></section>';
       } else {
-        html += '<section class="p-card">' + empty('id-card', 'Your card is issued once you are enrolled in a class.') + '</section>';
+        html += empty('id-card', 'Your card is issued once you are enrolled in a class.');
       }
       // The system-issued username: always a way to sign in, email or not.
       if (d.username) {

@@ -1310,7 +1310,7 @@
           + '<div class="i-pair">' + fld('asDue', 'Due (optional)', '<input id="asDue" name="due" type="date">')
           + fld('asRef', 'A recording to play against (optional)', '<input id="asRef" name="ref" type="url" inputmode="url" placeholder="https://">') + '</div>'
           + errSlot() + '<button type="submit" class="p-action p-primary">Set it</button></form>'
-        : '<section class="p-card">' + empty('list-check', 'You can set work once you teach a class with students in it.') + '</section>';
+        : empty('list-check', 'You can set work once you teach a class with students in it.');
       html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Set so far</span></div>'
         + (sets.length ? '<div class="p-rows">' + sets.map(function (x) {
           var cap = [x['for'], x.due_on ? 'due ' + fmtDate(x.due_on) : null,
@@ -1491,7 +1491,7 @@
       var au = d.audiences || [];
       var auOpts = au.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.title) + '</option>'; }).join('');
       var html = h1('Notices and resources', 'Posted to a class you teach.') + '<div class="p-stack">';
-      if (!au.length) html += '<section class="p-card">' + empty('bullhorn', 'You can post once you teach a class.') + '</section>';
+      if (!au.length) html += empty('bullhorn', 'You can post once you teach a class.');
       else {
         html += '<form class="p-card" data-form="announce" data-err-host novalidate><h2 class="p-title">Post a notice</h2>'
           + '<p class="p-caption">' + esc(d.screen_rule || '') + '</p>'
