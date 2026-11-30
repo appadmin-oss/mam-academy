@@ -24,7 +24,7 @@ $ended = array_values(array_filter($d['roster'] ?? [], fn($r) => empty($r['live'
     '<a class="ac-btn" href="' . ac_h(ac_url('cohorts')) . '">All cohorts</a>'
     . ' <a class="ac-btn" href="' . ac_h(ac_url('timetable')) . '">Timetable</a>'); ?>
 
-<div class="ac-cols ac-cols--rail">
+<div class="ac-cols ac-cols--rail ac-cols--md">
   <?php ac_card_open('Cohorts', count($d['cohorts'] ?? []) . ''); ?>
     <div class="ac-queue">
       <?php foreach ($d['cohorts'] ?? [] as $r): ?>

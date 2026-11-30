@@ -62,7 +62,7 @@ $facLabel = static fn(string $s): string => mam_faculty_app_status_label($s);
   <?php ac_card_close(); ?>
 </div>
 
-<div class="ac-cols ac-cols--main">
+<div class="ac-cols ac-cols--main ac-cols--md">
   <div class="ac-card">
     <div class="ac-tablewrap">
       <table class="ac-table">
@@ -74,7 +74,7 @@ $facLabel = static fn(string $s): string => mam_faculty_app_status_label($s);
             $sel = $fd && (int) $fd['id'] === (int) $a['id']; ?>
             <tr class="<?= $sel ? 'is-selected' : '' ?>">
               <td><div class="ac-strong"><?= ac_h((string) ($a['full_name'] ?? '') ?: (string) $a['email']) ?></div>
-                  <div class="ac-sub"><?= ac_h(ac_join(['FAC-' . (int) $a['id'], (string) $a['email'], (string) ($a['location'] ?? '')])) ?></div></td>
+                  <?= ac_meta1(['FAC-' . (int) $a['id'], (string) $a['email'], (string) ($a['location'] ?? '')]) ?></td>
               <td><?= ac_h(ac_join([(string) ($a['disciplines'] ?? ''), $a['experience_years'] !== null ? (int) $a['experience_years'] . ' yrs' : ''])) ?: '—' ?></td>
               <td><?= ac_status((string) $a['status'], $facLabel((string) $a['status'])) ?></td>
               <td class="ac-num"><?= mam_console_days_since((string) $a['created_at']) ?>d</td>

@@ -21,6 +21,7 @@ $tc     = $d['types'] ?? [];
 <?php endif; ?>
 
 <?php if ($type === '' || $type === 'assess'): ?>
+<div class="ac-toolbar">
 <div class="ac-tabs">
   <?php foreach ($d['stages'] ?? [] as $s): ?>
     <a class="ac-tab" href="<?= ac_h(ac_url('admissions', ['stage' => $s['key'], 'type' => $type])) ?>"
@@ -31,7 +32,8 @@ $tc     = $d['types'] ?? [];
   <?php if ($stage !== '' || $type !== '' || ($d['q'] ?? '') !== ''): ?>
     <a class="ac-tab" href="<?= ac_h(ac_url('admissions')) ?>">Clear</a>
   <?php endif; ?>
-  <form method="get" class="ac-row ac-push">
+</div>
+  <form method="get" class="ac-searchform" role="search">
     <input type="hidden" name="v" value="admissions">
     <?php if ($stage !== ''): ?><input type="hidden" name="stage" value="<?= ac_h($stage) ?>"><?php endif; ?>
     <input class="ac-input ac-input--sm ac-searchbox" type="search" name="q" aria-label="Search applications by name or reference"
@@ -41,6 +43,7 @@ $tc     = $d['types'] ?? [];
 </div>
 <?php endif; ?>
 
+<div class="ac-toolbar">
 <div class="ac-tabs">
   <?php
     /* The intakes. "Needs assessment" replaced an Audition filter that every
@@ -54,8 +57,9 @@ $tc     = $d['types'] ?? [];
       <?= ac_h($label) ?><span class="ac-tabn"><?= (int) ($tc[$countKey] ?? 0) ?></span>
     </a>
   <?php endforeach; ?>
+</div>
   <?php if ($type === 'summer' || $type === 'scholarship'): ?>
-    <form method="get" class="ac-row ac-push">
+    <form method="get" class="ac-searchform" role="search">
       <input type="hidden" name="v" value="admissions">
       <input type="hidden" name="type" value="<?= ac_h($type) ?>">
       <input class="ac-input ac-input--sm ac-searchbox" type="search" name="q" aria-label="Search by name, email or reference"
@@ -69,7 +73,7 @@ $tc     = $d['types'] ?? [];
 <?php if ($type === 'summer'): include __DIR__ . '/_admissions-summer.php'; return; endif; ?>
 <?php if ($type === 'scholarship'): include __DIR__ . '/_admissions-scholarship.php'; return; endif; ?>
 
-<div class="ac-cols ac-cols--main">
+<div class="ac-cols ac-cols--main ac-cols--md">
   <div class="ac-card">
     <div class="ac-tablewrap">
       <table class="ac-table">
@@ -86,9 +90,9 @@ $tc     = $d['types'] ?? [];
             <tr class="<?= $sel ? 'is-selected' : '' ?>">
               <td>
                 <div class="ac-strong"><?= ac_h($name) ?></div>
-                <div class="ac-sub"><?= ac_h(ac_join([
+                <?= ac_meta1([
                     (string) ($r['program'] ?? ''), (string) ($r['discipline'] ?? ''),
-                    $r['level'] ? 'Level ' . (string) $r['level'] : '', (string) ($r['reference'] ?? '')])) ?></div>
+                    $r['level'] ? 'Level ' . (string) $r['level'] : '', (string) ($r['reference'] ?? '')]) ?>
               </td>
               <td><?= ac_tag(['standard' => 'Standard', 'certified-musician' => 'Certified', 'grand-musician' => 'Grand',
                                  'crash' => 'Crash', 'meta-order' => 'MetaMusic'][(string) ($r['pathway'] ?? '')] ?? 'Year-round') ?>

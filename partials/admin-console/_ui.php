@@ -27,6 +27,16 @@ function ac_url(string $screen, array $params = []): string {
  * single space when both are missing, so the line read "conducting · · Ann" on
  * every cohort with no schedule. Returns plain text — escape it where it lands.
  */
+/**
+ * A list row's meta line under the name: ONE line, cut with an ellipsis where
+ * the column is narrow, the whole text in `title` (.ac-meta1). The parts are
+ * joined as ac_join() joins them and escaped here.
+ */
+function ac_meta1(array $parts): string {
+    $t = ac_join($parts);
+    return '<div class="ac-sub ac-meta1" title="' . ac_h($t) . '">' . ac_h($t) . '</div>';
+}
+
 function ac_join(array $parts, string $sep = ' · '): string {
     $keep = [];
     foreach ($parts as $p) {

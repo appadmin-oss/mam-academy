@@ -11,7 +11,7 @@ declare(strict_types=1);
 $cd = $d['scholar_detail'] ?? null;
 $schLabel = ['submitted' => 'Received', 'reviewing' => 'With the committee', 'awarded' => 'Awarded', 'declined' => 'Not awarded'];
 ?>
-<div class="ac-cols ac-cols--main">
+<div class="ac-cols ac-cols--main ac-cols--md">
   <div class="ac-card">
     <div class="ac-tablewrap">
       <table class="ac-table">
@@ -24,7 +24,7 @@ $schLabel = ['submitted' => 'Received', 'reviewing' => 'With the committee', 'aw
             <tr class="<?= $sel ? 'is-selected' : '' ?>">
               <td>
                 <div class="ac-strong"><?= ac_h((string) $r['full_name']) ?></div>
-                <div class="ac-sub"><?= ac_h(ac_join([(string) $r['reference'], (string) ($r['application_reference'] ?? '')])) ?></div>
+                <?= ac_meta1([(string) $r['reference'], (string) ($r['application_reference'] ?? '')]) ?>
               </td>
               <td><?= ac_h(ac_join([str_replace('-', '–', (string) ($r['age_band'] ?? '')), (string) ($r['experience'] ?? '')]) ?: '—') ?></td>
               <td><?= ac_status((string) ($r['readiness_signal'] ?? 'review')) ?></td>

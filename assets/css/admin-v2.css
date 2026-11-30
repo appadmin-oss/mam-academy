@@ -106,6 +106,10 @@
   --ac-selection: rgba(226, 101, 15, 0.20);
   --ac-scrollbar: #8E8E94;   /* 3.12:1 on the rail: the affordance is the point */
   --ac-topbar-h: 56px;
+  /* The section strip's height: its top padding (--ac-sp-4) plus a 34px tab.
+     A master-detail list sticks under the top bar AND the strip, so this is
+     what its offset adds — a fact of the strip's rules, not a guess. */
+  --ac-strip-h: 50px;
 
   /* ── Type ─────────────────────────────────────────────────────────────── */
   /* ⚠️ This console does NOT take the portals' 12px floor, and a sweep that
@@ -197,7 +201,20 @@
    console is the viewport, so the shell fills it and the rail is the only
    fixed dimension. ─────────────────────────────────────────────────────── */
 [data-admin="v2"] .ac-shell {
-  display: flex; min-height: 100vh; background: var(--ac-app);
+  display: flex; min-height: 100vh; min-height: 100dvh; background: var(--ac-app);
+}
+/* The rail's column is painted on the shell as well, its tint and its hairline,
+   so the rail reads as running the document's whole height in any capture of
+   the page — a full-page screenshot draws a sticky rail once, at the top, and
+   showed blank page under its foot. The rail itself paints over this. Desktop
+   only: below 900px the rail is an off-canvas drawer and the shell is plain. */
+@media (min-width: 901px) {
+  [data-admin="v2"] .ac-shell {
+    background: linear-gradient(to right,
+      var(--ac-sunken) 0 calc(var(--ac-rail) - 1px),
+      var(--ac-line) calc(var(--ac-rail) - 1px) var(--ac-rail),
+      var(--ac-app) var(--ac-rail));
+  }
 }
 
 /* ── Rail ─────────────────────────────────────────────────────────────────── */
@@ -205,8 +222,17 @@
   flex: 0 0 var(--ac-rail); width: var(--ac-rail);
   background: var(--ac-sunken); color: var(--ac-ink-3); border-right: 1px solid var(--ac-line);
   display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden;
-  position: sticky; top: 0; height: 100vh;
+  position: sticky; top: 0; height: 100vh; height: 100dvh;
 }
+/* The rail runs the viewport's full height and its foot (the person, the way
+   to My account) stays pinned to the bottom: the head and the foot are fixed
+   rows and only the destinations between them scroll, so a long list never
+   pushes the foot off the screen and a short one never leaves it floating at
+   y≈660 with blank page under it. */
+[data-admin="v2"] .ac-rail { overflow: hidden; }
+[data-admin="v2"] .ac-rail > .ac-railstick,
+[data-admin="v2"] .ac-rail > .ac-railfoot { flex: 0 0 auto; }
+[data-admin="v2"] .ac-rail > .ac-navlist { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 [data-admin="v2"][data-rail="collapsed"] { --ac-rail: 62px; }
 
 [data-admin="v2"] .ac-railstick {
@@ -1277,6 +1303,89 @@
    bottom margin, so whatever follows it takes none. */
 [data-admin="v2"] .ac-scroll > * + * { margin-top: var(--ac-sp-4); }
 [data-admin="v2"] .ac-scroll > .ac-strip + * { margin-top: 0; }
+
+/* ── Master-detail screens (2026-11-30) ──────────────────────────────────────
+   A list on the left, the open record on the right (Admissions and its three
+   intakes, Faculty applications, Enrol & staffing). `.ac-cols--md` marks them;
+   the plain two-column grids (Dashboard, Reports…) are not lists and keep
+   scrolling with the page.
+
+   1. The LIST sticks under the top bar and the strip, as tall as the viewport
+      leaves and scrolling inside itself, so it stays beside a 2,000px detail
+      instead of ending 900px down over a blank column. The DOCUMENT still
+      scrolls — `.ac-scroll` must never become the scroll container (CLAUDE.md:
+      a sticky element sticks to its nearest one). Only where the two columns
+      sit side by side (above 1180px, where `.ac-cols--main` linearises);
+      below that the list stacks above the detail as it always has. */
+@media (min-width: 1181px) {
+  [data-admin="v2"] .ac-cols--md > :first-child {
+    --ac-md-top: calc(var(--ac-topbar-h) + var(--ac-strip-h) + var(--ac-sp-4));
+    position: sticky; top: var(--ac-md-top);
+    max-height: calc(100vh - var(--ac-md-top) - var(--ac-sp-4));
+    max-height: calc(100dvh - var(--ac-md-top) - var(--ac-sp-4));
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  /* A screen without a section strip sticks under the top bar alone. */
+  [data-admin="v2"] .ac-scroll:not(:has(> .ac-strip)) .ac-cols--md > :first-child {
+    --ac-md-top: calc(var(--ac-topbar-h) + var(--ac-sp-4));
+  }
+}
+
+/* 2. The first column of a list takes the free width; every other column is
+      as wide as its content (`width: 1%` on an auto-layout table is
+      shrink-to-fit, and the one auto column is left the rest — giving it
+      `width: 100%` as well over-books the table and Chrome scales every
+      column back, which left the name 112px). The name and its meta line are
+      cut with an ellipsis rather than wrapped — `max-width: 0` lets the
+      flexible cell shrink below its text — and the meta line carries its whole text in `title`
+      (`ac_meta1()`), the reference in tabular figures. Above 720px only:
+      below it every table stacks (CLAUDE.md), and a zero max-width would
+      collapse a stacked cell. */
+@media (min-width: 721px) {
+  [data-admin="v2"] .ac-cols--md .ac-table > tbody > tr > td:first-child { max-width: 0; }
+  [data-admin="v2"] .ac-cols--md .ac-table > :is(thead, tbody) > tr > :not(:first-child) { width: 1%; white-space: nowrap; }
+  /* A list beside a detail is dense: 12px either side of a cell, not 16 —
+     48px more for the name on a six-column list. */
+  [data-admin="v2"] .ac-cols--md .ac-table > :is(thead, tbody) > tr > * { padding-left: var(--ac-sp-3); padding-right: var(--ac-sp-3); }
+  /* A flag after a tag ("Standard", then "Assess") sits UNDER it, as it did
+     when the column wrapped, rather than doubling the column's width. */
+  [data-admin="v2"] .ac-cols--md .ac-table td > :is(.ac-tag, .ac-pill) + .ac-pill { display: flex; width: max-content; margin-top: var(--ac-sp-1); }
+  [data-admin="v2"] .ac-cols--md .ac-table > tbody > tr > td:first-child > .ac-strong {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+}
+[data-admin="v2"] .ac-meta1 {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+[data-admin="v2"] .ac-card .ac-sub.ac-meta1 { overflow-wrap: normal; }
+@media (max-width: 720px) {
+  [data-admin="v2"] .ac-meta1 { white-space: normal; }
+  [data-admin="v2"] .ac-card .ac-sub.ac-meta1 { overflow-wrap: anywhere; }
+}
+
+/* 3. The filter toolbar: the pills (wrapping among themselves) and the search
+      at the end, one row, centred on each other. The search form had floated
+      as a third flex item that wrapped under the pills and then wrapped its own
+      button under its field, leaving an empty band the height of both. The
+      field and its button are joined into one control. On a phone the search
+      takes its own full-width line under the pills. */
+[data-admin="v2"] .ac-toolbar { display: flex; align-items: center; gap: var(--ac-sp-3); }
+[data-admin="v2"] .ac-toolbar > .ac-tabs { flex: 1 1 0; min-width: 0; }
+[data-admin="v2"] .ac-searchform { flex: 0 0 auto; display: flex; align-items: stretch; margin: 0 0 0 auto; }
+[data-admin="v2"] .ac-searchform .ac-searchbox {
+  width: 184px; min-height: 30px; border-radius: var(--ac-r-md) 0 0 var(--ac-r-md);
+}
+[data-admin="v2"] .ac-searchform .ac-btn {
+  min-height: 0; margin-left: -1px; border-radius: 0 var(--ac-r-md) var(--ac-r-md) 0;
+}
+[data-admin="v2"] .ac-searchform .ac-searchbox:focus { position: relative; z-index: 1; }
+@media (max-width: 720px) {
+  [data-admin="v2"] .ac-toolbar { flex-direction: column; align-items: stretch; }
+  [data-admin="v2"] .ac-toolbar > .ac-tabs { flex: 0 0 auto; }
+  [data-admin="v2"] .ac-searchform { margin: 0; }
+  [data-admin="v2"] .ac-searchform .ac-searchbox { flex: 1 1 auto; width: auto; min-width: 0; }
+}
 
 /* ── Lessons (api/modules/learning/lib/lessons.php): the curriculum screen's list and editor ── */
 /* Text for a screen reader only — the select-all column has no visible heading. */

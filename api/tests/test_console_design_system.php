@@ -119,3 +119,49 @@ foreach (['admin/console.php', 'admin/phone.php'] as $CD_f) {
     if (preg_match('~admin-v2\.css\?v=([^"\']+)~', (string) file_get_contents($CD_root . '/' . $CD_f), $mm)) $CD_v[] = $mm[1];
 }
 t_ok(count($CD_v) === 2 && $CD_v[0] === $CD_v[1] && $CD_v[0] >= '2026.11.30', 'both admin pages request the stylesheet version this pass shipped');
+
+t_group('console design system — master-detail layout (2026-11-30, the owner\'s four faults)');
+
+// 1. The rail runs the viewport's full height with its foot pinned; only the destinations scroll.
+t_ok((bool) preg_match('/\.ac-rail \{[^}]*position: sticky; top: 0;[^}]*height: 100dvh/s', $CD_con), 'the rail is sticky and the viewport\'s full height (100dvh)');
+t_ok((bool) preg_match('/\.ac-rail > \.ac-navlist \{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto/s', $CD_con), 'the rail\'s destinations scroll inside it, so the foot is never pushed off');
+t_ok((bool) preg_match('/\.ac-railfoot \{[^}]*margin-top: auto/s', $CD_con), '…and the person card sits pinned to the rail\'s bottom');
+t_ok((bool) preg_match('/@media \(min-width: 901px\) \{\s*\[data-admin="v2"\] \.ac-shell \{\s*background: linear-gradient\(to right,\s*var\(--ac-sunken\)/s', $CD_con), 'the shell paints the rail\'s column, so no capture shows blank page under the rail');
+$CD_js = (string) file_get_contents($CD_root . '/assets/js/admin-console.js');
+t_ok(str_contains($CD_js, "rail.querySelector('.ac-navlist')") && str_contains($CD_js, 'railList.scrollTop'), 'the rail head lifts on the destinations\' own scroll');
+
+// 2. The list sticks beside the detail at desktop widths; the document still scrolls.
+t_ok((bool) preg_match('/--ac-strip-h:\s*50px;/', $CD_css), 'the strip\'s height is a token the sticky list offsets by');
+t_ok((bool) preg_match('/@media \(min-width: 1181px\) \{\s*\[data-admin="v2"\] \.ac-cols--md > :first-child \{[^}]*--ac-md-top: calc\(var\(--ac-topbar-h\) \+ var\(--ac-strip-h\) \+ var\(--ac-sp-4\)\);[^}]*position: sticky; top: var\(--ac-md-top\);[^}]*max-height: calc\(100dvh - var\(--ac-md-top\)[^}]*overflow-y: auto/s', $CD_con),
+    'a master-detail list is sticky under the top bar and the strip, viewport-tall, scrolling inside itself — only where the columns sit side by side');
+t_ok(!preg_match('/\.ac-scroll \{[^}]*overflow(?:-y)?:\s*(?:auto|scroll)/s', $CD_con), 'the document still scrolls: .ac-scroll is never the scroll container');
+$CD_md = [];
+foreach (['admissions', '_admissions-all', '_admissions-summer', '_admissions-scholarship', 'faculty', 'roster'] as $CD_p) {
+    if (!str_contains((string) file_get_contents($CD_root . '/partials/admin-console/' . $CD_p . '.php'), 'ac-cols--md')) $CD_md[] = $CD_p;
+}
+t_eq($CD_md, [], 'every list + detail screen marks its grid .ac-cols--md');
+foreach (['dashboard', 'reports'] as $CD_p) {
+    t_ok(!str_contains((string) file_get_contents($CD_root . '/partials/admin-console/' . $CD_p . '.php'), 'ac-cols--md'), "$CD_p is not a list + detail screen and keeps scrolling with the page");
+}
+
+// 3. The filter toolbar: pills then the joined search at the end, one row; stacked on a phone.
+t_ok((bool) preg_match('/\.ac-toolbar \{ display: flex; align-items: center;/', $CD_con), 'the filter toolbar is one row, vertically centred');
+t_ok((bool) preg_match('/\.ac-toolbar > \.ac-tabs \{ flex: 1 1 0;/', $CD_con), '…the pills wrap among themselves rather than pushing the search under them');
+t_ok((bool) preg_match('/\.ac-searchform \{[^}]*margin: 0 0 0 auto;/', $CD_con), '…and the search sits at the end of the row');
+t_ok((bool) preg_match('/\.ac-searchform \.ac-btn \{[^}]*margin-left: -1px; border-radius: 0 var\(--ac-r-md\) var\(--ac-r-md\) 0;/s', $CD_con), 'the field and its Find button are joined into one control');
+t_ok((bool) preg_match('/@media \(max-width: 720px\) \{\s*\[data-admin="v2"\] \.ac-toolbar \{ flex-direction: column;/', $CD_con), 'on a phone the search takes its own line under the pills');
+$CD_adm = (string) file_get_contents($CD_root . '/partials/admin-console/admissions.php') . (string) file_get_contents($CD_root . '/partials/admin-console/_admissions-all.php');
+t_eq(substr_count($CD_adm, 'class="ac-searchform"'), 3, 'all three admissions searches use the joined search form');
+t_ok(!str_contains($CD_adm, 'class="ac-row ac-push"'), 'no search floats as a stray flex item after the pills');
+
+// 4. The applicant column takes the free width; its meta is one line with the whole text in title.
+t_ok((bool) preg_match('/@media \(min-width: 721px\) \{\s*\[data-admin="v2"\] \.ac-cols--md \.ac-table > tbody > tr > td:first-child \{ max-width: 0; \}\s*\[data-admin="v2"\] \.ac-cols--md \.ac-table > :is\(thead, tbody\) > tr > :not\(:first-child\) \{ width: 1%; white-space: nowrap; \}/', $CD_con),
+    'the name column is flexible and every other column sized to its content — above 720px only, where tables do not stack');
+t_ok((bool) preg_match('/\.ac-meta1 \{[^}]*text-overflow: ellipsis; white-space: nowrap;[^}]*font-variant-numeric: tabular-nums/s', $CD_con), 'the meta line is one line with an ellipsis, the reference in tabular figures');
+require_once $CD_root . '/partials/admin-console/_ui.php';
+t_eq(ac_meta1(['piano', '', 'Level precert', 'MAM-<X>']), '<div class="ac-sub ac-meta1" title="piano · Level precert · MAM-&lt;X&gt;">piano · Level precert · MAM-&lt;X&gt;</div>', 'ac_meta1() carries the whole meta text in title, escaped');
+$CD_m1 = [];
+foreach (['admissions', '_admissions-all', '_admissions-summer', '_admissions-scholarship', 'faculty'] as $CD_p) {
+    if (!str_contains((string) file_get_contents($CD_root . '/partials/admin-console/' . $CD_p . '.php'), 'ac_meta1(')) $CD_m1[] = $CD_p;
+}
+t_eq($CD_m1, [], 'every master-detail list writes its meta line with ac_meta1()');

@@ -47,9 +47,12 @@
   var stick = document.getElementById('ac-railstick');
   var toggle = document.getElementById('ac-railtoggle');
 
-  if (rail && stick) {
-    var onScroll = function () { stick.classList.toggle('is-lifted', rail.scrollTop > 4); };
-    rail.addEventListener('scroll', onScroll, { passive: true });
+  /* The destinations scroll inside the rail (the head and the foot are
+     pinned), so the head lifts when THAT list has scrolled under it. */
+  var railList = rail ? rail.querySelector('.ac-navlist') : null;
+  if (railList && stick) {
+    var onScroll = function () { stick.classList.toggle('is-lifted', railList.scrollTop > 4); };
+    railList.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
   }
 

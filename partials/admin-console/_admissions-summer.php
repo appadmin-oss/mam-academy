@@ -12,7 +12,7 @@ $sd = $d['summer_detail'] ?? null;
 $sumLabel = ['submitted' => 'Received', 'confirmed' => 'Place confirmed', 'waitlisted' => 'Waiting list',
              'enrolled' => 'Enrolled', 'cancelled' => 'Cancelled', 'rejected' => 'Not offered'];
 ?>
-<div class="ac-cols ac-cols--main">
+<div class="ac-cols ac-cols--main ac-cols--md">
   <div class="ac-card">
     <div class="ac-tablewrap">
       <table class="ac-table">
@@ -26,7 +26,7 @@ $sumLabel = ['submitted' => 'Received', 'confirmed' => 'Place confirmed', 'waitl
             <tr class="<?= $sel ? 'is-selected' : '' ?>">
               <td>
                 <div class="ac-strong"><?= ac_h(trim((string) $r['first_name'] . ' ' . (string) $r['last_name']) ?: '—') ?></div>
-                <div class="ac-sub"><?= ac_h(ac_join([(string) $r['reference'], $r['age_at_submission'] !== null ? 'age ' . (int) $r['age_at_submission'] : '', (string) ($r['guardian_name'] ?? '')])) ?></div>
+                <?= ac_meta1([(string) $r['reference'], $r['age_at_submission'] !== null ? 'age ' . (int) $r['age_at_submission'] : '', (string) ($r['guardian_name'] ?? '')]) ?>
               </td>
               <td><?= ac_h((string) ($r['discipline'] ?? '—')) ?></td>
               <td><?= ac_status((string) $r['status'], $sumLabel[(string) $r['status']] ?? (string) $r['status']) ?>

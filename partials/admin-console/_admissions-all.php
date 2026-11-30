@@ -27,12 +27,14 @@ $keep = static fn(array $extra = []) => array_filter(['type' => 'all', 'kind' =>
        <?= $kindNow === $k ? 'aria-current="true"' : '' ?>><?= ac_h($label) ?><span class="ac-tabn"><?= $n ?></span></a>
   <?php endforeach; ?>
 </div>
+<div class="ac-toolbar">
 <div class="ac-tabs" aria-label="Stage">
   <?php foreach ($stages as $k => $label): ?>
     <a class="ac-tab" href="<?= ac_h(ac_url('admissions', array_filter(['type' => 'all', 'kind' => $kindNow, 'stage' => $k === '' ? 'all' : $k], static fn($v) => $v !== ''))) ?>"
        <?= ($stageNow === $k || ($k === '' && $stageNow === 'all')) ? 'aria-current="true"' : '' ?>><?= ac_h($label) ?><?php if ($k !== ''): ?><span class="ac-tabn"><?= (int) ($c['stage'][$k] ?? 0) ?></span><?php endif; ?></a>
   <?php endforeach; ?>
-  <form method="get" class="ac-row ac-push">
+</div>
+  <form method="get" class="ac-searchform" role="search">
     <input type="hidden" name="v" value="admissions"><input type="hidden" name="type" value="all">
     <?php if ($kindNow !== ''): ?><input type="hidden" name="kind" value="<?= ac_h($kindNow) ?>"><?php endif; ?>
     <input type="hidden" name="stage" value="<?= ac_h($stageNow) ?>">
@@ -46,7 +48,7 @@ $keep = static fn(array $extra = []) => array_filter(['type' => 'all', 'kind' =>
   <?php ac_banner('warn', 'fa-circle-info', '<strong>The admissions model is empty.</strong> New applications land here as they are submitted; older ones arrive when the copy runs (below). Until then the Year-round, Summer and Scholars lists show them as before.'); ?>
 <?php endif; ?>
 
-<div class="ac-cols ac-cols--main">
+<div class="ac-cols ac-cols--main ac-cols--md">
   <div class="ac-stack">
   <div class="ac-card">
     <div class="ac-tablewrap">
@@ -61,7 +63,7 @@ $keep = static fn(array $extra = []) => array_filter(['type' => 'all', 'kind' =>
             <tr class="<?= $sel ? 'is-selected' : '' ?>">
               <td>
                 <div class="ac-strong"><?= ac_h((string) $r['applicant_name'] ?: '—') ?></div>
-                <div class="ac-sub"><?= ac_h(ac_join([(string) $r['reference'], (string) ($r['relationship'] === 'guardian' ? 'by ' . ($r['guardian_name'] ?: 'a guardian') : '')])) ?></div>
+                <?= ac_meta1([(string) $r['reference'], (string) ($r['relationship'] === 'guardian' ? 'by ' . ($r['guardian_name'] ?: 'a guardian') : '')]) ?>
               </td>
               <td><?= ac_tag((string) $r['kind_short']) ?>
                 <?php if ((int) $r['needs_assessment'] === 1 && !in_array((string) $r['stage'], ['enrolled', 'closed'], true)): ?><?= ac_pill('Assess', 'warn') ?><?php endif; ?>
