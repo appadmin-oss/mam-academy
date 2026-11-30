@@ -1015,19 +1015,27 @@ function mam_adm_notice_send(int $noticeId): array {
         $out['to'] = $c['email'] ?? null;
         $d = mam_adm_decision((int) $h['id']);
         $reason = $d['reason_for_family'] ?? null;
+        // The admission letter this notice carries (admission-letters.php): issued
+        // here if it is not yet, linked and attached to THIS email — never a second
+        // one. Best-effort: null when there is none or it failed (logged, shown on
+        // the card); the notice goes either way.
+        $letter = function_exists('mam_letter_for_notice') ? mam_letter_for_notice($h, $tpl) : null;
         $legacyStudent = ['decision_offer' => 'accepted', 'decision_waitlist' => 'waitlisted', 'decision_decline' => 'cancelled'];
         $legacySummer = ['decision_offer' => 'confirmed', 'decision_waitlist' => 'waitlisted', 'decision_decline' => 'rejected', 'enrolled' => 'enrolled'];
         if (($c['email'] ?? null) === null) {
             $skip = true; $err = 'no_recipient';
         } elseif ($h['kind'] === 'student' && isset($legacyStudent[$tpl])) {
-            $sent = mam_admissions_decision_email((int) $h['source_id'], $legacyStudent[$tpl], $reason);
+            $sent = mam_admissions_decision_email((int) $h['source_id'], $legacyStudent[$tpl], $reason, $letter ?? []);
         } elseif ($h['kind'] === 'summer' && isset($legacySummer[$tpl])) {
-            $sent = mam_summer_decision_email((int) $h['source_id'], $legacySummer[$tpl], $reason);
+            $sent = mam_summer_decision_email((int) $h['source_id'], $legacySummer[$tpl], $reason, $letter ?? []);
         } else {
-            $m = mam_adm_notice_message($h, $tpl, $c, $d);
-            $sent = mam_send((string) $c['email'], $m['subject'], $m['html'], 'admission_' . $tpl, true);
+            $m = mam_adm_notice_message($h, $tpl, $c, $d, (string) ($letter['html'] ?? ''));
+            $sent = mam_send((string) $c['email'], $m['subject'], $m['html'], 'admission_' . $tpl, true, $letter ? ['attachments' => $letter['attachments']] : []);
+            $mailId = function_exists('mam_mail_last_log_id') ? mam_mail_last_log_id() : 0;
             mam_admissions_child_copy($c, $m['subject'], $m['html'], 'admission_' . $tpl);
+            $GLOBALS['MAM_MAIL_LAST_LOG_ID'] = $mailId;
         }
+        if ($letter && !$skip) mam_letter_mark_emailed((int) $letter['letter']['id'], $noticeId, $sent);
         if (!$sent && !$skip) $err = 'mailer_refused';
     } catch (Throwable $e) { $err = $e->getMessage(); }
     mam_db_update('admission_notices', [
@@ -1048,7 +1056,7 @@ function mam_adm_notice_sweep(int $limit = 50): int {
 }
 
 /** The letter for a notice built here (every kind's stage moves that have no older letter). Pure. */
-function mam_adm_notice_message(array $h, string $tpl, array $c, ?array $d): array {
+function mam_adm_notice_message(array $h, string $tpl, array $c, ?array $d, string $letterHtml = ''): array {
     $e = static fn($s) => htmlspecialchars((string) $s, ENT_QUOTES);
     $kind = (string) $h['kind'];
     $ref = (string) $h['reference'];
@@ -1124,13 +1132,26 @@ function mam_adm_notice_message(array $h, string $tpl, array $c, ?array $d): arr
             $subject = 'We have combined your applications';
             $body .= $p('We have closed this application because it repeats another one for ' . $e($who) . ($of ? ' (reference <strong>' . $e($of['reference']) . '</strong>)' : '') . '. That application carries on, and nothing in it is lost.');
             break;
+        case 'place_confirmed':
+            // The family accepted (admission-decide.php); the letter confirming the place rides here.
+            $subject = 'Your place is confirmed';
+            $body .= $p('Thank you for accepting the offer. The place for ' . $e($who) . ' on ' . $e($prog) . ' is confirmed, and the letter below says so on our letterhead.')
+                . $p('The next step is to pay the tuition, which holds the place.');
+            break;
+        case 'letter_offer':
+        case 'letter_place_confirmed':
+        case 'letter_award':
+            // A copy of a letter already issued, sent again from the console.
+            $subject = 'A copy of your letter from MAM Academy';
+            $body .= $p('As asked, here is a copy of the letter we issued for ' . $e($who) . '. Nothing about the application has changed.');
+            break;
         case 'closed_not_this_intake':
         default:
             $subject = 'Your application — not this intake';
             $body .= $p('We cannot offer ' . $e($who) . ' a place this intake.') . $why(mam_adm_last_reason((int) $h['id'])) . $p('You are welcome to apply for a later intake.');
     }
     $subject .= ' (' . $ref . ')';
-    $body .= mam_adm_email_status_block($h);
+    $body .= $letterHtml . mam_adm_email_status_block($h);
     return ['subject' => $subject, 'html' => mam_email_layout(['header' => 'MAM ACADEMY', 'preheader' => $subject,
         'reason' => 'You received this because of your ' . mam_adm_kind_phrase($kind) . ' ' . $ref . '.', 'body' => $body])];
 }
@@ -1446,6 +1467,9 @@ function mam_adm_status_lookup(string $reference, string $email): ?array {
     if (isset($view['offer']) && function_exists('mam_adm_family_can_respond') && mam_adm_family_can_respond($h)) {
         $view['offer']['respond'] = mam_adm_respond_block($h);
     }
+    // The family's admission letters, with their tokened links — here, after the
+    // reference AND an email were proved, and nowhere unauthenticated.
+    if (function_exists('mam_letters_family')) $view['letters'] = mam_letters_family((int) $h['id']);
     return $view;
 }
 

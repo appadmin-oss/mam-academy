@@ -731,6 +731,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         // the bulk-safe moves on many at once. Approving a teacher needs `users`
         // (the override below), as on the faculty screen.
         'adm_act' => 'admissions', 'adm_bulk' => 'admissions',
+        // Admission letters (admission-letters.php, v118): resending, withdrawing,
+        // re-issuing and retrying a letter are admissions work, each audited by
+        // the lib; who signs them (and the signature image) is configuration.
+        'letter_resend' => 'admissions', 'letter_revoke' => 'admissions', 'letter_reissue' => 'admissions', 'letter_retry' => 'admissions',
+        'letters_settings' => 'settings',
         'save_settings' => 'settings',
         'save_email_branding' => 'settings',
         'save_promo_banner' => 'settings',
@@ -3033,6 +3038,59 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             header('Location: ' . $back . '&err=' . urlencode(mam_adm_act_refusal($e->getMessage()))); exit;
         }
         header('Location: ' . $back . '&' . ($r['ok'] ? 'ok' : 'err') . '=' . urlencode($r['message'])); exit;
+    }
+    // Admission letters (admission-letters.php): the card's and the register's
+    // actions. Each calls the lib, which re-checks and audits; refusals come back
+    // as a sentence. A letter acted on from a card returns to that card.
+    if (in_array($action, ['letter_resend', 'letter_revoke', 'letter_reissue', 'letter_retry'], true)) {
+        $me = ((int) ($adminUser['id'] ?? 0)) ?: null;
+        $lid = (int) ($_POST['letter_id'] ?? 0);
+        $admId = (int) ($_POST['adm'] ?? 0);
+        $back = $admId > 0 ? '?v=applications&type=all&app=' . $admId : '?v=letters';
+        try {
+            switch ($action) {
+                case 'letter_resend':
+                    $r = mam_letter_resend($lid, $me);
+                    $msg = $r['emailed'] ? 'A copy of the letter was emailed.' : 'The copy is queued and retried — check Mail on System health.';
+                    break;
+                case 'letter_revoke':
+                    $l = mam_letter_revoke($lid, $me, (string) ($_POST['reason'] ?? ''));
+                    $msg = $l['ref'] . ' is withdrawn. Its link and the verify page now say so.';
+                    break;
+                case 'letter_reissue':
+                    $l = mam_letter_reissue($lid, $me);
+                    $msg = 'Re-issued as ' . $l['ref'] . '. The earlier letter is marked replaced. Use Resend to email it.';
+                    break;
+                default:
+                    $r = mam_letter_retry($admId, (string) ($_POST['kind'] ?? ''), $me);
+                    $msg = 'Letter ' . $r['letter']['ref'] . ' issued' . ($r['emailed'] ? ' and emailed.' : '; the email is queued and retried.');
+            }
+        } catch (RuntimeException $e) {
+            header('Location: ' . $back . '&err=' . urlencode(mam_letter_refusal($e->getMessage()))); exit;
+        }
+        header('Location: ' . $back . '&ok=' . urlencode($msg)); exit;
+    }
+    // Who signs the letters: name, position, and an optional signature image
+    // (stored first-party under api/storage/letters, re-encoded, never overwritten).
+    if ($action === 'letters_settings') {
+        $me = ((int) ($adminUser['id'] ?? 0)) ?: null;
+        try {
+            mam_setting_set('letters_signatory_name', mb_substr(trim((string) ($_POST['letters_signatory_name'] ?? '')), 0, 120));
+            mam_setting_set('letters_signatory_position', mb_substr(trim((string) ($_POST['letters_signatory_position'] ?? '')), 0, 120));
+            mam_setting_set('letters_scholarship_awards', !empty($_POST['letters_scholarship_awards']) ? '1' : '0');
+            $f = $_FILES['signature'] ?? null;
+            if (!empty($_POST['signature_clear'])) {
+                mam_setting_set('letters_signature_file', '');
+            } elseif (is_array($f) && (int) ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && is_uploaded_file((string) $f['tmp_name'])) {
+                mam_letter_signature_save((string) $f['tmp_name'], $me);
+            } elseif (is_array($f) && in_array((int) ($f['error'] ?? 0), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+                throw new RuntimeException('signature_too_large');
+            }
+            mam_audit('letters_settings_saved', 'setting', 0, ['by' => $me]);
+        } catch (RuntimeException $e) {
+            header('Location: ?v=letters&err=' . urlencode(mam_letter_refusal($e->getMessage()))); exit;
+        }
+        header('Location: ?v=letters&ok=' . urlencode('Saved. The next letter carries it; letters already issued keep what they were signed with.')); exit;
     }
     // Two open applications that are NOT the same learner: recorded, and the pair is not shown again.
     if ($action === 'adm_not_duplicate') {

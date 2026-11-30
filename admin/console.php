@@ -94,6 +94,7 @@ $providers = [
     'admissions'     => fn() => mam_console_admissions(mam_console_admissions_query($_GET)),
     'auditions'      => fn() => mam_console_auditions(),
     'bursaries'      => fn() => mam_console_bursaries(),
+    'letters'        => fn() => mam_console_try('letters', fn() => mam_letters_register($_GET), []),
     'funnel'         => fn() => mam_console_funnel(),
     'faculty'        => fn() => mam_console_faculty($_GET),
     'students'       => fn() => mam_console_students($_GET),

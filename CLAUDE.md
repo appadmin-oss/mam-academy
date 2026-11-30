@@ -2340,6 +2340,74 @@ The rules that are easy to "simplify":
   only stage display and a FINAL stage is drawn done (enrolled) or `outcome`
   (closed), never current. The copy tool lives on System health.
 
+### Admission letters (2026-11-30 — schema v118, `test_admission_letters.php`)
+
+`api/modules/admissions/lib/admission-letters.php` (register, text, tokens,
+tracking, hooks), `letter-pdf.php` (FPDF), `letter-qr.php` (QR encoder),
+`partials/admission-letter.php` (the ONE HTML renderer) + `assets/css/letter.css`,
+`letter.php` (`/letter/{MAM-ADM-YYYY-NNNN}?k=`, `….pdf?k=`, `/letter/verify?ref=&c=`;
+rewrites in `.htaccess`), console `partials/admin-console/_letters.php` (card line)
+and `letters.php` (the register, Admissions → Letters). The owner's letterhead is
+`docs/design/letterhead/Letterhead-A4.pdf`. The rules that are easy to "simplify":
+
+- **When letters go.** An `offer` letter (student) when the offer email goes —
+  decided and not held, or released later; a HELD decision issues nothing. A
+  `place_confirmed` letter when the family accepts (its own `place_confirmed`
+  notice), and for a confirmed summer place at release (summer takes no answer).
+  An `award` letter for a scholarship offer only while `letters_scholarship_awards`
+  is on (default off — owner decision). There is exactly ONE call in
+  `mam_adm_notice_send()` (`mam_letter_for_notice`) and ONE in
+  `mam_adm_record_response()` (`mam_letters_on_response`); a test counts them.
+- **The letter rides in the SAME email** (linked + attached PDF), never a second
+  one, so the 24-hour one-decision-letter rule is untouched. The legacy year-round
+  and summer letters take an optional `$letter` argument for that. Resend/Retry
+  send a copy as `letter_<kind>` notices (not `decision_*`, so not deduped).
+- **Best-effort, always.** A letter failure never blocks a release or an
+  acceptance: it is logged, written to `admission_events` as `letter_not_issued`,
+  and the card shows "Letter not issued" with Retry. Tested by renaming the table
+  away mid-release and mid-accept.
+- **References** `MAM/ADM/<year>/<NNNN>` come from `admission_letter_series` by
+  compare-and-set and are never reused. Each issue mints a NEW reference; a
+  re-issue is version + 1 with `supersedes_id`, the old row gets `superseded_at`.
+  Nothing is deleted; `admission_id` is SET NULL so the register outlives a header.
+- **The text is FROZEN** in `content_json` (+ `content_sha`) at issue, signatory
+  included. Changing `letters_signatory_name`/`_position` or the signature image
+  changes the NEXT letter only. Signature images are re-encoded JPEGs under
+  `api/storage/letters/` (gitignored), named by hash, never overwritten.
+- **State is DERIVED** (`mam_letter_status`): withdrawn > replaced > the family's
+  answer on the decision (offer/award) > viewed > emailed > issued. An offer
+  letter whose decision has since changed is flagged "Offer has changed — re-issue"
+  and hidden from the family.
+- **Tracking is advisory and has no pixel.** No tracking pixel in any email: it is
+  personal data the family did not agree to, and image proxies open every message
+  while blocked images open none. "Viewed" = the tokened page opened with browser
+  navigation metadata (`Sec-Fetch-Dest: document` + `Sec-Fetch-Mode: navigate`, or
+  an old browser's HTML Accept), not a scanner/prefetch/headless UA, and not an
+  admin session. "Downloaded" = the PDF fetched through the token. The console
+  labels the counts "advisory".
+- **Tokens and verify** are HMACs under `mam_app_key()` (gotcha #5): the view token
+  is bound to the letter id + ref; the verify code (12 chars) to the ref. The public
+  verify page says only valid / replaced / withdrawn, the reference, date, kind,
+  learner first name + initial, programme — the same answer for an unknown ref and
+  a forged code (NDPA). Letter links reach families only through `/status` after
+  ref + email (`mam_adm_status_lookup`), the offer answer, and the guardian portal
+  (`GET /api/parent/offers` → `letters`, keyed on the person). `mam_adm_status_view`
+  itself carries no letter links.
+- **The PDF** is FPDF 1.86 (`api/vendor/fpdf`, permissive licence) drawing the
+  letterhead as vector bars/rules, the repo's logo (`assets/img/letters/letterhead-logo.jpg`,
+  cut from `mam-academy-logo.svg`, corners masked round) and the site's own fonts
+  embedded (Inter Regular/SemiBold, Cormorant Garamond Bold, cp1252 subsets), so
+  text is selectable. Geometry is `MAM_LETTER_GEO` in points and `letter.css` uses
+  the same points; kerning and ligatures are OFF on the page because FPDF does not
+  kern — with them on, lines broke differently. Measured: the PDF and the page
+  printed at A4 have the same 191 words in the same order, and lines land within
+  ~1px (`/home/user/ux/letters/overlay-hosted-vs-pdf.png`).
+- ⚠️ **cp1252 cannot carry Yoruba underdots.** `mam_letter_pdf_text()` keeps the
+  base letter and tone (Ẹ̀ → È, ọ → o, ṣ → s) rather than printing "?"; the hosted
+  page shows the full name. The verify page and the email are UTF-8.
+- **The QR** is `mam_qr_matrix()` (byte mode, level M, versions 1–10), one matrix for
+  the SVG and the PDF; decoded with a real reader from the rendered PDF.
+
 ### Loose ends (2026-11-29)
 
 - **"Today" in a test is the LAGOS day.** Six portal assertions failed from

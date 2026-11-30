@@ -30,6 +30,11 @@ return [
         // The guided decision (schema v117): readiness, the stage stepper, the
         // moves allowed from here, the family's answer to an offer, its expiry.
         'admission-decide',
+        // Admission letters (schema v118): the register, the frozen text, the
+        // tokens and the verify code, the QR, and the PDF drawn with FPDF.
+        'admission-letters',
+        'letter-qr',
+        'letter-pdf',
         'funnel',
         'referrals',
     ],

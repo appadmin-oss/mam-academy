@@ -101,7 +101,18 @@
     var meta = '<div class="st-meta"><span class="st-chip">Reference <strong>' + esc(a.reference) + '</strong></span>'
       + (a.submitted_words ? '<span class="st-chip">Applied ' + esc(a.submitted_words) + '</span>' : '') + '</div>';
 
-    out.innerHTML = head + next + tl + contact + meta;
+    /* "Your admission letter" (admission-letters.php): sent only to a lookup that
+       proved the reference AND an email. The links carry the letter's own token;
+       a withdrawn letter is listed without them. */
+    var letters = (a.letters || []).map(function (l) {
+      var href = l.view_url && /^\/letter\//.test(l.view_url) ? l.view_url : '';
+      var pdf = l.pdf_url && /^\/letter\//.test(l.pdf_url) ? l.pdf_url : '';
+      return '<section class="st-card" aria-label="Your admission letter"><p class="st-eyebrow">Your admission letter</p>'
+        + '<p class="st-sub">' + esc(l.kind_label) + ' · ' + esc(l.ref) + ' · ' + esc(l.date) + (l.state === 'revoked' ? ' · withdrawn' : '') + '</p>'
+        + (href ? '<p class="st-contact"><a class="st-btn" href="' + esc(href) + '">View the letter</a> <a href="' + esc(pdf) + '">Download PDF</a></p>' : '')
+        + '</section>';
+    }).join('');
+    out.innerHTML = head + next + letters + tl + contact + meta;
     out.classList.add('visible');
     var h = out.querySelector('.st-name');
     if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }

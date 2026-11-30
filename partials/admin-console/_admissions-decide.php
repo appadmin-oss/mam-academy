@@ -112,6 +112,7 @@ function ac_adm_decide(int $admId, string $screen, string $back, array $self = [
           <?php endforeach; ?>
         </div>
       <?php endif; ?>
+      <?php if (function_exists('ac_letters_line')) ac_letters_line($admId, $screen); ?>
     </div>
   <?php ac_card_close('The server decides which moves are open and checks again when you press one. A person always decides; nothing here moves an application on its own.'); ?>
 <?php }

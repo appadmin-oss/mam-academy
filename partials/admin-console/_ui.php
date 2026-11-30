@@ -366,3 +366,6 @@ function ac_parts(string $screen, array $parts, array $keep = []): string {
 <?php
     return $current;
 }
+
+// The admission letters' card line and register helpers (admission-letters.php, v118).
+require_once __DIR__ . '/_letters.php';

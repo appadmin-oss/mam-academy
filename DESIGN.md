@@ -349,6 +349,32 @@ control scale and was not part of the pass.
   page structure (the cohort board is a table); no glass; no Unicode glyph
   as an icon (the settings chevron is drawn).
 
+## The admission letter (`assets/css/letter.css`, 2026-11-30)
+
+A **document**, not a screen: the owner's A4 letterhead
+(`docs/design/letterhead/Letterhead-A4.pdf`) reproduced in HTML and in the PDF,
+from one set of point measurements (`MAM_LETTER_GEO` in `letter-pdf.php`).
+
+- **Frame.** Navy bar with orange on its right quarter at the top; orange left
+  quarter then navy at the foot; 6pt each. Hairlines `#E3E6EA` at 120.25pt and 781pt.
+  48pt margins. `@page { size: A4; margin: 0 }`, print colours exact.
+- **Head.** The logo tile (62.5pt, 10pt corners), "MAM Academy" in Cormorant
+  Garamond Bold 27.7pt, "MYSTERY · ART · MUSIC" Inter SemiBold 7.5pt tracked 2.08pt
+  in `accent-text`; contact column right: email `accent-text`, phone `text-2`,
+  website SemiBold `ink`.
+- **Meta.** "OUR REF" / "DATE" labels SemiBold 7.5pt tracked, `text-3`; values 9.45pt.
+- **Body.** Inter 10.1pt on 16.5pt; recipient (name SemiBold) on 16.25pt; the
+  subject in Cormorant Bold 15.75pt; "Yours faithfully,"; the signatory SemiBold
+  and "[Position], MAM Academy" in `text-3`.
+- **Verify block** above the footer rule: the QR (50pt) and "VERIFY THIS LETTER"
+  with the short address. **Footer** as the letterhead: Office address left,
+  "Instruments · Voice · Theory / Onsite in Lagos and online" right, 7.1pt.
+- **Rules.** Self-hosted fonts (`assets/fonts`), the same files the PDF embeds.
+  Kerning and ligatures off so the page breaks lines where the PDF does. No
+  `style=` attributes. A replaced letter carries a faint "Replaced" stamp; a
+  withdrawn one is not drawn at all. Around it on screen: one toolbar (Download
+  PDF), horizontal scroll on a phone, nothing else.
+
 ## Do's and Don'ts
 
 Do:
