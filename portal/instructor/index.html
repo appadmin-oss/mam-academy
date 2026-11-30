@@ -15,7 +15,7 @@
      [data-portal="v2"] and is a complete design system; main.css and portal.css
      are the warm dark set, and loading both palettes on one page is the
      theme-on-theme bug this rebuild removes. -->
-<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261130cr">
+<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261130ic">
 <script>
 /* Pre-paint, so an instructor who has chosen larger text or dark never sees one
    frame of the other. Attributes on the root; portal-v2.css does the rest.
@@ -123,6 +123,30 @@
     </button>
     <div class="p-sheet-rule" aria-hidden="true"></div>
 
+    <div class="p-label p-sheet-head">Teach</div>
+    <button type="button" class="p-row" data-screen="classes">
+      <i class="fa-solid fa-chalkboard-user p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Classes &amp; sessions</span><span class="p-caption">Timetable, one session or a series, the syllabus</span></span>
+      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="p-row" data-screen="assignments">
+      <i class="fa-solid fa-list-check p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Assignments</span><span class="p-caption">Set work, see who handed it in</span></span>
+      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="p-row" data-screen="notices">
+      <i class="fa-solid fa-bullhorn p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Notices &amp; resources</span></span>
+      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
+    <!-- Not a screen: /scan is a standalone page opened on a phone at the door,
+         with a camera and no portal chrome around it. -->
+    <a class="p-row" href="/scan">
+      <i class="fa-solid fa-qrcode p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Take the register at the door</span></span>
+      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </a>
+
     <div class="p-label p-sheet-head">Assess</div>
     <button type="button" class="p-row" data-screen="space">
       <i class="fa-solid fa-people-group p-row-ico" aria-hidden="true"></i>
@@ -145,6 +169,16 @@
       <span class="p-row-main"><span class="p-title">Termly reports</span></span>
       <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
     </button>
+    <button type="button" class="p-row" data-screen="gradebook">
+      <i class="fa-solid fa-graduation-cap p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Gradebook</span><span class="p-caption">The marks you give, by component</span></span>
+      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="p-row" data-screen="analytics">
+      <i class="fa-solid fa-chart-line p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Analytics</span><span class="p-caption">Formative only — never a ranking</span></span>
+      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
 
     <div class="p-label p-sheet-head">Account</div>
     <button type="button" class="p-row" data-screen="earnings">
@@ -152,20 +186,24 @@
       <span class="p-row-main"><span class="p-title">Earnings &amp; clearance</span></span>
       <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
     </button>
-    <div class="p-sheet-rule" aria-hidden="true"></div>
-    <!-- The redesign covers seven screens; the legacy dashboard serves thirteen
-         tabs (classes, sessions, assignments, gradebook, analytics, announce,
-         handbook, account …) and is NOT retired until each has been rebuilt
-         here. Same arrangement as admin/index.php beside admin/console.php:
-         both reachable, each linking to the other. -->
-    <a class="p-row" href="/portal/instructor/classic.html">
-      <i class="fa-solid fa-table-columns p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main">
-        <span class="p-title">Everything else</span>
-        <span class="p-caption">Classes, sessions, assignments, gradebook, analytics, announcements</span>
-      </span>
+    <button type="button" class="p-row" data-screen="account">
+      <i class="fa-solid fa-user-gear p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Your account</span><span class="p-caption">Details, profile, password, where you are signed in</span></span>
       <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="p-row" data-screen="handbook">
+      <i class="fa-solid fa-book-bookmark p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Instructor handbook</span></span>
+      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
+    <a class="p-row" href="/studio" target="_blank" rel="noopener">
+      <i class="fa-solid fa-wand-magic-sparkles p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Practice Studio</span><span class="p-caption">Opens in a new tab</span></span>
+      <i class="fa-solid fa-arrow-up-right-from-square p-row-go" aria-hidden="true"></i>
     </a>
+    <!-- The classic dashboard that used to sit behind a catch-all row
+         here was RETIRED on 2026-11-30: every tab it served has a screen above.
+         Inventory: docs/design/2026-08-portal-redesign/BUILD-NOTES-instructor-classic-retirement.md -->
     <div class="p-sheet-rule" aria-hidden="true"></div>
     <!-- Calendar subscriptions (calendar-subscribe.js): Google / Apple / Outlook. -->
     <div data-cal-subscribe></div>
@@ -191,12 +229,52 @@
   </button>
 </div>
 
+<!-- The instructor handbook: the academy's own wording, carried verbatim from the
+     retired classic dashboard. Inert until the Handbook screen paints it. -->
+<template id="handbookTpl">
+<p class="p-caption">Effective 28 August 2025 · By accepting your role, you agreed to uphold every provision in this Handbook.</p>
+<details class="s-hb" open>
+<summary><span><span class="s-hb-part">Part I</span> Your Role &amp; Teaching Model</span><i class="fa-solid fa-chevron-right s-hb-chev" aria-hidden="true"></i></summary>
+<div class="s-hb-body"><p>MAM Academy uses a <strong>Student-Led Guided Learning Model</strong>. You serve primarily as a <strong>facilitator, coach, mentor and academic guide</strong> — not the primary presenter or lecturer.</p>
+<div class="s-hb-stats"><div class="s-hb-stat"><span class="s-hb-n">70%</span><span class="s-hb-l">Student-led time<br>you facilitate</span></div><div class="s-hb-stat"><span class="s-hb-n">30%</span><span class="s-hb-l">Your guidance,<br>corrections &amp; coaching</span></div></div>
+<ul class="s-hb-list"><li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span><strong>Orientation session:</strong> You deliver the first session of each course — covering learning objectives, course structure, assessment methods and expectations.</span></li>
+<li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span><strong>Subsequent sessions:</strong> Students are expected to have studied the assigned module independently. They take primary responsibility for presenting, demonstrating, explaining, discussing or performing it. You guide, correct and coach throughout.</span></li>
+<li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Sessions are designed to: assess student understanding, encourage peer learning, provide supervised practice, identify misconceptions and learning gaps, deliver critique and coaching, and build communication, confidence and creativity.</span></li>
+<li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Students may request clarification via the portal, email, or brief follow-up sessions of approximately <strong>20–30 minutes</strong> — subject to your availability and Academy guidelines.</span></li>
+<li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Students who arrive unprepared may have their eligibility for assessments, public performances, exhibitions or certification affected. You are expected to uphold this standard.</span></li>
+</ul>
+<div class="s-hb-note"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i><strong>Theory courses:</strong> Students submit written summaries at least 48 hours before class. Review submissions and use them to structure the session discussion.</div></div></details>
+<details class="s-hb" open>
+<summary><span><span class="s-hb-part">Part VII</span> Your Responsibilities</span><i class="fa-solid fa-chevron-right s-hb-chev" aria-hidden="true"></i></summary>
+<div class="s-hb-body"><ul class="s-hb-list"><li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Demonstrate professionalism in all Academy interactions</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Mentor students fairly, without bias or favouritism</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Provide academic guidance appropriate to each student's level</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Assess work objectively and provide constructive feedback</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Maintain appropriate records (attendance, marks, lesson notes)</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Encourage independent learning as a core professional skill</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Uphold Academy values in all conduct inside and outside sessions</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Protect the reputation and standards of MAM Academy</span></li>
+</ul></div></details>
+<details class="s-hb">
+<summary><span><span class="s-hb-part">Student Policy</span> What Students Are Required to Do</span><i class="fa-solid fa-chevron-right s-hb-chev" aria-hidden="true"></i></summary>
+<div class="s-hb-body"><p>Understanding student obligations helps you set and enforce the right expectations.</p>
+<ul class="s-hb-list"><li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Arrive having studied the assigned module — sessions are not for first introductions to new content</span></li>
+<li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Maintain a minimum of <strong>75% attendance</strong> across all contact sessions, rehearsals, workshops and assessments</span></li>
+<li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Complete all assignments by stated deadlines — repeated failure triggers graduated corrective measures (verbal warning → ₦500 fine → ₦1,000 fine → suspension)</span></li>
+<li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Use the Student Portal regularly and act on Academy communications</span></li>
+<li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Maintain honesty — AI and online tools are permitted as learning aids, but all submitted work and performances must reflect the student's own competence</span></li>
+</ul>
+<div class="s-hb-note is-warn"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>Students who consistently ignore instructions or refuse to comply with Academy procedures may be excluded from public performances, concerts, exhibitions, recitals, graduation events and certification exercises.</div></div></details>
+</template>
+
 <script src="/assets/js/config.js?v=20261128v"></script>
 <script src="/assets/js/portal.js?v=20261128u"></script>
 <script src="/assets/js/media-upload.js?v=20261120a"></script>
 <script src="/assets/js/portal-spaces.js?v=20261129le"></script>
 <script src="/assets/js/portal-growth.js?v=20261120a"></script>
-<script src="/assets/js/portal-instructor.js?v=20261128u"></script>
+<!-- Self-hosted QR generator (MIT, qrcodejs) for the session check-in code. -->
+<script src="/assets/js/vendor/qrcode.min.js?v=20260705a" defer></script>
+<script src="/assets/js/portal-instructor.js?v=20261130ic"></script>
 <script src="/assets/js/calendar-subscribe.js?v=20261123a"></script>
 </body>
 </html>

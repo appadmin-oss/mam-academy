@@ -1746,3 +1746,43 @@
 [data-portal="v2"] .gr-line i { width: 18px; color: var(--accent-text); }
 [data-portal="v2"] .gr-goal { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--rule); }
 [data-portal="v2"] .gr-goal .p-row-main { flex: 1 1 60%; display: flex; flex-direction: column; gap: 4px; }
+
+/* ── Instructor: the screens rebuilt from the retired classic dashboard (2026-11-30) ──
+   Classes, one class, one session, the check-in code, Assignments, Hand-ins,
+   Gradebook, Analytics, Notices, Account, a student's record and the Handbook
+   (which reuses the student handbook's `.s-hb` set). Shared components first;
+   only what is new is named here. No rule renders a composite mark — the
+   payloads do not carry one (BUILD-NOTES-instructor-classic-retirement.md). */
+[data-portal="v2"] .i-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+[data-portal="v2"] .i-pair > .p-field { min-width: 0; }
+@media (max-width: 359px) { [data-portal="v2"] .i-pair { grid-template-columns: 1fr; } }
+[data-portal="v2"] .i-days { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+[data-portal="v2"] .i-days legend { width: 100%; margin-bottom: 6px; font: 700 12px var(--font-ui); color: var(--text-2); }
+[data-portal="v2"] .i-days > label.p-check { display: flex; margin: 0; min-width: 64px; font: 400 15px var(--font-ui); color: var(--text); }
+[data-portal="v2"] .i-plan:empty { display: none; }
+[data-portal="v2"] .i-plan { margin: 4px 0 12px; padding: 12px 14px; border-radius: var(--radius-control); background: var(--quiet); }
+[data-portal="v2"] .i-plan-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
+[data-portal="v2"] .i-plan-list li { display: flex; gap: 10px; align-items: baseline; font: 400 14px/1.4 var(--font-ui); color: var(--text); }
+[data-portal="v2"] .i-plan-list li.is-clash .p-caption { color: var(--warn); font-weight: 600; }
+[data-portal="v2"] .i-plan-list li.is-exists, [data-portal="v2"] .i-plan-list li.is-closed { color: var(--text-3); }
+[data-portal="v2"] .i-fold > summary { cursor: pointer; display: list-item; padding: 11px 0; }
+[data-portal="v2"] details.p-card.i-fold[open] > summary { margin-bottom: 10px; }
+[data-portal="v2"] .i-pad { padding: 4px 18px 16px; }
+[data-portal="v2"] .i-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A row whose main part opens a screen and which also carries a second
+   control: the opener is a real button, full height, with the row's type. */
+[data-portal="v2"] button.i-rowbtn {
+  flex: 1 1 55%; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; color: inherit;
+}
+[data-portal="v2"] .i-marks-list { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; }
+[data-portal="v2"] .i-marks-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font: 400 14px/1.45 var(--font-ui); color: var(--text-2); }
+[data-portal="v2"] .i-mark .p-row-main details { margin-top: 4px; }
+[data-portal="v2"] .i-dims { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0 12px; margin-top: 10px; }
+[data-portal="v2"] .i-arr .p-bar { margin-top: 4px; }
+/* The check-in code: a white square however dark the page, because a phone
+   camera reads dark-on-light, and capped so it fits a 390 screen with margin. */
+[data-portal="v2"] .i-qr { display: grid; justify-items: center; gap: 12px; text-align: center; }
+[data-portal="v2"] .i-qr-img { display: block; width: min(320px, 100%); height: auto; padding: 14px; background: #FFFFFF; border-radius: var(--radius-card); image-rendering: pixelated; }
+[data-portal="v2"] .i-qr-url { max-width: 100%; overflow-wrap: anywhere; }
+[data-portal="v2"] summary.p-link { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; font: 600 14px var(--font-ui); color: var(--accent-text); }

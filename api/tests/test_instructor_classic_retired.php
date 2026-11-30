@@ -155,6 +155,8 @@ foreach (['feedback.php', 'markers.php', 'feedback-draft.php', 'marking-sheet.ph
     t_ok(strpos((string) file_get_contents(MAM_API_ROOT . '/routes/instructor/' . $IC_f), 'mam_iportal_may_mark(') !== false,
         "instructor/$IC_f asks the ONE marking rule");
 }
+t_ok(str_contains($IC_js, 'data-sheet-mark="') && str_contains($IC_js, "renderGrade("),
+    'a hand-in is marked on the existing audio-only marking sheet, not a form of its own');
 
 t_group('classic retired — Gradebook: the marks they gave, and an outcome — never a composite');
 
@@ -183,6 +185,7 @@ t_group('classic retired — Analytics: formative only, ordered by name, no chil
 
 $IC_an = mam_iportal_analytics($IC_L);
 t_eq($IC_an['notice'], MAM_ANALYTICS_INSTRUCTOR_NOTICE, 'the formative-only sentence travels with the figures');
+t_ok(str_contains($IC_js, 'd.notice') && str_contains($IC_js, 'function renderAnalytics'), '…and the screen prints it');
 t_ok(!array_key_exists('at_risk', $IC_an) && !preg_match('/at_risk|Ada Okafor/', json_encode($IC_an)),
     'no child is named or counted "at risk"');
 t_ok(count($IC_an['cohorts']) === 1 && array_key_exists('avg_mastery', $IC_an['cohorts'][0]) && $IC_an['cohorts'][0]['avg_mastery'] === null
@@ -229,3 +232,140 @@ $IC_hs2 = mam_iportal_session($IC_L, $IC_held);
 t_eq(count($IC_hs2['reports']['students']), 2, 'the session carries a report form per student');
 t_ok(!preg_match('/email/i', json_encode($IC_hs2['reports'])), '…by name only');
 
+/* ── 2 · Inventory: every classic API call is carried or deliberately dropped ── */
+
+t_group('classic retired — every API call the classic dashboard made is accounted for');
+
+/* The complete list of calls the classic page made, captured from the file at
+   HEAD before it was replaced (`grep API.request` + the shared kit's session
+   list + the two pages it linked). Each is answered by WHERE v2 now does it: a
+   string the v2 app sends, a lib function a v2 read provider calls, or a link
+   in the v2 markup. */
+$IC_carried = [
+    'auth/change-password'            => ['js',   "'auth/change-password'"],
+    'auth/sessions'                   => ['js',   "'auth/sessions'"],
+    'auth/revoke-session'             => ['js',   "'auth/revoke-session'"],
+    'auth/revoke-others'              => ['js',   "'auth/revoke-others'"],
+    'instructor/analytics'            => ['lib',  'mam_analytics2_instructor_cohorts('],
+    'instructor/announce'             => ['js',   "'instructor/announce'"],
+    'instructor/assess'               => ['js',   "'instructor/assess'"],
+    'instructor/assessments'          => ['lib',  'mam_lms_enrollment_assessments('],
+    'instructor/assignment'           => ['js',   "'instructor/assignment'"],
+    'instructor/assignment-delete'    => ['js',   "'instructor/assignment-delete'"],
+    'instructor/clock'                => ['js',   "'instructor/clock'"],
+    'instructor/curriculum'           => ['js',   "'instructor/curriculum'"],
+    'instructor/drive-upload'         => ['js',   "'instructor/drive-upload'"],
+    'instructor/earnings'             => ['lib',  'mam_wallet_history('],
+    'instructor/feedback'             => ['js',   "'instructor/feedback'"],
+    'instructor/gradebook'            => ['lib',  'mam_lms_instructor_gradebook('],
+    'instructor/lesson-record'        => ['js',   "'instructor/lesson-record'"],
+    'instructor/markers'              => ['js',   "'instructor/markers'"],
+    'instructor/module'               => ['js',   "'instructor/module'"],
+    'instructor/preclass'             => ['js',   "'instructor/preclass'"],
+    'instructor/progress-report'      => ['js',   "'instructor/progress-report'"],
+    'instructor/resource'             => ['js',   "'instructor/resource'"],
+    'instructor/rubrics'              => ['js',   "'instructor/rubrics'"],
+    'instructor/session-attendance'   => ['js',   "'instructor/session-attendance'"],
+    'instructor/session-attendance-qr'=> ['js',   "'instructor/session-attendance-qr"],
+    'instructor/sessions'             => ['js',   "'instructor/sessions'"],
+    'instructor/student'              => ['lib',  'function mam_iportal_record('],
+    'instructor/submissions'          => ['lib',  'function mam_iportal_handins('],
+    'instructor/update-profile'       => ['js',   "'instructor/update-profile'"],
+    '/scan'                           => ['html', 'href="/scan"'],
+    '/studio'                         => ['html', 'href="/studio"'],
+];
+/* Deliberate drops. Each has its reason in the build notes, under its name. */
+$IC_dropped = [
+    'instructor/dashboard'      => 'one request per screen',
+    'instructor/feedback-draft' => 'an AI-written comment on a performance',
+];
+foreach ($IC_carried as $IC_call => [$IC_where, $IC_needle]) {
+    $IC_hay = $IC_where === 'js' ? $IC_js : ($IC_where === 'lib' ? $IC_lib : $IC_html);
+    t_ok(strpos($IC_hay, $IC_needle) !== false, "classic '$IC_call' is carried by the v2 $IC_where ($IC_needle)");
+}
+t_ok($IC_doc !== '', 'the inventory is written down');
+foreach ($IC_dropped as $IC_call => $IC_why) {
+    t_ok(strpos($IC_doc, $IC_call) !== false && stripos($IC_doc, $IC_why) !== false,
+        "classic '$IC_call' is DROPPED on purpose, and the build notes say why ($IC_why)");
+    t_ok(strpos($IC_js, "'" . $IC_call . "'") === false, "…and the v2 app does not call it");
+}
+t_eq(array_values(array_intersect(array_keys($IC_carried), array_keys($IC_dropped))), [], 'no call is both carried and dropped');
+foreach (['week grid', 'Google Calendar', 'roster CSV', 'pin', 'at-risk', 'Accept selected', 'grade letter', 'notification bell', 'command palette'] as $IC_d) {
+    t_ok(stripos($IC_doc, $IC_d) !== false, "the classic '$IC_d' is accounted for in the build notes");
+}
+
+/* ── 3 · The redirect map ──────────────────────────────────────────────────── */
+
+t_group('classic retired — old #tab links land on the screen that carries them');
+
+$IC_tabs = ['overview', 'classes', 'sessions', 'preclass', 'students', 'assignments', 'gradebook',
+            'analytics', 'attendance', 'earnings', 'announce', 'account', 'handbook'];
+t_eq(count($IC_tabs), 13, 'the classic dashboard had thirteen tabs');
+preg_match('/var LEGACY_HASH = \{(.*?)\};/s', $IC_js, $IC_m);
+t_ok(!empty($IC_m[1]), 'the v2 app carries ONE legacy-hash map');
+preg_match_all("/(\w+): '(\w+)'/", $IC_m[1] ?? '', $IC_pairs, PREG_SET_ORDER);
+$IC_map = [];
+foreach ($IC_pairs as $IC_p) $IC_map[$IC_p[1]] = $IC_p[2];
+preg_match('/var SCREENS = \{(.*?)\};/s', $IC_js, $IC_sm);
+preg_match_all('/(\w+): render\w+/', $IC_sm[1] ?? '', $IC_routed);
+foreach ($IC_tabs as $IC_t) {
+    t_ok(isset($IC_map[$IC_t]), "classic #$IC_t has a v2 destination");
+    t_ok(isset($IC_map[$IC_t]) && in_array($IC_map[$IC_t], $IC_routed[1], true),
+        "…and #$IC_t → " . ($IC_map[$IC_t] ?? '?') . ' is a screen the router renders');
+    t_ok(strpos($IC_doc, '#' . $IC_t) !== false, "the inventory lists #$IC_t");
+}
+t_ok(str_contains($IC_js, 'function resolveHash(name)') && substr_count($IC_js, 'resolveHash(parts[0])') === 2,
+    'both the boot and hashchange resolve an old tab name');
+foreach (['classes', 'cohort', 'session', 'qr', 'assignments', 'handins', 'gradebook', 'grades', 'analytics', 'notices', 'account', 'record', 'handbook'] as $IC_s) {
+    t_ok(in_array($IC_s, $IC_routed[1], true), "the app renders '$IC_s'");
+}
+foreach (['classes', 'assignments', 'notices', 'gradebook', 'analytics', 'account', 'handbook'] as $IC_s) {
+    t_ok(str_contains($IC_html, 'data-screen="' . $IC_s . '"'), "'$IC_s' is reachable from the More sheet, not only by URL");
+}
+t_ok(str_contains($IC_html, '<template id="handbookTpl">') && str_contains($IC_html, 'Student-Led Guided Learning Model'),
+    'the handbook is the academy\'s own wording, painted from an inert <template>');
+
+// The page itself: forwards the hash, keeps no copy of the map, carries nothing else.
+t_ok(str_contains($IC_page, "location.replace('/portal/instructor/'"), 'classic.html forwards to the v2 portal');
+t_ok(str_contains($IC_page, 'location.hash'), '…carrying the old #tab with it');
+t_ok(!preg_match('/gradebook\s*:\s*[\'"]gradebook/', $IC_page), '…without a second copy of the map');
+t_ok(str_contains($IC_page, 'http-equiv="refresh"'), 'and still lands somewhere with JavaScript off');
+t_ok(strlen($IC_page) < 3000, 'the retired page is a redirect, not a dashboard');
+t_ok(!str_contains($IC_page, 'portal.css') && !str_contains($IC_page, 'API.request'), 'it loads no legacy palette and calls no API');
+
+/* ── 4 · Nothing links to the retired page ───────────────────────────────── */
+
+t_group('classic retired — no link to it remains');
+
+t_ok(!preg_match('#href="[^"]*classic#', $IC_html) && !str_contains($IC_html, 'Everything else'),
+    'the v2 More sheet has no "Everything else" link');
+$IC_hits = [];
+$IC_it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($IC_root, FilesystemIterator::SKIP_DOTS));
+foreach ($IC_it as $IC_f) {
+    $IC_p = str_replace('\\', '/', $IC_f->getPathname());
+    if (!preg_match('/\.(php|js|html|cjs)$/', $IC_p)) continue;
+    if (preg_match('#/(\.git|node_modules|vendor|docs|api/tests|api/storage|api/logs)/#', $IC_p)) continue;
+    if (str_ends_with($IC_p, '/portal/instructor/classic.html')) continue;
+    $IC_c = (string) @file_get_contents($IC_p);
+    if (!preg_match('#instructor/classic(\.html)?#', $IC_c)) continue;
+    foreach (preg_split('/\R/', $IC_c) as $IC_line) {
+        if (preg_match('#(href|location|url|link)[^\n]{0,40}instructor/classic#i', $IC_line)) $IC_hits[] = substr($IC_p, strlen($IC_root) + 1);
+    }
+}
+t_eq(array_values(array_unique($IC_hits)), [], 'no page, email or script links to /portal/instructor/classic');
+t_eq($IC_map['attendance'] ?? null, 'register', 'an old /portal/instructor/#attendance opens the register');
+t_ok(str_contains((string) file_get_contents($IC_root . '/scan.php'), '/portal/instructor/#register'),
+    'the door scanner links the v2 register, not the classic tab name');
+
+t_group('classic retired — the write discipline on the new screens');
+
+t_ok(str_contains($IC_js, "if (btn && document.contains(btn)) inlineErr(btn, msg); else toast(msg, 'bad');"),
+    'a failed write is written BESIDE the control that failed');
+t_ok(str_contains($IC_js, "el.setAttribute('role', 'alert');"), '…as an alert, which does not time out');
+t_ok(str_contains($IC_js, "field.setAttribute('aria-invalid', 'true');"), '…and the field to fix is marked invalid and focused');
+t_ok(substr_count($IC_js, 'errSlot()') >= 15, 'each form carries its own error slot');
+t_ok(substr_count($IC_js, 'data-err-host novalidate') >= 15, '…and is a real <form>, so Enter submits from any field');
+t_ok(!preg_match('/\.style\s*\.\s*\w+\s*=|setProperty\s*\(/', $IC_js), 'no style is written from JavaScript');
+t_ok(str_contains($IC_js, "if (cv) img = '<img class=\"i-qr-img\" src=\"' + cv.toDataURL("),
+    'the check-in code is drawn off-page and shown as our own <img> — the QR library\'s inline styling never reaches the page');
+t_ok(!str_contains($IC_js, 'data-qr="'), 'Home\'s QR button opens the check-in screen (it had no handler at all)');

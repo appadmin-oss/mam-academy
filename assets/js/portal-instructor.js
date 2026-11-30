@@ -125,8 +125,67 @@
     }).catch(function (err) {
       S.busy = false;
       if (btn) { btn.disabled = false; btn.innerHTML = label; }
-      toast((P.errText ? P.errText(err, 'That did not save.') : 'That did not save.'), 'bad');
+      var code = err && err.body ? (err.body.error || '') : '';
+      var msg = (P.errText ? P.errText(err, WORDS[code] || 'That did not save.') : 'That did not save.');
+      if (WORDS[code] && !(err && err.body && err.body.message)) msg = WORDS[code];
+      /* A failure is written BESIDE the control that failed when that control
+         is still on the page — a toast at the foot of the screen is a long way
+         from the field an instructor has to fix. The toast is the fallback. */
+      if (btn && document.contains(btn)) inlineErr(btn, msg); else toast(msg, 'bad');
     });
+    if (btn) inlineErr(btn, '');
+  }
+
+  /* What this portal's own refusals MEAN, for the codes the shared translator
+     (P.errText) does not know. The refusal is the server's; this only says it
+     in a sentence an instructor can act on. A refusal that arrives with its own
+     `message` (the announcement screen's "Not posted — …") keeps it. */
+  var WORDS = {
+    invalid_current_password: 'That is not your current password.',
+    weak_password: 'The new password needs at least 8 characters.',
+    has_submissions: 'Somebody has handed this in, so it stays.',
+    cohort_empty: 'Nobody is enrolled in that class yet.',
+    not_clocked_in: 'Clock in first, then clock out.',
+    invalid_url: 'A link has to start with https://',
+    comment_required: 'Write the note first.',
+    type_not_found: 'Choose a component.',
+    drive_disabled: 'File upload is not switched on — paste a link instead.',
+    upload_failed: 'That file did not upload. Try a smaller file, or paste a link.',
+    student_not_in_session: 'That student is not in this class any more.',
+    title_required: 'Give it a title.',
+    criteria_required: 'Add at least one criterion.'
+  };
+
+  /**
+   * An error beside the control, announced (`role="alert"`, which does not
+   * time out). It goes into the nearest `[data-err-host]`'s own `.p-err` if the
+   * markup put one there (a form's), or into one made for the purpose after
+   * the control's container. `field` — the input to fix — gets `aria-invalid`
+   * and focus; with no field, the control keeps focus. An empty message clears.
+   */
+  var errSeq = 0;
+  function inlineErr(btn, msg, field) {
+    if (!btn) return;
+    var host = btn.closest('[data-err-host]') || btn.parentNode;
+    if (!host) return;
+    var el = host.querySelector('.p-err');
+    if (!el) {
+      if (!msg) return;
+      el = document.createElement('p');
+      el.className = 'p-err';
+      host.appendChild(el);
+    }
+    if (!el.id) el.id = 'ierr-' + (++errSeq);
+    el.setAttribute('role', 'alert');
+    el.textContent = msg || '';
+    el.hidden = !msg;
+    if (msg) btn.setAttribute('aria-describedby', el.id); else btn.removeAttribute('aria-describedby');
+    Array.prototype.forEach.call(host.querySelectorAll('[aria-invalid="true"]'), function (x) { x.removeAttribute('aria-invalid'); });
+    if (msg && field) {
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', el.id);
+      field.focus();
+    }
   }
 
   /* ⚠️ Focus moves on the PAINT, not on the navigation — every screen here
@@ -187,7 +246,7 @@
           + '<div class="i-next-acts">'
           + '<button type="button" class="is-wide" data-screen="register" data-session="' + esc(n.id) + '">'
           + (n.register_taken ? 'Open the register' : 'Take the register') + '</button>'
-          + '<button type="button" class="is-icon" data-qr="' + esc(n.id) + '" aria-label="Show the check-in QR code">'
+          + '<button type="button" class="is-icon" data-screen="qr" data-arg="' + esc(n.id) + '" aria-label="Show the check-in QR code">'
           + '<i class="fa-solid fa-qrcode" aria-hidden="true"></i></button>'
           + '</div></section>';
       } else {
@@ -196,7 +255,7 @@
 
       var acts = d.actions || [];
       if (acts.length) {
-        var overdue = acts.filter(function (a) { return Number(a.overdue_days) > 0; }).length;
+        var overdue = acts.filter(function (a) { return !!a.overdue || Number(a.overdue_days) > 0; }).length;
         html += '<section class="p-card is-flush' + (overdue ? ' is-urgent' : '') + '">'
           + '<div class="p-card-head p-line">'
           + '<span class="p-label">Action required</span>'
@@ -229,18 +288,21 @@
      when there is not — a control that looks tappable and does nothing is how a
      queue stops being believed. */
   function actionRow(a) {
-    var to = { marking: 'marking', teachbacks: 'teachbacks', report: 'report', reschedule: null, makeup: null }[a.kind];
-    var late = Number(a.overdue_days) > 0;
-    var age = a.overdue_days != null
-      ? (late ? a.overdue_days + 'd late' : 'Today')
-      : '';
-    var inner = '<i class="fa-solid fa-' + (late ? 'circle-exclamation' : (a.kind === 'report' ? 'file-pen' : 'clock'))
-      + ' p-row-ico' + (late ? ' is-bad' : (a.kind === 'report' ? ' is-warn' : '')) + '" aria-hidden="true"></i>'
+    /* The provider says where each row goes (`screen`, and `arg` for one
+       session); this file does not keep its own kind→screen table any more. */
+    var to = a.screen && SCREENS[a.screen] ? a.screen : null;
+    var late = !!a.overdue || Number(a.overdue_days) > 0;
+    var age = a.overdue ? 'Overdue'
+      : (a.days != null ? (Number(a.days) > 0 ? a.days + 'd waiting' : 'Today') : '');
+    var ico = a.kind === 'password' ? 'key' : (a.kind === 'progress' ? 'file-pen' : (a.kind === 'report' ? 'file-pen' : 'clock'));
+    var inner = '<i class="fa-solid fa-' + (late ? 'circle-exclamation' : ico)
+      + ' p-row-ico' + (late ? ' is-bad' : (a.kind === 'report' || a.kind === 'progress' || a.kind === 'password' ? ' is-warn' : '')) + '" aria-hidden="true"></i>'
       + '<span class="p-row-main"><span class="p-title">' + esc(a.label || '') + '</span>'
       + (a.detail ? '<span class="p-caption">' + esc(a.detail) + '</span>' : '') + '</span>'
       + (age ? '<span class="p-caption ' + (late ? 'p-bad p-strong' : '') + '">' + esc(age) + '</span>' : '');
     return to
-      ? '<button type="button" class="p-row' + (late ? ' is-bad-bg' : '') + '" data-screen="' + esc(to) + '">' + inner + '</button>'
+      ? '<button type="button" class="p-row' + (late ? ' is-bad-bg' : '') + '" data-screen="' + esc(to) + '"'
+        + (a.arg != null ? ' data-arg="' + esc(a.arg) + '"' : '') + '>' + inner + '</button>'
       : '<div class="p-row' + (late ? ' is-bad-bg' : '') + '">' + inner + '</div>';
   }
 
@@ -580,9 +642,27 @@
         }).join('') + '</div>'
         + '<div class="p-field p-gap-t"><label for="tbNote">Your reply</label>'
         + '<textarea id="tbNote" rows="3" placeholder="One sentence back — what to say differently next time"></textarea></div>'
-        + '<button type="button" class="p-action p-primary p-gap-t" id="tbSend">Send and open the next</button>'
+        /* The six areas the classic review scored, 1–5 and each optional —
+           formative like the verdict, never part of the band. */
+        + '<details class="i-fold p-gap-t"><summary class="p-title">Score the six areas (optional)</summary><div class="i-dims">'
+        + (d.dimensions || []).map(function (dm) {
+          return '<div class="p-field"><label for="tbd_' + esc(dm) + '">' + esc(words(dm)) + '</label><select id="tbd_' + esc(dm) + '" data-dim="' + esc(dm) + '">'
+            + '<option value="">—</option>' + [1, 2, 3, 4, 5].map(function (n) { return '<option value="' + n + '">' + n + ' of 5</option>'; }).join('') + '</select></div>';
+        }).join('') + '</div></details>'
+        + '<div data-err-host><button type="button" class="p-action p-primary p-gap-t" id="tbSend">Send and open the next</button>' + errSlot() + '</div>'
         + '<p class="p-meta p-gap-t">' + esc(d.notice) + '</p>'
         + '</section>'
+        /* Where the student is on the lesson itself — the classic review's
+           module status, mastery and carry-forward (instructor/module). */
+        + (first.lesson_id ? '<form class="p-card" data-form="module" data-lesson="' + esc(first.lesson_id) + '" data-student="' + esc(first.student_id) + '" data-err-host novalidate>'
+          + '<h2 class="p-title">Where ' + esc(String(first.student_name || 'they').split(' ')[0]) + ' is on this lesson</h2>'
+          + '<div class="i-pair"><div class="p-field"><label for="mdStatus">Status</label><select id="mdStatus" name="status">'
+          + (d.module_statuses || []).map(function (st) { return '<option value="' + esc(st) + '">' + esc(words(st)) + '</option>'; }).join('') + '</select></div>'
+          + '<div class="p-field"><label for="mdMastery">Mastery % (optional)</label><input id="mdMastery" name="mastery" type="number" min="0" max="100" inputmode="numeric"></div></div>'
+          + errSlot()
+          + '<button type="submit" class="p-action p-outline">Save the status</button>'
+          + '<div class="i-pair p-gap-t"><div class="p-field"><label for="mdWeek">Carry it forward to week (optional)</label><input id="mdWeek" name="week" type="number" min="1" max="24" inputmode="numeric"></div></div>'
+          + '<button type="submit" class="p-action p-outline" data-carry="1">Carry it forward</button></form>' : '')
         + (q.length > 1 ? '<section class="p-card is-flush"><div class="p-rows">'
             + q.slice(1).map(function (t) {
               return '<div class="p-row"><span class="p-avatar is-sm" aria-hidden="true">' + esc(initials(t.student_name)) + '</span>'
@@ -741,7 +821,8 @@
       var html = backTo('students', 'Students') + h1((d.student && d.student.name) || 'Student', 'Lessons on the courses you teach them')
         + '<div class="p-actions p-gap-t"><button type="button" class="p-outline" data-screen="growth" data-student="' + esc(studentId) + '"><i class="fa-solid fa-arrow-trend-up" aria-hidden="true"></i> Growth, practice and goals</button>'
         + '<button type="button" class="p-outline" data-screen="incidents" data-student="' + esc(studentId) + '"><i class="fa-solid fa-kit-medical" aria-hidden="true"></i> Incidents</button>'
-        + '<button type="button" class="p-outline" data-screen="collect" data-student="' + esc(studentId) + '"><i class="fa-solid fa-person-walking-arrow-right" aria-hidden="true"></i> Who may collect them</button></div>';
+        + '<button type="button" class="p-outline" data-screen="collect" data-student="' + esc(studentId) + '"><i class="fa-solid fa-person-walking-arrow-right" aria-hidden="true"></i> Who may collect them</button>'
+        + '<button type="button" class="p-outline" data-screen="record" data-student="' + esc(studentId) + '"><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> Attendance record</button></div>';
       var cs = d.courses || [];
       if (!cs.length) { paint(html + empty('book-open', 'No published lessons on the courses you teach them yet.')); return; }
       var lv = d.levels || [];
@@ -918,13 +999,908 @@
     }).catch(function (err) { paint(h1('Collection') + empty('triangle-exclamation', errOf(err, 'Could not load the collectors.'))); });
   }
 
+  /* ═══════════════════════════════════════════════════════════════════════════
+     The screens rebuilt from the RETIRED classic dashboard (2026-11-30)
+
+     `portal/instructor/classic.html` now only forwards (LEGACY_HASH below maps
+     its old `#tab` links). Each screen reads ONE provider
+     (`GET /api/instructor/portal?screen=…`, instructor-portal.php) and writes
+     through the routes the classic page always used. Forms are real <form>s,
+     so Enter submits from any field; a failure is written beside the form
+     (`inlineErr`), never only in a toast. No style attribute, none from here.
+     Inventory: docs/design/2026-08-portal-redesign/BUILD-NOTES-instructor-classic-retirement.md
+     ═══════════════════════════════════════════════════════════════════════ */
+
+  function errSlot() { return '<p class="p-err" role="alert" hidden></p>'; }
+  function fld(id, label, control, hint) {
+    return '<div class="p-field"><label for="' + id + '">' + esc(label) + '</label>' + control
+      + (hint ? '<p class="p-caption">' + esc(hint) + '</p>' : '') + '</div>';
+  }
+  function notice(text, tone, icon) {
+    return '<div class="p-notice' + (tone ? ' is-' + tone : '') + '"><i class="fa-solid fa-' + (icon || 'circle-info') + '" aria-hidden="true"></i><span>' + esc(text) + '</span></div>';
+  }
+  function whenOf(v) { return v ? [fmtDate(v), fmtTime(v)].filter(Boolean).join(' · ') : 'Not scheduled yet'; }
+  function words(s) { s = String(s || ''); return s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ') : ''; }
+  function fval(f, name) { var el = f.elements[name]; return el ? String(el.value || '').trim() : ''; }
+  function fel(f, name) { return f.elements[name] || null; }
+  function mmss(sec) { sec = Math.max(0, Math.floor(Number(sec) || 0)); var m = Math.floor(sec / 60), r = sec % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
+  function pctN(v) { var n = Math.round(Number(v) || 0); return Math.max(0, Math.min(100, n)); }
+  var KINDS = { 'class': 'Class', revision: 'Revision', exam: 'Exam', makeup: 'Make-up' };
+  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var STATUS_WORD = { scheduled: 'Scheduled', held: 'Held', cancelled: 'Cancelled' };
+
+  /* ── Classes ───────────────────────────────────────────────────────────── */
+
+  function renderClasses() {
+    paint(loading('Loading your classes…'));
+    screenReq('classes').then(function (d) {
+      var cs = d.cohorts || [], cv = d.covers || [];
+      var sub = cs.length
+        ? 'You teach ' + cs.length + ' ' + plural(cs.length, 'class', 'classes') + ' with ' + d.students + ' ' + plural(Number(d.students), 'student', 'students') + '.'
+        : (cv.length ? 'You are covering sessions only.' : 'No classes are assigned to you yet. The office assigns them.');
+      var html = h1('Classes', sub) + '<div class="p-stack">';
+      if (cs.length) {
+        html += '<section class="p-card is-flush"><div class="p-rows">' + cs.map(function (c) {
+          var cap = [ [c.course_name, c.level_name].filter(Boolean).join(' · '), c.mode_label,
+                      c.students + ' ' + plural(Number(c.students), 'student', 'students') + (c.capacity ? ' of ' + c.capacity : ''),
+                      c.next_at ? 'next ' + fmtDate(c.next_at) : null ].filter(Boolean).join(' · ');
+          return '<button type="button" class="p-row is-tall" data-screen="cohort" data-arg="' + esc(c.id) + '">'
+            + '<span class="p-row-main"><span class="p-title">' + esc(c.title) + '</span><span class="p-caption">' + esc(cap) + '</span></span>'
+            + (c.role && c.role !== 'lead' ? '<span class="p-chip">' + esc(c.role === 'assistant' ? 'Assistant' : 'Cover') + '</span>' : '')
+            + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>';
+        }).join('') + '</div></section>';
+      }
+      if (cv.length) {
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Sessions you cover</span></div><div class="p-rows">'
+          + cv.map(function (s) {
+            return '<button type="button" class="p-row" data-screen="session" data-arg="' + esc(s.id) + '">'
+              + '<span class="p-row-main"><span class="p-title">' + esc(s.title || s.cohort_title || 'Session') + '</span>'
+              + '<span class="p-caption">' + esc([s.cohort_title, whenOf(s.scheduled_at), s.room].filter(Boolean).join(' · ')) + '</span></span>'
+              + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>';
+          }).join('') + '</div></section>'
+          + '<p class="p-meta">You cover these sessions only — the class\'s timetable stays with its teachers.</p>';
+      }
+      if (!cs.length && !cv.length) html += empty('chalkboard-user', 'Nothing to show yet.');
+      html += '<div class="p-actions"><a class="p-outline" href="/scan"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> Take the register at the door</a></div>';
+      paint(html + '</div>');
+    }).catch(function (err) { paint(h1('Classes') + empty('triangle-exclamation', errOf(err, 'Could not load your classes.'))); });
+  }
+
+  /* ── One class: its timetable, one session or a series, the syllabus ──── */
+
+  function sessionRow(s) {
+    var cap = [whenOf(s.scheduled_at), s.room, KINDS[s.kind] && s.kind !== 'class' ? KINDS[s.kind] : null,
+               s.cover_name ? 'cover: ' + s.cover_name : null,
+               s.status !== 'scheduled' ? STATUS_WORD[s.status] || s.status : null,
+               s.status === 'held' ? (Number(s.marked) ? s.marked + ' marked' : 'register not taken') : null].filter(Boolean).join(' · ');
+    return '<button type="button" class="p-row" data-screen="session" data-arg="' + esc(s.id) + '">'
+      + '<span class="p-row-main"><span class="p-title">' + esc(s.title || 'Session') + '</span><span class="p-caption">' + esc(cap) + '</span></span>'
+      + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>';
+  }
+
+  function renderCohort(id) {
+    S.cohortId = Number(id) || S.cohortId;
+    paint(loading('Loading the class…'));
+    screenReq('cohort', '&id=' + encodeURIComponent(S.cohortId || '')).then(function (d) {
+      var c = d.cohort || {}, f = d.fill;
+      var kinds = d.kinds || KINDS;
+      var kindOpts = Object.keys(kinds).map(function (k) { return '<option value="' + esc(k) + '">' + esc(kinds[k]) + '</option>'; }).join('');
+      var html = backTo('classes', 'Classes')
+        + h1(c.title || 'Class', [[c.course_name, c.level_name].filter(Boolean).join(' · '), c.mode_label].filter(Boolean).join(' · '))
+        + '<div class="p-stack">';
+      if (f) html += '<p class="p-caption">' + esc(f.enrolled + ' enrolled' + (f.capacity ? ' of ' + f.capacity + ' places' : '') + (f.waiting ? ' · ' + f.waiting + ' waiting' : '')) + '</p>';
+
+      html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Coming up</span></div>'
+        + ((d.upcoming || []).length ? '<div class="p-rows">' + d.upcoming.map(sessionRow).join('') + '</div>'
+           : '<p class="p-body i-pad">Nothing scheduled. Add a session or a weekly series below.</p>') + '</section>';
+      if ((d.past || []).length) {
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Earlier</span></div><div class="p-rows">'
+          + d.past.map(sessionRow).join('') + '</div></section>';
+      }
+
+      /* One session. No mode field: it takes the class's (mam_lms_session_mode). */
+      html += '<form class="p-card" data-form="sess-one" data-err-host novalidate><h2 class="p-title">Schedule one session</h2>'
+        + '<p class="p-caption">' + esc(d.mode_rule || '') + '</p>'
+        + fld('soTitle', 'Title (optional)', '<input id="soTitle" name="title" maxlength="160" placeholder="Week 3 — scales">')
+        + '<div class="i-pair">'
+        + fld('soDate', 'Date', '<input id="soDate" name="date" type="date" required>')
+        + fld('soTime', 'Start time', '<input id="soTime" name="time" type="time" value="16:00" required>')
+        + '</div><div class="i-pair">'
+        + fld('soMin', 'Minutes', '<input id="soMin" name="minutes" type="number" min="15" max="480" value="60" inputmode="numeric">')
+        + fld('soKind', 'Kind', '<select id="soKind" name="kind">' + kindOpts + '</select>')
+        + '</div>'
+        + fld('soRoom', 'Room (optional)', '<input id="soRoom" name="room" maxlength="80" placeholder="Studio A">')
+        + errSlot()
+        + '<button type="submit" class="p-action p-primary">Schedule it</button></form>';
+
+      /* A weekly series, from the ONE slot builder the admin timetable uses. */
+      html += '<form class="p-card" data-form="sess-series" data-err-host novalidate><h2 class="p-title">Schedule a weekly series</h2>'
+        + '<p class="p-caption">' + esc(d.series_rule || '') + '</p>'
+        + '<div class="i-pair">'
+        + fld('ssFrom', 'From', '<input id="ssFrom" name="from" type="date" required>')
+        + fld('ssTo', 'To', '<input id="ssTo" name="to" type="date" required>')
+        + '</div>'
+        + '<fieldset class="p-field i-days"><legend>On these days</legend>'
+        + DAYS.map(function (dn, i) { return '<label class="p-check"><input type="checkbox" name="day" value="' + i + '"><span>' + dn + '</span></label>'; }).join('')
+        + '</fieldset>'
+        + '<div class="i-pair">'
+        + fld('ssTime', 'Start time', '<input id="ssTime" name="time" type="time" value="16:00" required>')
+        + fld('ssMin', 'Minutes', '<input id="ssMin" name="minutes" type="number" min="15" max="480" value="60" inputmode="numeric">')
+        + '</div><div class="i-pair">'
+        + fld('ssKind', 'Kind', '<select id="ssKind" name="kind">' + kindOpts + '</select>')
+        + fld('ssPrefix', 'Name them (optional)', '<input id="ssPrefix" name="prefix" maxlength="40" placeholder="Week">', 'Week → Week 1, Week 2 …')
+        + '</div>'
+        + fld('ssRoom', 'Room (optional)', '<input id="ssRoom" name="room" maxlength="80">')
+        + fld('ssSkip', 'Leave out these dates (optional)', '<input id="ssSkip" name="skip" placeholder="2026-12-25, 2027-01-01">', 'Holidays on the academy calendar are left out already.')
+        + '<div id="seriesPlan" class="i-plan" aria-live="polite"></div>'
+        + errSlot()
+        + '<div class="p-actions"><button type="button" class="p-outline" data-act="series-check">Check the dates</button>'
+        + '<button type="submit" class="p-primary">Create them</button></div></form>';
+
+      /* The syllabus for this course and level, and proposing a change to it. */
+      var weeks = d.weeks || [];
+      html += '<details class="p-card i-fold"><summary class="p-title">Syllabus · ' + weeks.length + ' ' + plural(weeks.length, 'week', 'weeks') + '</summary>'
+        + (weeks.length ? '<div class="p-rows">' + weeks.map(function (w) {
+            return '<div class="p-row"><span class="i-lsn-wk p-num">' + esc('W' + w.week) + '</span><span class="p-row-main"><span class="p-title">'
+              + esc(w.title || ('Week ' + w.week)) + '</span>' + (w.content ? '<span class="p-caption">' + esc(w.content) + '</span>' : '') + '</span></div>';
+          }).join('') + '</div>' : '<p class="p-body">No syllabus has been written for this course yet.</p>')
+        + '</details>';
+      html += '<form class="p-card" data-form="propose" data-err-host novalidate><h2 class="p-title">Propose a change to the syllabus</h2>'
+        + '<p class="p-caption">' + esc(d.proposal_rule || '') + '</p>'
+        + '<div class="i-pair">'
+        + fld('prWeek', 'Week', '<input id="prWeek" name="week" type="number" min="1" max="24" inputmode="numeric" required>')
+        + fld('prKind', 'Kind', '<select id="prKind" name="kind"><option value="module">Module</option><option value="revision">Revision</option><option value="exam">Exam</option></select>')
+        + '</div>'
+        + fld('prTitle', 'Title', '<input id="prTitle" name="title" maxlength="200" required>')
+        + fld('prBody', 'What the week covers (optional)', '<textarea id="prBody" name="content" maxlength="4000"></textarea>')
+        + errSlot()
+        + '<button type="submit" class="p-action p-outline">Send the proposal</button>'
+        + ((d.proposals || []).length ? '<div class="p-rows p-gap-t">' + d.proposals.map(function (p) {
+            return '<div class="p-row"><span class="p-row-main"><span class="p-title">' + esc('Week ' + p.week + ' · ' + p.title) + '</span>'
+              + (p.review_note ? '<span class="p-caption">' + esc(p.review_note) + '</span>' : '') + '</span>'
+              + '<span class="p-chip' + (p.status === 'approved' ? ' is-good' : (p.status === 'rejected' ? ' is-bad' : '')) + '">' + esc(words(p.status)) + '</span></div>';
+          }).join('') + '</div>' : '')
+        + '</form>';
+      paint(html + '</div>');
+    }).catch(function (err) { paint(backTo('classes', 'Classes') + h1('Class') + empty('triangle-exclamation', errOf(err, 'Could not load the class.'))); });
+  }
+
+  function seriesBody(f) {
+    var days = $$('input[name="day"]:checked', f).map(function (x) { return Number(x.value); });
+    return {
+      cohort_id: S.cohortId, start_date: fval(f, 'from'), end_date: fval(f, 'to'), day_of_week: days,
+      time_of_day: fval(f, 'time') || '16:00', duration_min: Number(fval(f, 'minutes')) || 60,
+      kind: fval(f, 'kind') || 'class', title_prefix: fval(f, 'prefix'), room: fval(f, 'room'),
+      skip_dates: fval(f, 'skip').split(',').map(function (x) { return x.trim(); }).filter(Boolean)
+    };
+  }
+  function seriesInvalid(f, btn) {
+    var b = seriesBody(f);
+    if (!b.start_date) { inlineErr(btn, 'Choose the first date.', fel(f, 'from')); return true; }
+    if (!b.end_date || b.end_date < b.start_date) { inlineErr(btn, 'Choose a last date on or after the first.', fel(f, 'to')); return true; }
+    if (!b.day_of_week.length) { inlineErr(btn, 'Tick at least one day of the week.', $('input[name="day"]', f)); return true; }
+    return false;
+  }
+
+  /* ── One session ────────────────────────────────────────────────────────── */
+
+  function renderSession(id) {
+    S.sessionView = Number(id) || S.sessionView;
+    paint(loading('Loading the session…'));
+    screenReq('session', '&id=' + encodeURIComponent(S.sessionView || '')).then(function (d) {
+      var s = d.session || {}, can = d.can || {}, rg = d.register || {}, ck = d.clock;
+      S.sessionCohort = s.cohort_id;
+      var back = d.role === 'class' ? '<button type="button" class="p-ghost p-lead" data-screen="cohort" data-arg="' + esc(s.cohort_id) + '"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i>' + esc(s.cohort_title || 'Class') + '</button>'
+        : backTo('classes', 'Classes');
+      var html = back + h1(s.title || 'Session', [s.cohort_title, whenOf(s.scheduled_at), s.mode_label].filter(Boolean).join(' · '))
+        + '<div class="p-stack">';
+      if (s.status !== 'scheduled') html += notice(s.status === 'cancelled' ? 'Cancelled' + (s.cancellation_reason ? ': ' + s.cancellation_reason : '.') : 'Held.', s.status === 'cancelled' ? 'warn' : 'good', s.status === 'cancelled' ? 'ban' : 'circle-check');
+      if (d.role === 'cover') html += notice('You are covering this session. Its class\'s timetable stays with its teachers.', '', 'user-clock');
+
+      if (can.register) {
+        html += '<section class="p-card"><div class="p-line"><span class="p-title">Register</span><span class="p-caption p-num">' + esc(rg.marked + ' of ' + rg.total + ' marked') + '</span></div>'
+          + '<div class="p-actions p-gap-t"><button type="button" class="p-primary" data-screen="register" data-session="' + esc(s.id) + '">' + (rg.marked ? 'Open the register' : 'Take the register') + '</button>'
+          + '<button type="button" class="p-outline" data-screen="qr" data-arg="' + esc(s.id) + '"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> Check-in code</button></div>'
+          + (can.online ? '<div class="p-actions p-gap-t"><a class="p-outline" href="/portal/live.html?session=' + esc(s.id) + '"><i class="fa-solid fa-video" aria-hidden="true"></i> Open the online class</a></div>' : '')
+          + '</section>';
+      }
+      if (can.clock) {
+        var cin = ck && ck.clock_in_at, cout = ck && ck.clock_out_at;
+        html += '<section class="p-card" data-err-host><div class="p-title">You at this class</div>'
+          + '<p class="p-caption">' + esc(cin ? 'Clocked in ' + fmtTime(cin) + (Number(ck.minutes_late) ? ' · ' + ck.minutes_late + ' min late' : '') + (cout ? ' · out ' + fmtTime(cout) : '') : 'Not clocked in yet.') + '</p>'
+          + '<div class="p-actions p-gap-t">'
+          + (cin ? '' : '<button type="button" class="p-outline" data-act="clock" data-dir="in">Clock in</button>')
+          + (cin && !cout ? '<button type="button" class="p-outline" data-act="clock" data-dir="out">Clock out</button>' : '')
+          + '</div>' + errSlot() + '</section>';
+      }
+      if (can.manage) {
+        var day = s.scheduled_at ? String(s.scheduled_at).slice(0, 10) : '', tm = s.scheduled_at ? String(s.scheduled_at).slice(11, 16) : '';
+        html += '<form class="p-card" data-form="sess-move" data-err-host novalidate><h2 class="p-title">Move it</h2>'
+          + '<div class="i-pair">' + fld('mvDate', 'New date', '<input id="mvDate" name="date" type="date" value="' + esc(day) + '" required>')
+          + fld('mvTime', 'New start time', '<input id="mvTime" name="time" type="time" value="' + esc(tm) + '" required>') + '</div>'
+          + fld('mvWhy', 'Why (optional, the class is told)', '<input id="mvWhy" name="reason" maxlength="300">')
+          + errSlot() + '<button type="submit" class="p-action p-outline">Move the session</button></form>';
+        html += '<section class="p-card" data-err-host><h2 class="p-title">Tell the class</h2>'
+          + '<p class="p-caption">Sends each enrolled student a reminder by email.</p>'
+          + '<button type="button" class="p-action p-outline p-gap-t" data-act="sess-remind">Send a reminder</button>' + errSlot() + '</section>';
+        html += '<form class="p-card" data-form="sess-link" data-err-host novalidate><h2 class="p-title">Call link</h2>'
+          + fld('lkUrl', 'A Zoom, Meet or other link (blank removes it)', '<input id="lkUrl" name="link" type="url" inputmode="url" placeholder="https://" value="' + esc(s.meeting_link || '') + '">')
+          + errSlot() + '<button type="submit" class="p-action p-outline">Save the link</button></form>';
+        html += '<form class="p-card" data-form="sess-status" data-err-host novalidate><h2 class="p-title">Held or cancelled</h2>'
+          + fld('stWhy', 'If cancelling, why (the class is told)', '<input id="stWhy" name="reason" maxlength="300">')
+          + errSlot()
+          + '<div class="p-actions"><button type="submit" class="p-outline" data-status="held">Mark it held</button>'
+          + '<button type="submit" class="p-outline" data-status="cancelled">Cancel it</button></div></form>';
+      }
+      html += '<form class="p-card" data-form="lesson-record" data-err-host novalidate><h2 class="p-title">Lesson record</h2>'
+        + fld('lrTopics', 'Topics covered', '<input id="lrTopics" name="topics" maxlength="2000" value="' + esc(s.topics || '') + '" placeholder="C major scale, inversions">')
+        + fld('lrNotes', 'What was taught and how it went', '<textarea id="lrNotes" name="notes" maxlength="8000">' + esc(s.lesson_notes || '') + '</textarea>')
+        + fld('lrOut', 'What the class can now do', '<textarea id="lrOut" name="outcomes" maxlength="2000">' + esc(s.learning_outcomes || '') + '</textarea>')
+        + errSlot() + '<button type="submit" class="p-action p-outline">Save the record</button></form>';
+
+      var rp = d.reports;
+      if (rp) {
+        var qs = (rp.template && rp.template.questions) || [];
+        html += '<h2 class="p-label p-gap-t">Progress reports · ' + esc(rp.written + ' of ' + rp.students.length + ' written') + '</h2>'
+          + '<p class="p-caption">' + esc(rp.rule) + '</p>'
+          + (rp.template ? '' : notice('No report questions are set up, so only your note is sent. The office sets the questions.', 'warn', 'triangle-exclamation'))
+          + rp.students.map(function (st) {
+            var a = st.answers || {};
+            return '<form class="p-card" data-form="progress" data-student="' + esc(st.id) + '" data-err-host novalidate>'
+              + '<div class="p-line"><span class="p-title">' + esc(st.name) + '</span>' + (st.written ? '<span class="p-chip is-good">' + (st.sent ? 'Sent' : 'Saved') + '</span>' : '') + '</div>'
+              + qs.map(function (q, i) {
+                var qid = 'pq' + st.id + '_' + i, v = a[q.label] != null ? String(a[q.label]) : '', ctl;
+                if (q.type === 'textarea') ctl = '<textarea id="' + qid + '" data-q="' + esc(q.label) + '">' + esc(v) + '</textarea>';
+                else if (q.type === 'rating' || q.type === 'select') {
+                  var opts = q.type === 'rating' ? ['1', '2', '3', '4', '5'] : (q.options || []);
+                  ctl = '<select id="' + qid + '" data-q="' + esc(q.label) + '"><option value="">—</option>' + opts.map(function (o) {
+                    return '<option value="' + esc(o) + '"' + (String(o) === v ? ' selected' : '') + '>' + esc(o) + (q.type === 'rating' ? ' of 5' : '') + '</option>'; }).join('') + '</select>';
+                } else ctl = '<input id="' + qid + '" data-q="' + esc(q.label) + '" value="' + esc(v) + '">';
+                return fld(qid, q.label + (q.required ? ' (needed)' : ''), ctl);
+              }).join('')
+              + fld('pn' + st.id, 'Your note (optional)', '<textarea id="pn' + st.id + '" name="narrative" maxlength="3000">' + esc(st.narrative || '') + '</textarea>')
+              + errSlot() + '<button type="submit" class="p-action p-outline">' + (st.written ? 'Update and resend' : 'Send the report') + '</button></form>';
+          }).join('');
+      }
+      paint(html + '</div>');
+    }).catch(function (err) { paint(backTo('classes', 'Classes') + h1('Session') + empty('triangle-exclamation', errOf(err, 'Could not load the session.'))); });
+  }
+
+  /* The session check-in code. Drawn by the vendored qrcodejs into a canvas that
+     is never attached, then shown as an <img> this file made — so the page gets
+     the picture and none of the library's inline styling. */
+  function renderQr(id) {
+    var sid = Number(id) || S.sessionView;
+    paint(loading('Making the check-in code…'));
+    API.request('instructor/session-attendance-qr?session_id=' + encodeURIComponent(sid), { method: 'GET' }).then(function (r) {
+      var img = '';
+      try {
+        if (window.QRCode && r.url) {
+          var tmp = document.createElement('div');
+          new window.QRCode(tmp, { text: r.url, width: 320, height: 320, correctLevel: window.QRCode.CorrectLevel.M });
+          var cv = tmp.querySelector('canvas');
+          if (cv) img = '<img class="i-qr-img" src="' + cv.toDataURL('image/png') + '" alt="Check-in code for this session" width="320" height="320">';
+        }
+      } catch (e) { img = ''; }
+      paint('<button type="button" class="p-ghost p-lead" data-screen="session" data-arg="' + esc(sid) + '"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i>Session</button>'
+        + h1('Scan to check in', [r.cohort_title, r.session_title, r.date ? fmtDate(r.date) : null].filter(Boolean).join(' · '))
+        + '<div class="p-stack"><section class="p-card i-qr">' + (img || '<p class="p-body">The code could not be drawn here. Students can open the link below.</p>')
+        + '<p class="p-caption i-qr-url"><a class="p-link" href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.url) + '</a></p></section>'
+        + notice('Enrolled students sign in and scan it. It works on the day of this session only.') + '</div>');
+    }).catch(function (err) { paint(h1('Check-in code') + empty('triangle-exclamation', errOf(err, 'Could not make the code.'))); });
+  }
+
+  /* ── Assignments and hand-ins ──────────────────────────────────────────── */
+
+  function renderAssignments() {
+    paint(loading('Loading assignments…'));
+    screenReq('assignments').then(function (d) {
+      var t = d.targets || {}, sets = d.sets || [];
+      var opts = ((t.cohorts || []).length ? '<optgroup label="A whole class">' + t.cohorts.map(function (c) {
+          return '<option value="cohort:' + esc(c.id) + '">' + esc(c.title + ' (' + c.students + ' ' + plural(Number(c.students), 'student', 'students') + ')') + '</option>'; }).join('') + '</optgroup>' : '')
+        + ((t.students || []).length ? '<optgroup label="One student">' + t.students.map(function (s) {
+          return '<option value="student:' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('') + '</optgroup>' : '');
+      var html = h1('Assignments', 'Set work, then see who has handed it in.') + '<div class="p-stack">';
+      html += opts
+        ? '<form class="p-card" data-form="assign" data-err-host novalidate><h2 class="p-title">Set an assignment</h2>'
+          + fld('asTo', 'Set it to', '<select id="asTo" name="to" required>' + opts + '</select>')
+          + fld('asTitle', 'Title', '<input id="asTitle" name="title" maxlength="160" required placeholder="C major scale, hands together">')
+          + fld('asWhat', 'What to do (optional)', '<textarea id="asWhat" name="instructions" maxlength="4000"></textarea>')
+          + '<div class="i-pair">' + fld('asDue', 'Due (optional)', '<input id="asDue" name="due" type="date">')
+          + fld('asRef', 'A recording to play against (optional)', '<input id="asRef" name="ref" type="url" inputmode="url" placeholder="https://">') + '</div>'
+          + errSlot() + '<button type="submit" class="p-action p-primary">Set it</button></form>'
+        : '<section class="p-card">' + empty('list-check', 'You can set work once you teach a class with students in it.') + '</section>';
+      html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Set so far</span></div>'
+        + (sets.length ? '<div class="p-rows">' + sets.map(function (x) {
+          var cap = [x['for'], x.due_on ? 'due ' + fmtDate(x.due_on) : null,
+                     x.handed_in + ' of ' + x.count + ' handed in', x.answered ? x.answered + ' marked' : null].filter(Boolean).join(' · ');
+          return '<div class="p-row" data-err-host><button type="button" class="p-row-main i-rowbtn" data-screen="handins" data-arg="' + esc(x.key) + '">'
+            + '<span class="p-title">' + esc(x.title) + '</span><span class="p-caption">' + esc(cap) + '</span></button>'
+            + (x.can_remove ? '<button type="button" class="p-ghost" data-act="asg-remove" data-ids="' + esc(x.ids.join(',')) + '">Remove<span class="p-sr"> ' + esc(x.title) + '</span></button>' : '')
+            + '</div>';
+        }).join('') + '</div>' : '<p class="p-body i-pad">Nothing set yet.</p>') + '</section>'
+        + '<p class="p-meta">' + esc(d.marks_rule || '') + '</p>';
+      paint(html + '</div>');
+    }).catch(function (err) { paint(h1('Assignments') + empty('triangle-exclamation', errOf(err, 'Could not load assignments.'))); });
+  }
+
+  var HANDIN = { waiting: 'Not handed in', done: 'Marked done by the student', to_mark: 'Handed in — to mark', marked: 'Marked', redo: 'Asked for another go' };
+  function renderHandins(key) {
+    S.handinKey = key || S.handinKey;
+    paint(loading('Loading who has handed in…'));
+    screenReq('handins', '&set=' + encodeURIComponent(S.handinKey || '')).then(function (d) {
+      var x = d.set || {}, rows = x.rows || [];
+      var html = backTo('assignments', 'Assignments') + h1(x.title || 'Assignment', [x['for'], x.due_on ? 'due ' + fmtDate(x.due_on) : null].filter(Boolean).join(' · '))
+        + '<div class="p-stack">' + (x.instructions ? '<section class="p-card"><p class="p-body">' + esc(x.instructions) + '</p></section>' : '');
+      html += rows.map(function (r) {
+        var tone = r.state === 'to_mark' ? ' is-warn' : (r.state === 'marked' ? ' is-good' : '');
+        var out = '<section class="p-card" data-err-host><div class="p-line"><span class="p-title">' + esc(r.student_name) + '</span>'
+          + '<span class="p-chip' + tone + '">' + esc(HANDIN[r.state] || r.state) + '</span></div>';
+        if (r.submission_id) {
+          out += '<p class="p-caption">' + esc('Handed in ' + fmtDate(r.submitted_at)) + (r.note ? ' · ' + esc(r.note) : '') + '</p>'
+            + (r.artifact_url ? '<p><a class="p-link" href="' + esc(r.artifact_url) + '" target="_blank" rel="noopener">Open what they handed in</a></p>' : '')
+            + (r.feedback_comments ? '<div class="i-desc p-gap-t"><div class="p-label">You said</div><div class="p-body">' + esc(r.feedback_comments) + '</div></div>' : '');
+          if (r.state === 'to_mark') {
+            out += '<div class="p-actions p-gap-t"><button type="button" class="p-primary" data-sheet-mark="' + esc(r.submission_id) + '">Mark it</button></div>';
+          }
+          if (r.state === 'to_mark' || r.state === 'marked') {
+            out += '<details class="i-fold p-gap-t"><summary class="p-title">Ask for another go</summary>'
+              + '<form data-form="redo" data-sub="' + esc(r.submission_id) + '" data-err-host novalidate>'
+              + fld('rd' + r.submission_id, 'What to do differently', '<textarea id="rd' + r.submission_id + '" name="comments" maxlength="3000" required></textarea>')
+              + errSlot() + '<button type="submit" class="p-action p-outline">Send it back</button></form></details>';
+          }
+          out += '<details class="i-fold p-gap-t"><summary class="p-title">Notes on the recording · ' + (r.markers || []).length + '</summary>'
+            + ((r.markers || []).length ? '<ul class="i-marks-list">' + r.markers.map(function (m) {
+                return '<li data-err-host><span class="p-num p-strong">' + esc(mmss(m.at)) + '</span><span class="p-row-main">' + esc(m.comment) + '</span>'
+                  + '<button type="button" class="p-ghost" data-act="marker-del" data-id="' + esc(m.id) + '">Remove<span class="p-sr"> the note at ' + esc(mmss(m.at)) + '</span></button></li>';
+              }).join('') + '</ul>' : '')
+            + '<form data-form="marker" data-sub="' + esc(r.submission_id) + '" data-err-host novalidate><div class="i-pair">'
+            + fld('mkAt' + r.submission_id, 'At (minutes:seconds)', '<input id="mkAt' + r.submission_id + '" name="at" inputmode="numeric" placeholder="1:05" required>')
+            + fld('mkC' + r.submission_id, 'The note', '<input id="mkC' + r.submission_id + '" name="comment" maxlength="500" required>')
+            + '</div>' + errSlot() + '<button type="submit" class="p-action p-outline">Pin the note</button></form></details>';
+        }
+        return out + '</section>';
+      }).join('');
+      paint(html + '<p class="p-meta">' + esc(d.marks_rule || '') + '</p></div>');
+    }).catch(function (err) { paint(backTo('assignments', 'Assignments') + h1('Assignment') + empty('triangle-exclamation', errOf(err, 'Could not load the hand-ins.'))); });
+  }
+
+  /* ── Gradebook ─────────────────────────────────────────────────────────── */
+
+  function renderGradebook() {
+    paint(loading('Loading the gradebook…'));
+    screenReq('gradebook').then(function (d) {
+      var gs = d.groups || [];
+      var html = h1('Gradebook', d.rule) + '<div class="p-stack">';
+      html += gs.length ? gs.map(function (g) {
+        return '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">' + esc(g.cohort_title) + '</span></div><div class="p-rows">'
+          + g.rows.map(function (r) {
+            return '<button type="button" class="p-row" data-screen="grades" data-arg="' + esc(r.id) + '">'
+              + '<span class="p-row-main"><span class="p-title">' + esc(r.student_name) + '</span>'
+              + '<span class="p-caption">' + esc([r.course, r.my_marks + ' ' + plural(r.my_marks, 'mark', 'marks') + ' from you'].filter(Boolean).join(' · ')) + '</span></span>'
+              + '<span class="p-caption p-strong">' + esc(r.outcome) + '</span>'
+              + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>';
+          }).join('') + '</div></section>';
+      }).join('') : empty('graduation-cap', 'No course students to grade yet. They appear once the office places them in a class you teach.');
+      paint(html + '</div>');
+    }).catch(function (err) { paint(h1('Gradebook') + empty('triangle-exclamation', errOf(err, 'Could not load the gradebook.'))); });
+  }
+
+  function renderGrades(id) {
+    S.gradesId = Number(id) || S.gradesId;
+    paint(loading('Loading their marks…'));
+    screenReq('grades', '&id=' + encodeURIComponent(S.gradesId || '')).then(function (d) {
+      var e = d.enrolment || {}, comps = d.components || [], rubrics = d.rubrics || [];
+      S.rubrics = rubrics;
+      var compOpts = comps.map(function (c) { return '<option value="' + esc(c.code) + '">' + esc(c.name) + '</option>'; }).join('');
+      var html = backTo('gradebook', 'Gradebook') + h1(e.student_name || 'Student', [e.course, e.cohort_title].filter(Boolean).join(' · '))
+        + '<div class="p-stack"><p class="p-caption">Where they stand: <span class="p-strong">' + esc(e.outcome || '') + '</span></p>';
+      html += '<form class="p-card" data-form="mark-add" data-err-host novalidate><h2 class="p-title">Record a mark</h2>'
+        + fld('mkComp', 'Component', '<select id="mkComp" name="type">' + compOpts + '</select>')
+        + '<div class="i-pair">' + fld('mkScore', 'Mark', '<input id="mkScore" name="score" type="number" min="0" step="0.5" inputmode="decimal" required>')
+        + fld('mkMax', 'Out of', '<input id="mkMax" name="max" type="number" min="1" step="0.5" value="100" inputmode="decimal">') + '</div>'
+        + '<div class="i-pair">' + fld('mkWeek', 'Week (optional)', '<input id="mkWeek" name="week" type="number" min="1" max="24" inputmode="numeric">')
+        + fld('mkNote', 'Note (optional)', '<input id="mkNote" name="notes" maxlength="300">') + '</div>'
+        + errSlot() + '<button type="submit" class="p-action p-primary">Record the mark</button></form>';
+      html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Marks you gave</span></div>'
+        + ((d.marks || []).length ? '<div class="p-rows">' + d.marks.map(function (m) {
+          return '<div class="p-row i-mark" data-err-host><span class="p-row-main"><span class="p-title">' + esc(m.component) + ' · <span class="p-num">' + esc(m.score + ' of ' + m.max) + '</span></span>'
+            + '<span class="p-caption">' + esc([m.week ? 'week ' + m.week : null, m.notes, fmtDate(m.at)].filter(Boolean).join(' · ')) + '</span>'
+            + '<details class="i-fold"><summary class="p-link">Correct it</summary>'
+            + '<form data-form="mark-edit" data-id="' + esc(m.id) + '" data-err-host novalidate><div class="i-pair">'
+            + fld('me' + m.id, 'Mark', '<input id="me' + m.id + '" name="score" type="number" min="0" step="0.5" value="' + esc(m.score) + '" inputmode="decimal">')
+            + fld('mx' + m.id, 'Out of', '<input id="mx' + m.id + '" name="max" type="number" min="1" step="0.5" value="' + esc(m.max) + '" inputmode="decimal">')
+            + '</div>' + errSlot() + '<button type="submit" class="p-outline">Save the correction</button></form></details></span>'
+            + '<button type="button" class="p-ghost" data-act="mark-void" data-id="' + esc(m.id) + '">Remove<span class="p-sr"> this mark</span></button></div>';
+        }).join('') + '</div>' : '<p class="p-body i-pad">You have not recorded a mark for them yet.</p>') + '</section>'
+        + '<p class="p-meta">' + esc(d.rule || '') + '</p>';
+      html += '<details class="p-card i-fold"><summary class="p-title">Score with a rubric</summary>'
+        + (rubrics.length ? '<form data-form="rubric-grade" data-err-host novalidate>'
+          + fld('rbPick', 'Rubric', '<select id="rbPick" name="rubric"><option value="">Choose a rubric…</option>' + rubrics.map(function (r) {
+              return '<option value="' + esc(r.id) + '">' + esc(r.title) + '</option>'; }).join('') + '</select>')
+          + '<div id="rbCrit"></div>'
+          + fld('rbComp', 'Component', '<select id="rbComp" name="type">' + compOpts + '</select>')
+          + fld('rbNote', 'Note for the record (optional)', '<input id="rbNote" name="feedback" maxlength="500">')
+          + errSlot() + '<button type="submit" class="p-action p-outline">Score it</button></form>'
+          : '<p class="p-body">No rubrics yet — make one below.</p>')
+        + '</details>';
+      html += '<details class="p-card i-fold"><summary class="p-title">Make a rubric</summary>'
+        + '<form data-form="rubric-new" data-err-host novalidate>'
+        + fld('rnTitle', 'Title', '<input id="rnTitle" name="title" maxlength="190" required placeholder="Piano technique — Grade 2">')
+        + fld('rnCrit', 'Criteria — one per line: name | points | weight', '<textarea id="rnCrit" name="criteria" required placeholder="Note accuracy | 10 | 1&#10;Rhythm | 10 | 1"></textarea>')
+        + errSlot() + '<button type="submit" class="p-action p-outline">Make the rubric</button></form></details>';
+      paint(html + '</div>');
+    }).catch(function (err) { paint(backTo('gradebook', 'Gradebook') + h1('Marks') + empty('triangle-exclamation', errOf(err, 'Could not load their marks.'))); });
+  }
+  function paintRubricCriteria(rid) {
+    var host = $('#rbCrit');
+    if (!host) return;
+    var r = (S.rubrics || []).filter(function (x) { return String(x.id) === String(rid); })[0];
+    host.innerHTML = r ? r.criteria.map(function (c) {
+      return fld('rc' + c.id, c.label + ' (out of ' + c.max + ')', '<input id="rc' + c.id + '" data-crit-id="' + esc(c.id) + '" type="number" min="0" max="' + esc(c.max) + '" step="0.5" inputmode="decimal">');
+    }).join('') : '';
+  }
+
+  /* ── Analytics — formative only ─────────────────────────────────────────── */
+
+  function renderAnalytics() {
+    paint(loading('Loading your figures…'));
+    screenReq('analytics').then(function (d) {
+      /* The sentence comes FIRST and from the payload (MAM_ANALYTICS_INSTRUCTOR_NOTICE):
+         these figures exist to spot where help is needed, never to rank. The
+         classes arrive ordered by name and this file does not re-sort them. */
+      var html = h1('Analytics', 'Your classes, for spotting where help would make a difference.')
+        + '<div class="p-stack">' + notice(d.notice, 'warn', 'scale-balanced');
+      var cs = d.cohorts || [];
+      html += cs.length ? cs.map(function (c) {
+        var rows = [['Students', String(c.students)],
+                    ['Attendance', c.attendance_pct == null ? null : c.attendance_pct + '% of marked sessions'],
+                    ['Lessons finished', c.completion_pct == null ? null : c.completion_pct + '%'],
+                    ['Average lesson mark', c.avg_mastery == null ? null : c.avg_mastery + '%']];
+        return '<section class="p-card"><div class="p-title">' + esc(c.title) + '</div>'
+          + '<p class="p-caption">' + esc([c.course_name, c.level_name].filter(Boolean).join(' · ')) + '</p>'
+          + '<dl class="i-known p-gap-t">' + rows.map(function (r) {
+            return '<div><dt>' + esc(r[0]) + '</dt><dd' + (r[1] ? '' : ' class="is-none"') + '>' + esc(r[1] || 'Not enough yet') + '</dd></div>';
+          }).join('') + '</dl>'
+          + (c.comparable ? '' : '<p class="p-meta p-gap-t">' + esc('Averages are withheld below ' + d.min_roster + ' students — on a class this size they say more about chance than teaching.') + '</p>')
+          + '</section>';
+      }).join('') : empty('chart-line', 'Figures appear once you have students and registers.');
+      var a = d.arrival || {}, b = a.buckets || {};
+      var tot = (b.early || 0) + (b.on_time || 0) + (b.late || 0) + (b.very_late || 0);
+      if (tot > 0) {
+        html += '<section class="p-card"><div class="p-line"><span class="p-title">When students arrive</span>'
+          + (a.punctual_pct != null ? '<span class="p-caption">' + esc(a.punctual_pct + '% on time') + '</span>' : '') + '</div>'
+          + [['early', 'Early or on the dot'], ['on_time', 'Within 5 minutes'], ['late', '5–15 minutes late'], ['very_late', 'More than 15 minutes late']].map(function (x) {
+            var n = b[x[0]] || 0;
+            return '<div class="i-arr p-gap-t"><div class="p-line"><span class="p-caption">' + esc(x[1]) + '</span><span class="p-num p-strong">' + n + '</span></div>'
+              + '<span class="p-bar"><span class="is-secure" data-pct="' + pctN(n / tot * 100) + '"></span></span></div>';
+          }).join('')
+          + (a.no_shows ? '<p class="p-caption p-gap-t">' + esc(a.no_shows + ' absences recorded') + '</p>' : '') + '</section>';
+      }
+      paint(html + '</div>');
+    }).catch(function (err) { paint(h1('Analytics') + empty('triangle-exclamation', errOf(err, 'Could not load your figures.'))); });
+  }
+
+  /* ── Notices and resources ──────────────────────────────────────────────── */
+
+  function renderNotices() {
+    paint(loading('Loading notices…'));
+    screenReq('notices').then(function (d) {
+      S.driveOn = !!d.drive_enabled;
+      var au = d.audiences || [];
+      var auOpts = au.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.title) + '</option>'; }).join('');
+      var html = h1('Notices and resources', 'Posted to a class you teach.') + '<div class="p-stack">';
+      if (!au.length) html += '<section class="p-card">' + empty('bullhorn', 'You can post once you teach a class.') + '</section>';
+      else {
+        html += '<form class="p-card" data-form="announce" data-err-host novalidate><h2 class="p-title">Post a notice</h2>'
+          + '<p class="p-caption">' + esc(d.screen_rule || '') + '</p>'
+          + fld('anTo', 'To', '<select id="anTo" name="cohort">' + auOpts + '</select>')
+          + fld('anTitle', 'Title (optional)', '<input id="anTitle" name="title" maxlength="160" placeholder="Recital this Friday">')
+          + fld('anBody', 'Message', '<textarea id="anBody" name="body" maxlength="4000" required></textarea>')
+          + errSlot() + '<button type="submit" class="p-action p-primary">Post it</button></form>';
+        html += '<form class="p-card" data-form="resource" data-err-host novalidate><h2 class="p-title">Share a resource</h2>'
+          + '<div class="i-pair">' + fld('rsTo', 'With', '<select id="rsTo" name="cohort">' + auOpts + '</select>')
+          + fld('rsType', 'Kind', '<select id="rsType" name="type"><option value="link">Link</option><option value="sheet">Sheet music</option><option value="video">Video</option><option value="doc">Document</option></select>') + '</div>'
+          + fld('rsTitle', 'Title', '<input id="rsTitle" name="title" maxlength="200" required placeholder="Week 3 scales sheet">')
+          + (S.driveOn ? fld('rsFile', 'Upload a file (video, PDF, audio or image)', '<input id="rsFile" name="file" type="file" accept="video/*,audio/*,image/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx">', 'Kept in the academy\'s Drive. Up to 256 MB.') : '')
+          + fld('rsUrl', S.driveOn ? '…or paste a link' : 'Link', '<input id="rsUrl" name="url" type="url" inputmode="url" placeholder="https://">')
+          + errSlot() + '<button type="submit" class="p-action p-outline">Share it</button></form>';
+      }
+      var an = d.announcements || [];
+      html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Posted</span></div>'
+        + (an.length ? '<div class="p-rows">' + an.map(function (a) {
+          return '<div class="p-row"><span class="p-row-main"><span class="p-title">' + esc(a.title || 'Notice') + '</span>'
+            + '<span class="p-body i-pre">' + esc(a.body) + '</span>'
+            + '<span class="p-caption">' + esc([a.cohort_title, a.author, fmtDate(a.created_at)].filter(Boolean).join(' · ')) + '</span></span></div>';
+        }).join('') + '</div>' : '<p class="p-body i-pad">Nothing posted yet.</p>') + '</section>';
+      var rs = d.resources || [];
+      html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Shared</span></div>'
+        + (rs.length ? '<div class="p-rows">' + rs.map(function (r) {
+          return '<div class="p-row"><i class="fa-solid fa-' + ({ sheet: 'file-lines', video: 'video', doc: 'file' }[r.type] || 'link') + ' p-row-ico" aria-hidden="true"></i>'
+            + '<span class="p-row-main">' + (r.url ? '<a class="p-link" href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.title) + '</a>' : '<span class="p-title">' + esc(r.title) + '</span>')
+            + '<span class="p-caption">' + esc([r.cohort_title, fmtDate(r.created_at)].filter(Boolean).join(' · ')) + '</span></span></div>';
+        }).join('') + '</div>' : '<p class="p-body i-pad">Nothing shared yet.</p>') + '</section>';
+      paint(html + '</div>');
+    }).catch(function (err) { paint(h1('Notices and resources') + empty('triangle-exclamation', errOf(err, 'Could not load notices.'))); });
+  }
+
+  /* ── Your account ───────────────────────────────────────────────────────── */
+
+  function renderAccount() {
+    paint(loading('Loading your account…'));
+    screenReq('account').then(function (d) {
+      var me = d.me || {}, pr = d.profile || {};
+      var html = h1('Your account') + '<div class="p-stack">';
+      if (me.temp_password) html += notice('You are signed in with a temporary password. Choose your own below.', 'warn', 'key');
+      html += '<form class="p-card" data-form="profile" data-err-host novalidate><h2 class="p-title">Your details</h2>'
+        + fld('acName', 'Full name', '<input id="acName" name="name" maxlength="120" autocomplete="name" required value="' + esc(me.name) + '">')
+        + fld('acPhone', 'Phone', '<input id="acPhone" name="phone" type="tel" maxlength="24" autocomplete="tel" value="' + esc(me.phone) + '">')
+        + '<p class="p-caption">' + esc('Email ' + (me.email || '—') + '. The office changes it.') + '</p>'
+        + fld('acSpec', 'What you teach', '<input id="acSpec" name="specialties" maxlength="300" placeholder="Piano, theory, choral" value="' + esc(pr.specialties) + '">')
+        + fld('acYears', 'Years teaching', '<input id="acYears" name="years" type="number" min="0" max="80" inputmode="numeric" value="' + esc(pr.years_experience == null ? '' : pr.years_experience) + '">')
+        + fld('acBio', 'A short bio (shown on the faculty page)', '<textarea id="acBio" name="bio" maxlength="1000">' + esc(pr.bio) + '</textarea>')
+        + errSlot() + '<button type="submit" class="p-action p-primary">Save my details</button></form>';
+      html += '<form class="p-card" data-form="password" data-err-host novalidate><h2 class="p-title">Password</h2>'
+        + fld('pwCur', 'Current password', '<input id="pwCur" name="current" type="password" autocomplete="current-password" required>')
+        + fld('pwNew', 'New password (8 characters or more)', '<input id="pwNew" name="next" type="password" autocomplete="new-password" minlength="8" required>')
+        + errSlot() + '<button type="submit" class="p-action p-outline">Change my password</button></form>';
+      html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Where you are signed in</span></div><div id="acSessions">' + loading('Loading…') + '</div></section>';
+      paint(html + '</div>');
+      loadSignins();
+    }).catch(function (err) { paint(h1('Your account') + empty('triangle-exclamation', errOf(err, 'Could not load your account.'))); });
+  }
+  function uaName(ua) {
+    ua = String(ua || '');
+    if (!ua) return 'A device';
+    var b = /Edg\//.test(ua) ? 'Edge' : (/OPR\//.test(ua) ? 'Opera' : (/Firefox\//.test(ua) ? 'Firefox'
+      : (/Chrome\//.test(ua) ? 'Chrome' : (/Safari\//.test(ua) ? 'Safari' : 'A browser'))));
+    var o = /Android/.test(ua) ? 'Android' : (/iPhone|iPad/.test(ua) ? 'iPhone or iPad' : (/Windows/.test(ua) ? 'Windows'
+      : (/Mac OS X/.test(ua) ? 'Mac' : (/Linux/.test(ua) ? 'Linux' : ''))));
+    return b + (o ? ' on ' + o : '');
+  }
+  function loadSignins() {
+    var host = $('#acSessions');
+    if (!host) return;
+    API.request('auth/sessions', { method: 'GET' }).then(function (r) {
+      var ss = r.sessions || [];
+      host.innerHTML = '<div class="p-rows">' + ss.map(function (s) {
+        return '<div class="p-row" data-err-host><span class="p-row-main"><span class="p-title">' + esc(uaName(s.ua)) + '</span>'
+          + '<span class="p-caption">' + esc(['signed in ' + fmtDate(s.created_at), s.current ? 'this device' : null].filter(Boolean).join(' · ')) + '</span></span>'
+          + (s.current ? '' : '<button type="button" class="p-ghost" data-act="signin-revoke" data-id="' + esc(s.id) + '">Sign it out</button>') + '</div>';
+      }).join('') + '</div>'
+        + (ss.length > 1 ? '<div class="p-card-foot" data-err-host><button type="button" class="p-outline" data-act="signin-others">Sign out everywhere else</button></div>' : '');
+    }).catch(function (err) { host.innerHTML = '<p class="p-err" role="alert">' + errOf(err, 'Could not load where you are signed in.') + '</p>'; });
+  }
+
+  /* ── One student's attendance record ───────────────────────────────────── */
+
+  function renderRecord(id) {
+    var sid = Number(id);
+    paint(loading('Loading their record…'));
+    screenReq('record', '&id=' + encodeURIComponent(sid)).then(function (d) {
+      var st = d.student || {}, sm = d.summary || {};
+      var back = '<button type="button" class="p-ghost p-lead" data-screen="lessons" data-student="' + esc(sid) + '"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i>' + esc(st.name || 'Student') + '</button>';
+      if (d.refused) { paint(back + h1(st.name || 'Student') + empty('lock', esc(d.notice))); return; }
+      var html = back + h1(st.name || 'Student', 'Attendance in the classes you teach them') + '<div class="p-stack">'
+        + '<div class="p-kpis">'
+        + '<div class="p-kpi"><b' + (sm.attended_pct == null ? ' class="is-none"' : '') + '>' + esc(sm.attended_pct == null ? '—' : sm.attended_pct + '%') + '</b><span>attended</span></div>'
+        + '<div class="p-kpi"><b>' + esc(sm.present) + '</b><span>present</span></div>'
+        + '<div class="p-kpi"><b>' + esc(sm.late) + '</b><span>late</span></div>'
+        + '<div class="p-kpi"><b>' + esc(sm.absent) + '</b><span>absent</span></div></div>'
+        + '<p class="p-caption">' + esc('Enrolled in: ' + ((d.courses || []).map(function (c) {
+            return [c.course_name, c.level_name, c.cohort_title].filter(Boolean).join(' · '); }).join('; ') || '—')) + '</p>'
+        + '<p class="p-meta">' + esc(d.contact_rule || '') + '</p>';
+      var rows = d.attendance || [];
+      html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Sessions</span></div>'
+        + (rows.length ? '<div class="p-rows">' + rows.map(function (a) {
+          var tone = a.status === 'present' ? ' is-good' : (a.status === 'late' ? ' is-warn' : (a.status === 'absent' || a.status === 'unauthorised' ? ' is-bad' : ''));
+          return '<div class="p-row"><span class="p-row-main"><span class="p-title">' + esc(a.session_title || a.cohort_title || 'Session') + '</span>'
+            + '<span class="p-caption">' + esc([a.cohort_title, whenOf(a.scheduled_at), a.notes].filter(Boolean).join(' · ')) + '</span></span>'
+            + '<span class="p-chip' + tone + '">' + esc(words(a.status)) + '</span></div>';
+        }).join('') + '</div>' : '<p class="p-body i-pad">No attendance recorded for them yet.</p>') + '</section>';
+      paint(html + '</div>');
+    }).catch(function (err) { paint(h1('Record') + empty('triangle-exclamation', errOf(err, 'Could not load their record.'))); });
+  }
+
+  /* ── The handbook — the academy's words, as an inert <template> ────────── */
+
+  function renderHandbook() {
+    var tpl = $('#handbookTpl');
+    paint(h1('Instructor handbook') + '<div class="s-hb-wrap">' + (tpl ? tpl.innerHTML : '') + '</div>');
+  }
+
+  /* ── The writes for these screens. One submit listener, one click listener. ── */
+
+  var FORMS = {
+    'sess-one': function (f, btn) {
+      var date = fval(f, 'date'), time = fval(f, 'time');
+      if (!date) return inlineErr(btn, 'Choose the date.', fel(f, 'date'));
+      if (!/^\d{2}:\d{2}$/.test(time)) return inlineErr(btn, 'Choose a start time.', fel(f, 'time'));
+      write(btn, API.request('instructor/sessions', { method: 'POST', body: { action: 'create', cohort_id: S.cohortId,
+        title: fval(f, 'title') || null, scheduled_at: date + ' ' + time + ':00', duration_min: Number(fval(f, 'minutes')) || 60,
+        kind: fval(f, 'kind') || 'class', room: fval(f, 'room') || null } }), function (r) {
+        var n = (r && r.conflicts || []).length;
+        toast(n ? 'Scheduled — but it clashes with ' + n + ' other ' + plural(n, 'session', 'sessions') + '. Open it to move it.' : 'Session scheduled.', n ? 'bad' : 'good');
+        renderCohort(S.cohortId);
+      });
+    },
+    'sess-series': function (f, btn) {
+      if (seriesInvalid(f, btn)) return;
+      var b = seriesBody(f); b.action = 'bulk_create';
+      write(btn, API.request('instructor/sessions', { method: 'POST', body: b }), function (r) {
+        var c = (r && r.conflicts || []).length, sk = (r && r.skipped || []).length;
+        toast(r.count + ' ' + plural(r.count, 'session', 'sessions') + ' made' + (sk ? ', ' + sk + ' left out' : '') + (c ? ', ' + c + ' clashing — open them to move them' : '') + '.', c ? 'bad' : 'good');
+        renderCohort(S.cohortId);
+      });
+    },
+    'propose': function (f, btn) {
+      if (!(Number(fval(f, 'week')) > 0)) return inlineErr(btn, 'Say which week.', fel(f, 'week'));
+      if (!fval(f, 'title')) return inlineErr(btn, 'Give the week a title.', fel(f, 'title'));
+      write(btn, API.request('instructor/curriculum', { method: 'POST', body: { cohort_id: S.cohortId, week: Number(fval(f, 'week')),
+        kind: fval(f, 'kind'), title: fval(f, 'title'), content: fval(f, 'content') || undefined } }),
+        function () { renderCohort(S.cohortId); }, 'Sent for review.');
+    },
+    'sess-move': function (f, btn) {
+      var date = fval(f, 'date'), time = fval(f, 'time');
+      if (!date) return inlineErr(btn, 'Choose the new date.', fel(f, 'date'));
+      if (!/^\d{2}:\d{2}$/.test(time)) return inlineErr(btn, 'Choose the new start time.', fel(f, 'time'));
+      write(btn, API.request('instructor/sessions', { method: 'POST', body: { action: 'reschedule', session_id: S.sessionView,
+        scheduled_at: date + ' ' + time + ':00', reason: fval(f, 'reason') || null } }), function (r) {
+        var n = (r && r.conflicts || []).length;
+        toast(n ? 'Moved — but it now clashes with ' + n + ' other ' + plural(n, 'session', 'sessions') + '.' : 'Session moved.', n ? 'bad' : 'good');
+        renderSession(S.sessionView);
+      });
+    },
+    'sess-link': function (f, btn) {
+      var u = fval(f, 'link');
+      if (u && !/^https?:\/\//i.test(u)) return inlineErr(btn, 'A link has to start with https://', fel(f, 'link'));
+      write(btn, API.request('instructor/sessions', { method: 'POST', body: { action: 'set_meeting_link', session_id: S.sessionView, meeting_link: u } }),
+        function () { renderSession(S.sessionView); }, u ? 'Link saved.' : 'Link removed.');
+    },
+    'sess-status': function (f, btn) {
+      var to = btn && btn.dataset.status;
+      if (to !== 'held' && to !== 'cancelled') return;
+      write(btn, API.request('instructor/sessions', { method: 'POST', body: { action: 'status', session_id: S.sessionView, status: to, reason: fval(f, 'reason') || null } }),
+        function () { renderSession(S.sessionView); }, to === 'held' ? 'Marked held. Progress reports are due within two hours.' : 'Cancelled.');
+    },
+    'lesson-record': function (f, btn) {
+      write(btn, API.request('instructor/lesson-record', { method: 'POST', body: { session_id: S.sessionView,
+        topics: fval(f, 'topics'), lesson_notes: fval(f, 'notes'), learning_outcomes: fval(f, 'outcomes') } }), null, 'Lesson record saved.');
+    },
+    'progress': function (f, btn) {
+      var answers = {}, missing = null;
+      $$('[data-q]', f).forEach(function (el) {
+        answers[el.dataset.q] = el.value;
+        var lab = f.querySelector('label[for="' + el.id + '"]');
+        if (!missing && !String(el.value).trim() && lab && /\(needed\)$/.test(lab.textContent)) missing = el;
+      });
+      if (missing) return inlineErr(btn, 'Answer every question marked "needed".', missing);
+      write(btn, API.request('instructor/progress-report', { method: 'POST', body: { session_id: S.sessionView, student_id: Number(f.dataset.student),
+        answers: answers, narrative: fval(f, 'narrative') || null } }), function (r) {
+        toast(r && r.email_sent ? 'Report sent.' : 'Saved, but the email could not be sent — the office can resend it.', r && r.email_sent ? 'good' : 'bad');
+        renderSession(S.sessionView);
+      });
+    },
+    'assign': function (f, btn) {
+      var to = fval(f, 'to').split(':'), title = fval(f, 'title'), ref = fval(f, 'ref');
+      if (!title) return inlineErr(btn, 'Give it a title.', fel(f, 'title'));
+      if (ref && !/^https?:\/\//i.test(ref)) return inlineErr(btn, 'A link has to start with https://', fel(f, 'ref'));
+      var body = { title: title, instructions: fval(f, 'instructions'), due_on: fval(f, 'due') || null };
+      if (ref) { body.reference_url = ref; body.reference_kind = /\.(mp3|m4a|aac|wav|ogg|oga|flac|webm)(\?|#|$)/i.test(ref) ? 'audio' : 'link'; }
+      if (to[0] === 'cohort') body.cohort_id = Number(to[1]); else body.student_id = Number(to[1]);
+      write(btn, API.request('instructor/assignment', { method: 'POST', body: body }), function (r) {
+        var n = (r && r.created) || 1;
+        toast('Set for ' + n + ' ' + plural(n, 'student', 'students') + '.', 'good');
+        renderAssignments();
+      });
+    },
+    'redo': function (f, btn) {
+      if (!fval(f, 'comments')) return inlineErr(btn, 'Say what to do differently — they will read it.', fel(f, 'comments'));
+      write(btn, API.request('instructor/feedback', { method: 'POST', body: { submission_id: Number(f.dataset.sub), outcome: 'revise', comments: fval(f, 'comments') } }),
+        function () { renderHandins(S.handinKey); }, 'Sent back with your words.');
+    },
+    'marker': function (f, btn) {
+      var m = /^(\d{1,3}):([0-5]\d)$/.exec(fval(f, 'at')) || /^(\d{1,5})$/.exec(fval(f, 'at'));
+      if (!m) return inlineErr(btn, 'Write the time as minutes:seconds, like 1:05.', fel(f, 'at'));
+      if (!fval(f, 'comment')) return inlineErr(btn, 'Write the note first.', fel(f, 'comment'));
+      var at = m[2] != null ? Number(m[1]) * 60 + Number(m[2]) : Number(m[1]);
+      write(btn, API.request('instructor/markers', { method: 'POST', body: { submission_id: Number(f.dataset.sub), at: at, comment: fval(f, 'comment') } }),
+        function () { renderHandins(S.handinKey); }, 'Note pinned at ' + mmss(at) + '.');
+    },
+    'mark-add': function (f, btn) {
+      var sc = fval(f, 'score'), mx = Number(fval(f, 'max')) || 100;
+      if (sc === '' || isNaN(Number(sc)) || Number(sc) < 0) return inlineErr(btn, 'Write the mark.', fel(f, 'score'));
+      if (Number(sc) > mx) return inlineErr(btn, 'The mark is more than it is out of.', fel(f, 'score'));
+      var body = { enrollment_id: S.gradesId, type: fval(f, 'type'), score: Number(sc), max_score: mx, notes: fval(f, 'notes') || undefined };
+      if (fval(f, 'week')) body.week = Number(fval(f, 'week'));
+      write(btn, API.request('instructor/assess', { method: 'POST', body: body }), function () { renderGrades(S.gradesId); }, 'Mark recorded.');
+    },
+    'mark-edit': function (f, btn) {
+      var sc = fval(f, 'score'), mx = Number(fval(f, 'max')) || 100;
+      if (sc === '' || isNaN(Number(sc)) || Number(sc) < 0) return inlineErr(btn, 'Write the mark.', fel(f, 'score'));
+      if (Number(sc) > mx) return inlineErr(btn, 'The mark is more than it is out of.', fel(f, 'score'));
+      write(btn, API.request('instructor/assess', { method: 'POST', body: { assessment_id: Number(f.dataset.id), score: Number(sc), max_score: mx } }),
+        function () { renderGrades(S.gradesId); }, 'Mark corrected.');
+    },
+    'rubric-grade': function (f, btn) {
+      var rid = fval(f, 'rubric'), scores = {}, any = false;
+      if (!rid) return inlineErr(btn, 'Choose a rubric.', fel(f, 'rubric'));
+      $$('[data-crit-id]', f).forEach(function (el) { if (el.value !== '') { scores[el.dataset.critId] = Number(el.value); any = true; } });
+      if (!any) return inlineErr(btn, 'Score at least one criterion.', $('[data-crit-id]', f));
+      write(btn, API.request('instructor/rubrics', { method: 'POST', body: { action: 'grade', enrollment_id: S.gradesId, rubric_id: Number(rid),
+        scores: scores, type_code: fval(f, 'type'), feedback: fval(f, 'feedback') } }), function () { renderGrades(S.gradesId); }, 'Scored with the rubric and recorded.');
+    },
+    'rubric-new': function (f, btn) {
+      var title = fval(f, 'title');
+      var crit = fval(f, 'criteria').split('\n').map(function (line) {
+        var p = line.split('|'); if (!p[0] || !p[0].trim()) return null;
+        return { label: p[0].trim(), max_points: parseInt(p[1], 10) || 10, weight: parseFloat(p[2]) || 1 };
+      }).filter(Boolean);
+      if (!title) return inlineErr(btn, 'Give the rubric a title.', fel(f, 'title'));
+      if (!crit.length) return inlineErr(btn, 'Add at least one criterion, one per line.', fel(f, 'criteria'));
+      write(btn, API.request('instructor/rubrics', { method: 'POST', body: { action: 'create', title: title, criteria: crit } }),
+        function () { renderGrades(S.gradesId); }, 'Rubric made.');
+    },
+    'announce': function (f, btn) {
+      if (!fval(f, 'body')) return inlineErr(btn, 'Write the message.', fel(f, 'body'));
+      write(btn, API.request('instructor/announce', { method: 'POST', body: { cohort_id: Number(fval(f, 'cohort')), title: fval(f, 'title'), body: fval(f, 'body') } }),
+        function () { renderNotices(); }, 'Posted to the class.');
+    },
+    'resource': function (f, btn) {
+      var title = fval(f, 'title'), url = fval(f, 'url'), fileEl = fel(f, 'file'), file = fileEl && fileEl.files && fileEl.files[0];
+      var cohort = Number(fval(f, 'cohort'));
+      if (!title) return inlineErr(btn, 'Give it a title.', fel(f, 'title'));
+      if (file) {
+        if (file.size > 256 * 1024 * 1024) return inlineErr(btn, 'That file is over the 256 MB limit.', fileEl);
+        var rd = new FileReader();
+        rd.onload = function () {
+          var b64 = String(rd.result || '').split(',')[1] || '';
+          write(btn, API.request('instructor/drive-upload', { method: 'POST', body: { cohort_id: cohort, name: file.name,
+            mime: file.type || 'application/octet-stream', data: b64, title: title } }), function () { renderNotices(); }, 'Uploaded and shared.');
+        };
+        rd.onerror = function () { inlineErr(btn, 'That file could not be read. Try another.', fileEl); };
+        rd.readAsDataURL(file);
+        return;
+      }
+      if (!/^https?:\/\//i.test(url)) return inlineErr(btn, S.driveOn ? 'Choose a file, or paste a link starting https://' : 'Paste a link starting https://', fel(f, 'url'));
+      write(btn, API.request('instructor/resource', { method: 'POST', body: { cohort_id: cohort, type: fval(f, 'type'), title: title, url: url } }),
+        function () { renderNotices(); }, 'Shared with the class.');
+    },
+    'profile': function (f, btn) {
+      if (!fval(f, 'name')) return inlineErr(btn, 'Your name cannot be blank.', fel(f, 'name'));
+      write(btn, API.request('instructor/update-profile', { method: 'POST', body: { name: fval(f, 'name'), phone: fval(f, 'phone'),
+        specialties: fval(f, 'specialties'), years_experience: fval(f, 'years'), bio: fval(f, 'bio') } }), function () {
+        P.identity && P.identity(fval(f, 'name'), $('#whoMeta') ? $('#whoMeta').textContent : 'Instructor');
+        $('#railName').textContent = fval(f, 'name');
+      }, 'Saved.');
+    },
+    'password': function (f, btn) {
+      if (!fval(f, 'current')) return inlineErr(btn, 'Write your current password.', fel(f, 'current'));
+      if (String((fel(f, 'next') || {}).value || '').length < 8) return inlineErr(btn, 'The new password needs at least 8 characters.', fel(f, 'next'));
+      write(btn, API.request('auth/change-password', { method: 'POST', body: { current: fel(f, 'current').value, next: fel(f, 'next').value } }),
+        function () { renderAccount(); }, 'Password changed.');
+    },
+    'module': function (f, btn) {
+      var body = { lesson_id: Number(f.dataset.lesson), student_id: Number(f.dataset.student) };
+      if (btn && btn.dataset.carry) {
+        body.action = 'carry_forward';
+        if (fval(f, 'week')) body.to_week = Number(fval(f, 'week'));
+      } else {
+        body.action = 'status'; body.status = fval(f, 'status');
+        if (fval(f, 'mastery') !== '') body.mastery_pct = Number(fval(f, 'mastery'));
+      }
+      write(btn, API.request('instructor/module', { method: 'POST', body: body }), null,
+        body.action === 'carry_forward' ? 'Carried forward.' : 'Lesson status saved.');
+    }
+  };
+
+  /* `submit` carries which button was pressed only as `e.submitter`; the held /
+     cancelled pair needs it, so the last-clicked submit button is remembered. */
+  var lastSubmitter = null;
+  document.addEventListener('click', function (e) {
+    var sb = e.target && e.target.closest && e.target.closest('form[data-form] [type="submit"]');
+    if (sb) lastSubmitter = sb;
+  }, true);
+  document.addEventListener('submit', function (e) {
+    var f = e.target && e.target.closest && e.target.closest('form[data-form]');
+    if (!f || !FORMS[f.dataset.form]) return;
+    e.preventDefault();
+    var btn = (e.submitter && f.contains(e.submitter)) ? e.submitter
+      : (lastSubmitter && f.contains(lastSubmitter) ? lastSubmitter : f.querySelector('[type="submit"]'));
+    lastSubmitter = null;
+    FORMS[f.dataset.form](f, btn);
+  });
+
+  var ACTS = {
+    'series-check': function (b) {
+      var f = b.closest('form');
+      if (seriesInvalid(f, b)) return;
+      var body = seriesBody(f); body.action = 'preview';
+      var out = $('#seriesPlan');
+      write(b, API.request('instructor/sessions', { method: 'POST', body: body }), function (r) {
+        var sl = r.slots || [], by = { ok: 0, clash: 0, exists: 0, closed: 0 };
+        sl.forEach(function (x) { by[x.status] = (by[x.status] || 0) + 1; });
+        var word = { ok: 'free', clash: 'clashes — made, so you can move it', exists: 'the class already meets — left out', closed: 'holiday or break — left out' };
+        if (out) out.innerHTML = '<p class="p-body"><span class="p-strong">' + esc(r.count + ' ' + plural(r.count, 'session', 'sessions') + ' would be made.') + '</span>'
+          + esc((by.clash ? ' ' + by.clash + ' ' + plural(by.clash, 'clashes', 'clash') + '.' : '') + ((by.exists + by.closed) ? ' ' + (by.exists + by.closed) + ' left out.' : '')) + '</p>'
+          + (sl.length ? '<ul class="i-plan-list">' + sl.slice(0, 40).map(function (x) {
+              return '<li class="is-' + esc(x.status) + '"><span class="p-num">' + esc(fmtDate(x.date)) + '</span> <span class="p-caption">' + esc(word[x.status] + (x.closure ? ' (' + x.closure + ')' : '')) + '</span></li>';
+            }).join('') + '</ul>' : '');
+      });
+    },
+    'clock': function (b) {
+      var dir = b.dataset.dir;
+      write(b, API.request('instructor/clock', { method: 'POST', body: { action: dir, session_id: S.sessionView } }), function (r) {
+        var c = (r && r.clock) || {};
+        toast(dir === 'in' ? 'Clocked in' + (Number(c.minutes_late) ? ' — ' + c.minutes_late + ' min late, noted for appraisal.' : '.') : 'Clocked out.', 'good');
+        renderSession(S.sessionView);
+      });
+    },
+    'sess-remind': function (b) {
+      write(b, API.request('instructor/sessions', { method: 'POST', body: { action: 'send_reminder', session_id: S.sessionView } }), function (r) {
+        var n = (r && r.sent) || 0;
+        toast('Reminder sent to ' + n + ' ' + plural(n, 'student', 'students') + '.', 'good');
+      });
+    },
+    'asg-remove': function (b) {
+      var ids = String(b.dataset.ids || '').split(',').map(Number).filter(Boolean);
+      if (!ids.length) return;
+      if (!window.confirm('Remove this assignment? The students will no longer see it.')) return;
+      /* One request per row, each authorised on its own — a set is many rows. */
+      write(b, ids.reduce(function (p, id) {
+        return p.then(function () { return API.request('instructor/assignment-delete', { method: 'POST', body: { id: id } }); });
+      }, Promise.resolve()), function () { renderAssignments(); }, 'Removed.');
+    },
+    'marker-del': function (b) {
+      write(b, API.request('instructor/markers', { method: 'POST', body: { action: 'delete', id: Number(b.dataset.id) } }),
+        function () { renderHandins(S.handinKey); }, 'Note removed.');
+    },
+    'mark-void': function (b) {
+      if (!window.confirm('Remove this mark? Where they stand is worked out again without it.')) return;
+      write(b, API.request('instructor/assess', { method: 'POST', body: { assessment_id: Number(b.dataset.id), action: 'void' } }),
+        function () { renderGrades(S.gradesId); }, 'Mark removed.');
+    },
+    'signin-revoke': function (b) {
+      write(b, API.request('auth/revoke-session', { method: 'POST', body: { id: b.dataset.id } }), function () { loadSignins(); }, 'Signed out.');
+    },
+    'signin-others': function (b) {
+      write(b, API.request('auth/revoke-others', { method: 'POST', body: {} }), function () { loadSignins(); }, 'Signed out everywhere else.');
+    }
+  };
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest && e.target.closest('[data-act]');
+    if (!b || !ACTS[b.dataset.act]) return;
+    e.preventDefault();
+    ACTS[b.dataset.act](b);
+  });
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'rbPick') paintRubricCriteria(e.target.value);
+  });
+
   /* ── Routing ────────────────────────────────────────────────────────────── */
 
   var SCREENS = {
     home: renderHome, register: renderRegister, marking: renderMarking,
     teachbacks: renderTeachbacks, report: renderReport, students: renderStudents, lessons: renderStudentLessons,
-    earnings: renderEarnings, a11y: renderA11y, space: renderSpace, concern: renderConcern, growth: renderGrowth, incidents: renderIncidents, collect: renderCollect
+    earnings: renderEarnings, a11y: renderA11y, space: renderSpace, concern: renderConcern, growth: renderGrowth, incidents: renderIncidents, collect: renderCollect,
+    classes: renderClasses, cohort: renderCohort, session: renderSession, qr: renderQr, assignments: renderAssignments, handins: renderHandins,
+    gradebook: renderGradebook, grades: renderGrades, analytics: renderAnalytics, notices: renderNotices, account: renderAccount,
+    record: renderRecord, handbook: renderHandbook
   };
+  /**
+   * The retired classic dashboard's `#tab` links, mapped onto this portal.
+   * `portal/instructor/classic.html` now only forwards its hash here, so a
+   * bookmark or a link written before the retirement (`/portal/instructor/classic.html#gradebook`,
+   * `/portal/instructor/#attendance`) lands on the screen that carries the
+   * capability rather than on Home. ONE map — the redirect page keeps no copy.
+   * `test_instructor_classic_retired.php` holds every classic tab to it.
+   */
+  var LEGACY_HASH = {
+    overview: 'home', classes: 'classes', sessions: 'classes', preclass: 'teachbacks', students: 'students',
+    assignments: 'assignments', gradebook: 'gradebook', analytics: 'analytics', attendance: 'register',
+    earnings: 'earnings', announce: 'notices', account: 'account', handbook: 'handbook'
+  };
+  function resolveHash(name) { return SCREENS[name] ? name : (LEGACY_HASH[name] || name); }
   /* Incidents for one student (safeguarding.php). A safeguarding one goes to the
      officer, who alone decides who is told; its details come back restricted. */
   function renderIncidents(studentId) {
@@ -960,7 +1936,8 @@
   function renderSpace() { MAM_SPACES.mount(main, { toast: toast, paint: paint }); }
   function renderConcern() { MAM_SPACES.concernForm(main, { toast: toast, paint: paint }); }
   /* Which bar item lights for a screen the bar does not itself carry. */
-  var TAB_OF = { home: 'home', register: 'register', marking: 'marking', students: 'students', lessons: 'students' };
+  var TAB_OF = { home: 'home', register: 'register', marking: 'marking', students: 'students', lessons: 'students',
+    assignments: 'marking', handins: 'marking', record: 'students' };
 
   function go(screen, arg) {
     if (!SCREENS[screen]) screen = 'home';
@@ -970,7 +1947,8 @@
       var on = b.dataset.screen === TAB_OF[screen];
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
-    location.hash = screen + (arg ? '/' + arg : '');
+    S.hash = screen + (arg ? '/' + arg : '');
+    location.hash = S.hash;
     pendingFocus = true;
     SCREENS[screen](arg);
   }
@@ -1127,7 +2105,7 @@
     if (t.closest && t.closest('#toastClose')) { $('#toast').hidden = true; return; }
 
     var nav = t.closest && t.closest('[data-screen]');
-    if (nav) { go(nav.dataset.screen, nav.dataset.session || nav.dataset.student || null); return; }
+    if (nav) { go(nav.dataset.screen, nav.dataset.arg || nav.dataset.session || nav.dataset.student || null); return; }
 
     var mk = t.closest && t.closest('[data-sheet-mark]');
     if (mk) { S.screen = 'marking'; renderGrade(mk.dataset.sheetMark); return; }
@@ -1205,16 +2183,16 @@
       var tbBtn = t.closest('#tbSend');
       var card = document.querySelector('[data-tb]');
       var chosen = document.querySelector('.i-bands button[data-tbverdict][aria-pressed="true"]');
-      if (!chosen) { toast('Choose whether the explanation held up first.', 'bad'); return; }
-      write(tbBtn, API.request('instructor/preclass', {
-        method: 'POST',
-        body: {
-          action: 'review',
-          teachback_id: card && Number(card.dataset.tb),
-          decision: chosen.dataset.tbverdict,
-          feedback: ($('#tbNote') || {}).value || ''
-        }
-      }), function () { renderTeachbacks(); }, 'Sent. Formative only — it does not enter the band.');
+      if (!chosen) { inlineErr(tbBtn, 'Choose whether the explanation held up first.', document.querySelector('.i-bands button[data-tbverdict]')); return; }
+      var tbBody = {
+        action: 'review',
+        teachback_id: card && Number(card.dataset.tb),
+        decision: chosen.dataset.tbverdict,
+        feedback: ($('#tbNote') || {}).value || ''
+      };
+      $$('[data-dim]').forEach(function (el) { if (el.value) tbBody[el.dataset.dim] = Number(el.value); });
+      write(tbBtn, API.request('instructor/preclass', { method: 'POST', body: tbBody }),
+        function () { renderTeachbacks(); }, 'Sent. Formative only — it does not enter the band.');
       return;
     }
 
@@ -1310,7 +2288,10 @@
 
   window.addEventListener('hashchange', function () {
     var parts = location.hash.replace('#', '').split('/');
-    if (parts[0] && parts[0] !== S.screen) go(parts[0], parts[1]);
+    var to = resolveHash(parts[0]);
+    /* Compared on the WHOLE hash: Back from one session to another is the same
+       screen with a different argument, and must repaint. */
+    if (to && (location.hash.replace('#', '') !== S.hash || parts[0] !== to)) go(to, parts[1]);
   });
 
   window.addEventListener('offline', function () {
@@ -1362,7 +2343,12 @@
         }
       }
       var parts = location.hash.replace('#', '').split('/');
-      go(SCREENS[parts[0]] ? parts[0] : 'home', parts[1]);
+      var to = resolveHash(parts[0]);
+      /* A temporary password is changed first — the classic page landed on
+         Account for it, and Home's first action row says so too. */
+      var temp = ((S.home && S.home.actions) || []).some(function (a) { return a.kind === 'password'; });
+      if (temp && !parts[0]) to = 'account';
+      go(SCREENS[to] ? to : 'home', parts[1]);
     })
     .catch(function (err) {
       var code = (err && err.body && err.body.error) || '';
@@ -1370,7 +2356,19 @@
         location.href = '/portal/login?next=' + encodeURIComponent('/portal/instructor/');
         return;
       }
+      /* A failed boot RESOLVES: the top bar stops saying "Loading your
+         teaching…" (a page that claims to be both finished and still working
+         makes people wait instead of retrying), and Try again is offered. */
+      var wm = $('#whoMeta'); if (wm) wm.textContent = 'Instructor';
       paint(empty('triangle-exclamation', errOf(err, 'Could not load your teaching.')
-        + '<br><br>If this keeps happening, the academy office can help.'));
+        + '<br><br>If this keeps happening, the academy office can help.')
+        + '<div class="p-actions"><button type="button" class="p-outline" id="dashRetry">Try again</button></div>');
     });
+
+  document.addEventListener('click', function (e) {
+    var rb = e.target && e.target.closest && e.target.closest('#dashRetry');
+    if (!rb) return;
+    rb.disabled = true; rb.textContent = 'Loading…';
+    window.location.reload();
+  });
 })();

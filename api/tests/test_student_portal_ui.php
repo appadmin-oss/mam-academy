@@ -193,16 +193,14 @@ t_ok((bool) preg_match('/\.p-bar > span \{ width: 0; \}/', $css),
    rewritten. What must not happen is a NEW one, so the strip each of them
    wears back to its redesigned portal — the one thing this stream added to
    either file — is a class. */
-/* The student dashboard is retired (it now redirects and carries no strip and
-   no style attribute at all — asserted below); the instructor's still wears one. */
-$SC_redirect = (string) @file_get_contents($ROOT . '/portal/student/classic.html');
-t_eq(preg_match_all('/\sstyle="/', $SC_redirect), 0, 'the retired student page carries no style attribute');
-foreach (['instructor'] as $who) {
-    $classic = (string) @file_get_contents($ROOT . "/portal/$who/classic.html");
-    t_ok(strpos($classic, 'class="portal-classic-back"') !== false,
-        "the $who back-strip is a class, not a style attribute");
-    t_ok(!preg_match('/<p style="[^"]*"><a href="\/portal\//', $classic),
-        "…and the style-attribute version of it is gone");
+/* Both portals' classic dashboards are retired (student 2026-11-30, instructor
+   the same day): each is a redirect that carries no back-strip and no style
+   attribute at all. The back-strip — the one thing this stream ever added to
+   either file — went with them. */
+foreach (['student', 'instructor'] as $who) {
+    $SC_redirect = (string) @file_get_contents($ROOT . "/portal/$who/classic.html");
+    t_eq(preg_match_all('/\sstyle="/', $SC_redirect), 0, "the retired $who page carries no style attribute");
+    t_ok(strpos($SC_redirect, 'portal-classic-back') === false, "…and no back-strip");
 }
 
 /* ── The accessibility findings from the 2026-09-21 UX audit ─────────────── */

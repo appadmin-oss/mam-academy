@@ -12,14 +12,11 @@
  */
 declare(strict_types=1);
 
-/* ⚠️ The instructor portal was REDESIGNED (2026-09-19). `index.html` is now the
-   v2 surface — class-only markup with its app in `assets/js/portal-instructor.js`
-   — and the legacy 13-tab dashboard this file's guards were written against
-   lives on at `portal/instructor/classic.html`, still reachable and still
-   linked from the v2 More sheet. Same arrangement as `admin/index.php` beside
-   `admin/console.php`: the redesign does not retire what it has not replaced.
-   These assertions are about THAT file and follow it. */
-$inst   = (string) file_get_contents(dirname(__DIR__, 2) . '/portal/instructor/classic.html');
+/* The instructor's legacy dashboard (classic.html) was RETIRED on 2026-11-30:
+   it only forwards now. Every guarantee this file held against it is asserted
+   below against the v2 surface that replaced it — the app
+   (`assets/js/portal-instructor.js`) and its markup — not deleted. */
+$inst   = (string) file_get_contents(dirname(__DIR__, 2) . '/assets/js/portal-instructor.js');
 $parent = (string) file_get_contents(dirname(__DIR__, 2) . '/portal/parent/index.html');
 $libs   = (string) file_get_contents(dirname(__DIR__, 2) . '/assets/js/libs.js');
 $pjs    = (string) file_get_contents(dirname(__DIR__, 2) . '/assets/js/portal.js');
@@ -86,51 +83,56 @@ t_ok(strpos($pjs, "var isCode = /^[a-z][a-z0-9_]{2,39}\$/.test(String(code));") 
     'only an actual code is offered as a reference — a browser sentence is not one');
 t_ok(substr_count($inst, 'err.body && err.body.error') <= 2,
     'at most two instructor sites still read the raw code, and both map it to words themselves');
+t_ok(strpos($inst, 'var WORDS = {') !== false && strpos($inst, "P.errText(err, WORDS[code] || 'That did not save.')") !== false,
+    '…every write reports through the shared translator, with this portal\'s own refusals in words');
 
 t_group('instructor portal — every control has a name');
 
-/* MEASURED: 51 visible controls across the tabs that render any; 20 unnamed.
- * The portal's idiom is `<div class="field"><label>Score</label><input …></div>`
- * — a label that neither wraps the control nor carries `for`, so it is a
- * caption, not a label. It looks right on screen and associates with nothing.
- * 31 sites in this file. Re-measured after the fix: 0 unnamed. */
-t_ok(substr_count($inst, 'aria-label=') >= 30, 'the portal names its controls');
-t_ok(!preg_match("/<label>Score<\/label><input name=\"score\"(?![^>]*aria-label)/", $inst),
-    'the gradebook score input is named');
-// The gradebook repeats the same four controls per student card, so the column
-// caption is ambiguous the moment there is more than one student. Recording a
-// mark against the wrong child is the failure this screen must prevent.
-foreach (['Score for', 'Component for', 'Week for', 'Score out of, for', 'Record mark for'] as $frag) {
-    t_ok(strpos($inst, 'aria-label="' . $frag . " ' + who + '\"") !== false,
-        "the gradebook names the student in \"$frag …\"");
+/* MEASURED on the classic dashboard: 51 visible controls, 20 unnamed — a
+ * `<label>` sibling that neither wrapped the control nor carried `for`. The v2
+ * screens build every field through ONE helper that writes `<label for>`
+ * beside the control's id, so a caption that names nothing cannot be written. */
+$PF_ia = strpos($inst, 'The screens rebuilt from the RETIRED classic dashboard');
+$PF_ib = strpos($inst, '/* ── Routing');
+$PF_inew = ($PF_ia !== false && $PF_ib !== false) ? substr($inst, $PF_ia, $PF_ib - $PF_ia) : '';
+t_ok($PF_inew !== '', 'the rebuilt screens are one block the checks can find');
+t_ok(strpos($PF_inew, "return '<div class=\"p-field\"><label for=\"' + id + '\">' + esc(label) + '</label>' + control") !== false,
+    'one field helper writes a <label for> beside every control');
+preg_match_all("/fld\('([A-Za-z]+)'/", $PF_inew, $PF_fld);
+foreach (array_unique($PF_fld[1]) as $PF_id) {
+    t_ok((bool) preg_match('/<(?:input|select|textarea) id="' . $PF_id . '["\x27]/', $PF_inew), "the control labelled '$PF_id' carries that id");
 }
-t_ok(strpos($inst, "var who = P.escapeHtml(e.student_name || 'this student');") !== false,
-    '…escaped once per card, with a fallback for a nameless record');
-// Two filters had no text to take a name from at all.
-t_ok(strpos($inst, 'aria-label="Choose a cohort"') !== false, 'the sessions cohort picker is named');
-t_ok(strpos($inst, 'aria-label="Filter gradebook by cohort"') !== false,
-    'the gradebook filter is named (its <label> held only an icon)');
+t_ok(count(array_unique($PF_fld[1])) >= 40, 'the portal names its controls [' . count(array_unique($PF_fld[1])) . ' labelled fields]');
+t_eq(preg_match_all("/<label>[^<]{1,48}<\/label>[^<]{0,12}<(?:input|select|textarea)\b(?![^>]*aria-label)/", $inst),
+    0, 'no control is left with only a caption beside it');
+/* The classic gradebook repeated the same four controls per student card, so
+   it had to name the child in each label. v2 records a mark on ONE student's
+   screen, headed with their name, with one form on it — the ambiguity that
+   made recording a mark against the wrong child possible cannot arise. */
+t_ok(strpos($inst, "h1(e.student_name || 'Student', [e.course, e.cohort_title]") !== false
+    && substr_count($inst, 'data-form="mark-add"') === 1, 'a mark is recorded on one named student\'s screen, one form to it');
+t_ok(strpos($inst, "fld('me' + m.id, 'Mark'") !== false, '…and each correction form is keyed to its own mark');
+t_ok(strpos($inst, "fld('asTo', 'Set it to'") !== false && strpos($inst, "fld('anTo', 'To'") !== false,
+    'the class pickers (set work, post a notice) are named');
 
 t_group('instructor portal — nothing fails silently');
 
 t_ok(!preg_match("/\.catch\(function \(\) \{\}\);/", $inst),
     'no catch swallows a failure without saying anything');
-t_ok(strpos($inst, 'Could not delete that note — it is still there.') !== false,
-    'a failed note delete says the note is still there (it looked identical to success)');
-t_ok(strpos($inst, 'Could not load the notes on this take') !== false,
-    'a failed notes load says so, rather than reading as "no notes"');
+t_ok(strpos($inst, "if (btn && document.contains(btn)) inlineErr(btn, msg); else toast(msg, 'bad');") !== false,
+    'a failed write is written beside the control that failed (role=alert), the toast only when it is gone');
+t_ok((bool) preg_match("/'marker-del': function \(b\) \{\s*write\(b, API\.request\('instructor\/markers'/", $inst),
+    'a note delete goes through write(): a failure says so beside the note, which stays listed — it looked identical to success');
+t_ok(strpos($inst, "errOf(err, 'Could not load the hand-ins.')") !== false,
+    'the notes on a take arrive with the hand-ins, and a failed load says so rather than reading as "no notes"');
 
 t_group('instructor portal — a failed boot resolves');
 
-// MEASURED: with the API unreachable the main area said "Could not load your
-// dashboard" while the sidebar's user card still said "Loading…" — a page that
-// claims to be both finished and still working, with no way to retry.
-t_ok(strpos($inst, "if (e.message === 'unauthenticated') return;") !== false,
+t_ok((bool) preg_match("/location\.href = '\/portal\/login\?next=' \+ encodeURIComponent\('\/portal\/instructor\/'\);\s*\n\s*return;/", $inst),
     'the redirect case exits early rather than painting an error over it');
-t_ok(strpos($inst, "card.innerHTML = '<div class=\"portal-avatar\">!</div>") !== false,
-    'the user card resolves instead of saying "Loading…" forever');
-t_ok(strpos($inst, "content.removeAttribute('aria-busy');") !== false, '…and aria-busy is cleared');
-t_ok(strpos($inst, "id=\"dashRetry\"") !== false, 'and there is a Try again button');
+t_ok(strpos($inst, "var wm = $('#whoMeta'); if (wm) wm.textContent = 'Instructor';") !== false,
+    'the header resolves instead of saying "Loading your teaching…" forever');
+t_ok(strpos($inst, 'id="dashRetry"') !== false && strpos($inst, "closest('#dashRetry')") !== false, 'and there is a Try again button');
 
 t_group('guardian portal — rebuilt from the design, and the invariants moved with it');
 

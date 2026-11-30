@@ -86,7 +86,7 @@ declare(strict_types=1);
  <div class="sc-wrap">
   <div class="sc-head">
     <h1>Take the register</h1>
-    <a href="/portal/instructor/#attendance">Instructor portal</a>
+    <a href="/portal/instructor/#register">Instructor portal</a>
   </div>
 
   <div class="sc-panel">

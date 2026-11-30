@@ -126,15 +126,16 @@ t_ok(strpos((string) $reportFn, 'mam_report_build(') === false,
     'the report PROVIDER never builds a report — the POST does');
 t_ok(strpos($route, 'mam_iportal_report(') !== false, 'and the route calls it');
 
-/* ── The legacy dashboard is not retired, and both link to each other ────── */
+/* ── The legacy dashboard is RETIRED (2026-11-30), and nothing links to it ── */
 
-// Same arrangement as admin/index.php beside admin/console.php. The redesign
-// covers seven screens; the legacy portal serves thirteen tabs, and dropping
-// six of them silently is not a redesign.
-t_ok(is_file($ROOT . '/portal/instructor/classic.html'), 'the legacy dashboard is still served');
-t_ok(strpos($html, '/portal/instructor/classic.html') !== false, 'the redesign links to it');
+// Inverted when the last classic tab was rebuilt: the redesign no longer links
+// to it ("Everything else" is gone), and the page forwards rather than serving.
+// test_instructor_classic_retired.php holds the inventory and the redirect map.
+t_ok(is_file($ROOT . '/portal/instructor/classic.html'), 'the old address still answers, so bookmarks keep working');
+t_ok(strpos($html, '/portal/instructor/classic') === false && strpos($html, 'Everything else') === false,
+    'the redesign does NOT link to it');
 $classic = (string) @file_get_contents($ROOT . '/portal/instructor/classic.html');
-t_ok(strpos($classic, '/portal/instructor/') !== false, 'and it links back');
+t_ok(strpos($classic, "location.replace('/portal/instructor/'") !== false, 'and it forwards to the redesign');
 
 /* ── The CSS is scoped, so it cannot leak onto the dark portals ──────────── */
 

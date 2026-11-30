@@ -146,20 +146,20 @@ t_ok(strpos($iwRoute, 'array_unique') !== false,
 t_ok(!preg_match('/\b(FROM|JOIN)\s+(classes|enrollments|attendance)\b/i', $iwRoute),
     'and never read the retired class model (classes / enrollments / attendance)');
 
-/* ⚠️ The instructor portal was REDESIGNED (2026-09-19). `index.html` is now the
-   v2 surface — class-only markup with its app in `assets/js/portal-instructor.js`
-   — and the legacy 13-tab dashboard this file's guards were written against
-   lives on at `portal/instructor/classic.html`, still reachable and still
-   linked from the v2 More sheet. Same arrangement as `admin/index.php` beside
-   `admin/console.php`: the redesign does not retire what it has not replaced.
-   These assertions are about THAT file and follow it. */
-$iwHtml = file_get_contents(__DIR__ . '/../../portal/instructor/classic.html');
-t_ok(strpos($iwHtml, 'function worklistPanel(w)') !== false, 'the panel exists');
-t_ok(strpos($iwHtml, "worklistPanel(data.worklist)") !== false, 'and renders on the overview');
-t_ok(strpos($iwHtml, 'byCohort') !== false,
-    'reports are grouped by cohort — ungrouped, six sessions rendered six identical rows saying "1 progress report to write"');
-t_ok(strpos($iwHtml, 'function teachingLine(') !== false, 'the greeting is written from the cohort model');
-t_ok(strpos($iwHtml, 'P.safeUrl') !== false, 'the meeting link goes through the scheme guard');
+/* The classic overview that rendered this panel was RETIRED on 2026-11-30.
+   Its guarantees now hold on the v2 Home, whose action queue is built from the
+   same worklist (instructor-portal.php), and on the Classes screen. */
+$iwProv = file_get_contents(__DIR__ . '/../../api/modules/portals/lib/instructor-portal.php');
+$iwJs   = file_get_contents(__DIR__ . '/../../assets/js/portal-instructor.js');
+t_ok(strpos($iwProv, 'mam_lms2_instructor_worklist($instructorId') !== false, 'the v2 Home action queue reads the worklist');
+t_ok(strpos($iwProv, "'kind' => 'progress'") !== false && strpos($iwJs, 'acts.map(actionRow)') !== false,
+    'and renders its progress reports on Home');
+t_ok(strpos($iwProv, '$byClass[$k] = $g;') !== false,
+    'reports are grouped by class — ungrouped, six sessions rendered six identical rows saying "1 progress report to write"');
+t_ok((bool) preg_match('/function mam_iportal_classes\(.*?COUNT\(DISTINCT student_id\) c FROM course_enrollments/s', $iwProv),
+    'the teaching line ("You teach N classes with M students") is written from the cohort model, students counted DISTINCT');
+t_ok(strpos($iwProv, "'meeting_link' => mam_sportal_safe_link(") !== false,
+    'the meeting link goes through the scheme guard before it reaches a screen');
 
 $iwKit = file_get_contents(__DIR__ . '/../../assets/js/portal.js');
 t_ok(strpos($iwKit, 'safeUrl: safeUrl') !== false,
