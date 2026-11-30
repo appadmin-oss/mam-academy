@@ -195,7 +195,7 @@
 }
 [data-portal="v2"] img { max-width: 100%; display: block; }
 [data-portal="v2"] :where(h1, h2, h3, p) { margin: 0; }
-[data-portal="v2"] :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+[data-portal="v2"] :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--accent-text); outline-offset: 2px; border-radius: 4px;
 }
 /* The heading is given `tabindex="-1"` and focused after a screen change, so a
@@ -425,7 +425,9 @@
   text-align: left; text-decoration: none;
   flex-wrap: wrap;
 }
-[data-portal="v2"] button.p-row, [data-portal="v2"] a.p-row { cursor: pointer; }
+/* A row that is a <button> takes the body size; without it the browser's
+   13.33px button default reached every figure in the row (2026-11). */
+[data-portal="v2"] button.p-row, [data-portal="v2"] a.p-row { cursor: pointer; font-size: var(--fs-body); }
 [data-portal="v2"] .p-rows > .p-row:first-child { border-top: 0; }
 /* Rows inside a PADDED card already sit in the card's 20px gutter; their own
    20px doubled it, so a list under a card-foot heading started 40px in,
@@ -438,7 +440,11 @@
    indented past the avatar so it still reads as belonging to the row above.
    Above 360 nothing moves. */
 @media (max-width: 359.98px) {
-  [data-portal="v2"] .p-row > .p-chip { flex-basis: 100%; margin-left: 64px; }
+  [data-portal="v2"] .p-row > .p-chip { flex-basis: 100%; margin-left: 64px; max-width: calc(100% - 64px); }
+  /* …and only past an avatar. A row with no avatar (a receipt, a transfer)
+     indented its chip by an avatar that is not there and ran 27px off a
+     320px screen — MEASURED on the guardian Fees screen, 2026-11. */
+  [data-portal="v2"] .p-row:not(:has(> .p-avatar)) > .p-chip { margin-left: 0; max-width: 100%; }
 }
 /* ⚠️ MEASURED at 320 on the instructor marking queue: a 100px "2nd marker"
    chip beside a 52px avatar left the name column 56px wide and the caption
@@ -1247,6 +1253,10 @@
   border-radius: var(--radius-control-lg); min-height: 52px;
 }
 [data-portal="v2"] .i-search i { color: var(--text-3); font-size: 14px; }
+/* The input drops its own ring (it is borderless inside the shell), so the
+   SHELL draws it. Without this, keyboard focus on the student search was
+   invisible — found by tabbing every screen, 2026-11. */
+[data-portal="v2"] .i-search:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 /* 16px is mandatory: iOS zooms the viewport on focus at anything below it. */
 /* ⚠️ `align-self: stretch` is the target, not decoration. MEASURED at 390:
    the wrapper is 52px and the input's own line box 21px, and clicking a flex

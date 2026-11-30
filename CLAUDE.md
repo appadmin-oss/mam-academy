@@ -1876,6 +1876,47 @@ than the symptom:
   (`counted as a zero`) plus the structure (`p-none-list`), or the test
   blocks the next improvement instead of the next regression.
 
+## Design system (2026-11) — `DESIGN.md`, `PRODUCT.md`
+
+The three portals were refined (not rebranded) against two published design
+skills — impeccable (Operate mode, the craft-floor bans) and Emil Kowalski's
+motion rules. **`DESIGN.md`** at the repo root records the system (tokens,
+type roles, spacing, elevation, motion, components, bans) and
+**`PRODUCT.md`** the product truth (users, modes, principles). The research,
+with every rule's source and where it meets this file, is
+`docs/design/2026-11-design-system/RESEARCH.md`; the before-state is
+`CRITIQUE.md` beside it. `test_portal_design_system.php` pins the guarantees.
+
+- **Tokens in `portal-v2.css`:** text roles `--fs-caption/meta/body/title/name/h2/h1`
+  = 12 · 13 · 14 · 15 · 17 · 20 · 26 (no half steps; 16px is the form floor,
+  not a role; `.p-label` is 12px now — the 11px exception is gone); spacing
+  `--sp-1…12` on a 4px base (inside a group 4–12, between cards 16, card
+  padding 20); elevation `--elev-1/2/3/sheet` (offset + soft blur, deepened
+  in dark); motion `--ease-out` / `--ease-drawer`, `--dur-press/fast/base/sheet`.
+  New rules use these, not literals.
+- ⛔ **Bans** (impeccable craft-floor): no kicker label above a heading — the
+  *when* opens the meta line (`.p-when`); no bar down one side of a rounded
+  box (use a full border, a tint or an icon — `--accent-line` for an accent
+  border); no card inside a card (`.p-empty` inside a card loses its card);
+  no gradient text, decorative stripes, emoji icons.
+- **Browser surfaces** are themed: `color-scheme` per palette (native date
+  and file controls follow dark), selection, caret, `accent-color`,
+  `scrollbar-color`, underline offset, tabular figures.
+- **Motion:** press = `scale(0.97)` 120ms ease-out on buttons (rows tint
+  instead); hover only under `(hover: hover) and (pointer: fine)`; the More
+  sheet rises on the drawer curve via `@starting-style`, closes instantly;
+  the toast rises 8px. Nothing animates on load, tab change or a list paint.
+  Reduced motion keeps opacity/colour and drops movement — the spinner rule
+  in the accessibility contract is unchanged.
+- **Desktop:** ONE 1,040px column for every screen (cards full width; action
+  rows capped at 560px; `.p-line` and `.p-field` at 560px; prose at 72ch).
+- **Guardian:** the money tab is **Fees** and is the FAMILY's (every child's
+  invoices on one screen, one `parent/fees` call per child, the total from
+  `S.dash.owed`); the hash keeps `#finance` and accepts `#fees`. The child
+  switcher is in the top bar on child-scoped screens (`CHILD_SCOPED`).
+- **Next passes:** the admin console (`admin-v2.css`, Operate) and the public
+  site (Persuade/Read) adopt the same rules; neither has been touched yet.
+
 ## The instructor application v2 (`/instructor-apply`) — the 2026-09 rework
 
 Seven steps → four, from `docs/design/2026-09-instructor-application/`
