@@ -23,7 +23,10 @@ t_ok(!file_exists(__DIR__ . '/../lib/leaderboard.php') && !glob(__DIR__ . '/../m
 t_ok(!file_exists(__DIR__ . '/../routes/student/leaderboard.php'), 'the student leaderboard route file is deleted');
 t_ok(strpos(file_get_contents(__DIR__ . '/../index.php'), "student/leaderboard.php") === false,
     'no route registers the cohort board');
-t_ok(strpos(file_get_contents(__DIR__ . '/../../portal/student/classic.html'), 'leaderboardArea') === false,
+/* The legacy student dashboard (classic.html, which carried the board's panel)
+   was retired 2026-11-30; the guard moved to the portal v2 that replaced it. */
+$E2_sp = file_get_contents(__DIR__ . '/../../assets/js/portal-student.js') . file_get_contents(__DIR__ . '/../../portal/student/index.html');
+t_ok(strpos($E2_sp, 'leaderboardArea') === false && strpos($E2_sp, 'student/leaderboard') === false,
     'the student portal renders no cohort board');
 // The studio board is NOT collateral damage.
 t_ok(function_exists('mam_studio_leaderboard'), 'the studio practice-tool board is untouched');

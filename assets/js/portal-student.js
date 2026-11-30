@@ -41,7 +41,8 @@
 
   var S = {
     screen: 'home', home: null, attend: null, train: null,
-    money: null, rep: null, busy: false, rec: null
+    money: null, rep: null, busy: false, rec: null,
+    work: null, courses: null, rs: null, support: null, account: null
   };
 
   var $  = function (sel, root) { return (root || document).querySelector(sel); };
@@ -136,14 +137,74 @@
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-circle-notch p-spin" aria-hidden="true"></i> Saving…'; }
     req.then(function (r) {
       S.busy = false;
-      if (btn) { btn.disabled = false; btn.innerHTML = label; }
+      if (btn) { btn.disabled = false; btn.innerHTML = label; inlineErr(btn, ''); }
       if (okMsg) toast(okMsg, 'good');
       if (onOk) onOk(r);
     }).catch(function (err) {
       S.busy = false;
       if (btn) { btn.disabled = false; btn.innerHTML = label; }
-      toast((P.errText ? P.errText(err, 'That did not save.') : 'That did not save.'), 'bad');
+      var code = err && err.body ? (err.body.error || '') : '';
+      var msg = WORDS[code] || (P.errText ? P.errText(err, 'That did not save.') : 'That did not save.');
+      /* A failure is written BESIDE the control that failed when that control
+         is still on the page — a toast at the foot of the screen is a long way
+         from the field a student has to fix. The toast is the fallback. */
+      if (btn && document.contains(btn)) inlineErr(btn, msg); else toast(msg, 'bad');
     });
+  }
+
+  /* What the student's own screens' refusals MEAN, for the codes the shared
+     translator (P.errText) does not know. The refusal is the server's; this
+     only says it in a sentence the student can act on. */
+  var WORDS = {
+    invalid_current_password: 'That is not your current password.',
+    weak_password: 'The new password needs at least 8 characters.',
+    not_your_assignment: 'That work is not yours to hand in.',
+    assignment_not_found: 'That work has been removed by your teacher. Reload the page.',
+    already_enrolled: 'You already have that course.',
+    submissions_closed: 'That recital has stopped taking pieces.',
+    not_your_piece: 'You can only put forward a piece from your own repertoire.',
+    already_responded: 'You have already answered this survey.',
+    limit_exceeded: 'You have used every move allowed this term.',
+    window_closed: 'It is too close to the class to move it now. Talk to your teacher.',
+    new_time_in_past: 'The new time has to be in the future.',
+    reschedule_disabled: 'Rescheduling is not switched on at your academy.',
+    empty_body: 'Write something first.',
+    bad_rating: 'Choose a rating from 1 to 5.',
+    title_required: 'Give it a name first.',
+    bad_dates: 'Choose a start date and an end date on or after it.'
+  };
+
+  /**
+   * An error beside the control, announced (`role="alert"`, which does not
+   * time out). It goes into the nearest `[data-err-host]`'s own `.p-err` if the
+   * markup put one there (a form's), or into one made for the purpose after
+   * the control's container. `field` — the input to fix — gets
+   * `aria-invalid` and focus; with no field, the control keeps focus.
+   * An empty message clears it.
+   */
+  var errSeq = 0;
+  function inlineErr(btn, msg, field) {
+    if (!btn) return;
+    var host = btn.closest('[data-err-host]') || btn.parentNode;
+    if (!host) return;
+    var el = host.querySelector('.p-err');
+    if (!el) {
+      if (!msg) return;
+      el = document.createElement('p');
+      el.className = 'p-err';
+      el.id = 'perr-' + (++errSeq);
+      host.appendChild(el);
+    }
+    el.setAttribute('role', 'alert');
+    el.textContent = msg || '';
+    el.hidden = !msg;
+    if (msg) btn.setAttribute('aria-describedby', el.id || ''); else btn.removeAttribute('aria-describedby');
+    Array.prototype.forEach.call(host.querySelectorAll('[aria-invalid="true"]'), function (x) { x.removeAttribute('aria-invalid'); });
+    if (msg && field) {
+      field.setAttribute('aria-invalid', 'true');
+      if (el.id) field.setAttribute('aria-describedby', el.id);
+      field.focus();
+    }
   }
 
   /* A competency bar's width is DATA — it comes from the mark — but a length is
@@ -263,6 +324,24 @@
       }
       if (n && !imminent) html += nextClassCard(n, false);
 
+      /* What else needs the student, carried over from the classic dashboard's
+         banners: a temporary password, work to hand in, a survey waiting. The
+         counts are the server's (mam_sportal_home_needs); each is one button. */
+      var nd = d.needs || {};
+      if (nd.temp_password || Number(nd.work_due) > 0 || Number(nd.surveys) > 0) {
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Also needs you</span></div><div class="p-rows">'
+          + (Number(nd.work_due) > 0 ? '<button type="button" class="p-row" data-screen="work"><i class="fa-solid fa-list-check p-row-ico" aria-hidden="true"></i>'
+              + '<span class="p-row-main"><span class="p-title">' + esc(nd.work_due + ' ' + plural(nd.work_due, 'piece', 'pieces') + ' of work to hand in') + '</span></span>'
+              + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>' : '')
+          + (nd.temp_password ? '<button type="button" class="p-row" data-screen="account"><i class="fa-solid fa-key p-row-ico" aria-hidden="true"></i>'
+              + '<span class="p-row-main"><span class="p-title">Choose your own password</span><span class="p-caption">You are using a temporary one.</span></span>'
+              + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>' : '')
+          + (Number(nd.surveys) > 0 ? '<button type="button" class="p-row" data-sup="surveys"><i class="fa-solid fa-clipboard-question p-row-ico" aria-hidden="true"></i>'
+              + '<span class="p-row-main"><span class="p-title">' + esc(nd.surveys + ' ' + plural(nd.surveys, 'survey', 'surveys') + ' waiting for your answers') + '</span></span>'
+              + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>' : '')
+          + '</div></section>';
+      }
+
       /* The streak, and the sentence that travels with it. §2.3 refuses a
          cohort board outright; the private note is what keeps this number a
          commitment device rather than the first step back towards one. */
@@ -292,7 +371,10 @@
               + '<span class="p-caption">' + esc([a.author, a.class_title, fmtDay(a.created_at)].filter(Boolean).join(' · ')) + '</span>'
               + (a.body ? '<span class="p-body s-ann-body">' + esc(a.body) + '</span>' : '')
               + '</span></div>';
-          }).join('') + '</div></section>';
+          }).join('') + '</div>'
+          + '<div class="p-card-foot"><button type="button" class="p-ghost" data-screen="notices">All notices and resources</button></div></section>';
+      } else {
+        html += '<div class="p-actions"><button type="button" class="p-ghost" data-screen="notices">Notices and resources</button></div>';
       }
 
       var owed = d.owed || {};
@@ -487,6 +569,42 @@
           }).join('') + '</div>'
         + '<p class="p-caption s-soft">' + esc(d.warm_notice) + '</p></section>';
 
+      /* Your own challenges (classic "Practice"). Your target against your own
+         logs — no one else's numbers, ever (§2.3). The bar width is the
+         `data-pct` table, never a style. */
+      var chs = d.challenges || [];
+      var chFail = d.challenges === null;
+      var metricWord = { sessions: 'practice days', minutes: 'minutes' };
+      var today = P.dayKeyLagos ? P.dayKeyLagos(new Date()) : '';
+      html += '<section class="p-card" data-err-host><div class="p-label">Your challenges</div>'
+        + (chFail ? '<p class="p-err" role="alert">Could not load your challenges right now. Reload the page to try again.</p>' : '')
+        + (chs.length ? '<div class="p-gap-t">' + chs.map(function (c) {
+            var p2 = pct(c.pct);
+            return '<div class="p-crit s-ch"><div class="p-crit-head"><span class="p-crit-name">' + esc(c.title) + '</span>'
+              + '<span class="p-crit-grade p-num">' + esc(c.progress + ' of ' + c.target + ' ' + (metricWord[c.metric] || c.metric)) + '</span></div>'
+              + '<div class="p-bar" role="img" aria-label="' + esc(c.title + ': ' + p2 + ' per cent done') + '"><span class="' + (c.done ? 'is-strong' : 'is-secure') + '" data-pct="' + p2 + '"></span></div>'
+              + '<div class="p-line"><span class="p-caption">' + esc((c.done ? 'Done · ' : (c.active ? '' : 'Not running · ')) + fmtDate(c.starts_on) + ' to ' + fmtDate(c.ends_on)) + '</span>'
+              + '<button type="button" class="p-ghost" data-ch-del="' + esc(c.id) + '">Remove<span class="p-sr"> ' + esc(c.title) + '</span></button></div></div>';
+          }).join('') + '</div>' : (chFail ? '' : '<p class="p-body p-gap-t">Set yourself a target — say, practise five days this week.</p>'))
+        + '<details class="p-gap-t"><summary class="p-label">Set a challenge</summary>'
+        + '<div class="p-field p-gap-t"><label for="chTitle">Name it</label><input type="text" id="chTitle" maxlength="160" placeholder="Five days this week"></div>'
+        + '<div class="p-field"><label for="chMetric">Count</label><select id="chMetric">'
+        + (d.challenge_metrics || ['sessions', 'minutes']).map(function (k) { return '<option value="' + esc(k) + '">' + esc(metricWord[k] || k) + '</option>'; }).join('') + '</select></div>'
+        + '<div class="p-field"><label for="chTarget">Target</label><input type="number" id="chTarget" min="1" max="10000" value="5" inputmode="numeric"></div>'
+        + '<div class="p-field"><label for="chStart">From</label><input type="date" id="chStart" value="' + esc(today) + '"></div>'
+        + '<div class="p-field"><label for="chEnd">To</label><input type="date" id="chEnd"></div>'
+        + '<button type="button" class="p-action" id="chAdd">Set it</button></details>'
+        + '<p class="p-caption s-soft p-gap-t"><i class="fa-solid fa-lock" aria-hidden="true"></i> Only you can see your challenges.</p></section>';
+
+      /* A practice tip, only where the academy has switched the AI helper on,
+         and only when asked — labelled for what it is. */
+      if (d.coach_on) {
+        html += '<section class="p-card" data-err-host><div class="p-label">A practice tip</div>'
+          + '<p class="p-body p-gap-t" id="coachOut" aria-live="polite">Ask for a suggestion drawn from your practice log.</p>'
+          + '<button type="button" class="p-outline p-gap-t" id="coachAsk">Suggest something</button>'
+          + '<p class="p-caption s-soft">Written by an AI helper from your practice log. Your teacher’s word comes first.</p></section>';
+      }
+
       var takes = d.takes || [];
       if (takes.length) {
         html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Your recordings</span></div>'
@@ -512,6 +630,21 @@
     screenReq('learn').then(function (d) {
       var m = d.mastery;
       var html = h1('Where I stand') + '<div class="p-stack">';
+      /* Task first: what is due comes before how you stand. */
+      var wc = d.work_counts || {};
+      var toDo = (Number(wc.due) || 0) + (Number(wc.overdue) || 0) + (Number(wc.redo) || 0);
+      html += '<section class="p-card is-flush"><div class="p-rows">'
+        + '<button type="button" class="p-row is-tall" data-screen="work"><i class="fa-solid fa-list-check p-row-ico is-accent" aria-hidden="true"></i>'
+        + '<span class="p-row-main"><span class="p-title">Your work</span><span class="p-caption">'
+        + esc(toDo ? toDo + ' to hand in' + (Number(wc.overdue) ? ' · ' + wc.overdue + ' overdue' : '') : 'Nothing to hand in') + '</span></span>'
+        + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>'
+        + '<button type="button" class="p-row" data-screen="courses"><i class="fa-solid fa-layer-group p-row-ico" aria-hidden="true"></i>'
+        + '<span class="p-row-main"><span class="p-title">Courses</span><span class="p-caption">Enrolments, certificates, another course</span></span>'
+        + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>'
+        + '<button type="button" class="p-row" data-screen="syllabus"><i class="fa-solid fa-book-open p-row-ico" aria-hidden="true"></i>'
+        + '<span class="p-row-main"><span class="p-title">Syllabus</span><span class="p-caption">Your programme, week by week</span></span>'
+        + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>'
+        + '</div></section>';
 
       if (!m) {
         html += '<section class="p-card">' + empty('seedling', 'Nothing has been assessed yet. It will appear here as your work is marked.') + '</section>';
@@ -660,6 +793,17 @@
           }).join('') + '</div></section>';
       }
 
+      /* What your teacher wrote after a session. Their words — no score. */
+      var sr = d.session_reports || [];
+      if (sr.length) {
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Notes from your teacher</span></div><div class="p-rows">'
+          + sr.map(function (r) {
+            return '<div class="p-row"><span class="p-row-main"><span class="p-title">' + esc([r.cohort_title, fmtDay(r.session_at)].filter(Boolean).join(' · ')) + '</span>'
+              + '<span class="p-caption">' + esc(r.instructor_name || '') + '</span>'
+              + (r.narrative ? '<span class="p-body">' + esc(r.narrative) + '</span>' : '') + '</span></div>';
+          }).join('') + '</div></section>';
+      }
+
       var wk = d.weeks || [];
       if (wk.length) {
         html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">The weeks ahead</span></div>'
@@ -717,6 +861,7 @@
       }
 
       html += '<section class="p-card"><div class="p-kpis">'
+        + kpi(d.streak ? d.streak : null, 'In a row')
         + kpi(d.rate == null ? null : Math.round(d.rate) + '%', 'Attendance')
         + kpi(d.week == null ? null : (d.total_weeks ? d.week + ' of ' + d.total_weeks : d.week), 'Week')
         + kpi((d.recent || []).length, 'Marked')
@@ -739,6 +884,34 @@
                   a.mode === 'online' ? 'Online' : null].filter(Boolean).join(' · ')) + '</span></span>'
               + '<span class="p-chip ' + tone + '">' + esc(label) + '</span></div>';
           }).join('') + '</div></section>';
+      }
+
+      /* The one-tap page (/checkin) is for the student at a door on a phone —
+         no portal to load, one button. Worth bookmarking, so it is offered. */
+      html += '<p class="p-caption"><a class="p-link" href="/checkin">Open the one-tap check-in page</a> — bookmark it on your phone.</p>';
+
+      /* Milestones: the student's own, never ranked against anyone. Each is
+         celebrated once per device (seenOnce), never replayed on a repaint. */
+      var ach = d.achievements || [];
+      if (ach.length) {
+        html += '<section class="p-card"><div class="p-label">Milestones</div><div class="p-none-list p-gap-t">'
+          + ach.map(function (a) { return '<span class="p-chip is-good">' + esc(a.title) + '</span>'; }).join('') + '</div></section>';
+        if (P.celebrate && P.seenOnce) ach.forEach(function (a) { if (a.code && P.seenOnce('ach:' + a.code)) P.celebrate('badge', a.title || 'New milestone'); });
+      }
+
+      var up = (d.upcoming || []).filter(function (s) { return !d.next || Number(s.id) !== Number(d.next.session_id); });
+      if (up.length) {
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Coming up</span></div><div class="p-rows">'
+          + up.map(function (s) {
+            return '<div class="p-row"><span class="p-row-main"><span class="p-title">' + esc(s.session_title || s.cohort_title || 'Class') + '</span>'
+              + '<span class="p-caption">' + esc([fmtDay(s.scheduled_at) + ' ' + fmtTime(s.scheduled_at), s.duration_min ? s.duration_min + ' min' : null,
+                  s.cohort_title && s.session_title ? s.cohort_title : null, s.location].filter(Boolean).join(' · ')) + '</span>'
+              + (s.notes ? '<span class="p-body">' + esc(s.notes) + '</span>' : '') + '</span></div>';
+          }).join('') + '</div>'
+          + (d.reschedule_on ? '<div class="p-card-foot"><button type="button" class="p-ghost" data-screen="reschedule">Ask to move a class</button></div>' : '')
+          + '</section>';
+      } else if (d.reschedule_on) {
+        html += '<div class="p-actions"><button type="button" class="p-ghost" data-screen="reschedule">Ask to move a class</button></div>';
       }
 
       var mk = d.makeup || [];
@@ -841,7 +1014,31 @@
           + '</section>';
       }
 
-      if (!inv.length && !ch.length && !Number(owed.cents)) {
+      var tdue = d.tuition_due || [];
+      if (tdue.length) {
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Tuition on an application</span></div><div class="p-rows">'
+          + tdue.map(function (a) {
+            return '<div class="p-row" data-err-host><span class="p-row-main"><span class="p-title p-num">' + esc(a.reference) + '</span>'
+              + '<span class="p-caption">' + esc([words(a.pathway), a.mode].filter(Boolean).join(' · ')) + '</span></span>'
+              + '<span class="p-num p-strong">' + esc(usd(a.total_usd)) + '</span>'
+              + '<button type="button" class="p-action" data-tuition="' + esc(a.reference) + '">Pay online</button></div>';
+          }).join('') + '</div><div class="p-card-foot"><p class="p-caption">You are taken to the payment page and brought back. A receipt is emailed once it clears.</p></div></section>';
+      }
+      var pays = d.payments || [];
+      if (pays.length) {
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Payments</span></div><div class="p-rows">'
+          + pays.map(function (p) {
+            var ok = p.status === 'succeeded' || p.status === 'paid';
+            return '<div class="p-row"><span class="p-row-main"><span class="p-title p-num">' + esc(p.reference) + '</span>'
+              + '<span class="p-caption">' + esc([words(p.purpose), p.provider ? words(p.provider) : null, fmtDay(p.verified_at || p.created_at)].filter(Boolean).join(' · ')) + '</span></span>'
+              + '<span class="p-num p-strong">' + esc((p.currency === 'NGN' ? '₦' : (p.currency === 'USD' ? '$' : p.currency + ' ')) + Number(p.amount || 0).toLocaleString()) + '</span>'
+              + '<span class="p-chip ' + (ok ? 'is-good' : (p.status === 'failed' ? 'is-bad' : '')) + '">' + esc(ok ? 'Paid' : words(p.status)) + '</span>'
+              + (p.receipt ? '<a class="p-ghost" href="' + esc(p.receipt) + '" target="_blank" rel="noopener">Receipt<span class="p-sr"> for ' + esc(p.reference) + ' (new tab)</span></a>' : '')
+              + '</div>';
+          }).join('') + '</div></section>';
+      }
+
+      if (!inv.length && !ch.length && !Number(owed.cents) && !tdue.length && !pays.length) {
         html += '<section class="p-card">' + empty('circle-check', 'Nothing owing and nothing charged.') + '</section>';
       }
 
@@ -1224,13 +1421,731 @@
     return out;
   }
 
+  /* ══════════════════════════════════════════════════════════════════════════
+     Screens rebuilt from the retired classic dashboard (2026-11-30)
+
+     `portal/student/classic.html` carried twenty-three tabs beside the five
+     destinations. Every capability it still served lives below, inside one of
+     the five (`MAM_SPORTAL_HOME_OF` in student-portal.php says which), and the
+     classic page now only redirects — LEGACY_HASH maps its old `#tab` links.
+     The inventory, and what was dropped on purpose, is
+     docs/design/2026-08-portal-redesign/BUILD-NOTES-student-classic-retirement.md.
+
+     Same discipline as everything above: one provider read per screen, every
+     write through `write()`, no inline style, and nothing here re-derives a
+     rule the server owns (what is due, what is offerable, what may be shown).
+     ══════════════════════════════════════════════════════════════════════════ */
+
+  /* A direct, in-browser-playable audio file. Page links (YouTube, Drive) stay
+     a plain link. */
+  function isAudioFile(u) { return /\.(mp3|m4a|aac|wav|ogg|oga|flac|webm)(\?|#|$)/i.test(String(u || '')) || /^\/api\/media\/take\?/.test(String(u || '')); }
+  function clockOf(s) { s = Math.max(0, Number(s) || 0); var m = Math.floor(s / 60), r = Math.floor(s % 60); return m + ':' + (r < 10 ? '0' : '') + r; }
+  function usd(v) { return '$' + (Number(v) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function words(s) { s = String(s || '').replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); }
+  function opts(map, chosen) {
+    return Object.keys(map || {}).map(function (k) {
+      return '<option value="' + esc(k) + '"' + (k === chosen ? ' selected' : '') + '>' + esc(map[k]) + '</option>';
+    }).join('');
+  }
+  /* A sub-screen names where it sits. The bar lights the destination; the back
+     control says it in words and takes you there. */
+  function under(screen) {
+    var home = { learn: ['learn', 'Where I stand'], attend: ['attend', 'Attend'], home: ['home', 'Home'] }[HOME_OF[screen] || 'more'];
+    return home ? backTo(home[0], home[1]) : backTo('home', 'Home');
+  }
+  function sectionHead(text) { return '<h2 class="p-label s-sec">' + esc(text) + '</h2>'; }
+  /* Focus a re-rendered card's heading after a write, so a keyboard user who
+     just handed something in lands on the work they handed in — not on <body>,
+     which is where a repaint otherwise drops them. */
+  function focusOn(sel) {
+    var el = sel && main.querySelector(sel);
+    if (el) { el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: false }); }
+  }
+
+  /* ── Learn · Your work ─────────────────────────────────────────────────── */
+
+  /* State → words and tone. The STATE is the server's (mam_sportal_work);
+     this only names it. */
+  var WORK_STATE = {
+    overdue: ['Overdue', 'is-bad'], redo: ['Another go', 'is-warn'], due: ['To hand in', ''],
+    waiting: ['With your teacher', ''], marked: ['Marked', 'is-good'], done: ['Done', 'is-good'],
+    unconfirmed: ['Not checked', 'is-warn']
+  };
+
+  function renderWork(focusId) {
+    deferLoading('Loading your work…');
+    screenReq('work').then(function (d) {
+      S.work = d;
+      var list = d.assignments || [], c = d.counts || {};
+      var html = under('work') + h1('Your work', 'What is due, handing it in, and what your teacher said.') + '<div class="p-stack">'
+        + '<section class="p-card"><div class="p-kpis">'
+        + kpi((c.overdue || 0) + (c.redo || 0) + (c.due || 0), 'To hand in')
+        + kpi(c.waiting || 0, 'With your teacher')
+        + kpi((c.marked || 0) + (c.done || 0), 'Finished')
+        + '</div></section>';
+      /* "Did my work arrive?" is the one question this screen exists to answer.
+         If the server could not read what was handed in, it says so, and no
+         row claims a state nobody confirmed. */
+      if (d.submissions_unavailable) {
+        html += '<p class="p-err" role="alert">Could not check your submissions just now — submission status unavailable. Reload the page to try again.</p>';
+      }
+      if (!list.length) {
+        html += '<section class="p-card">' + empty('list-check', 'Nothing set yet. When your teacher sets work it appears here, with the date it is due.') + '</section>';
+      }
+      [['To hand in', ['overdue', 'redo', 'due', 'unconfirmed']], ['With your teacher', ['waiting']], ['Marked', ['marked']], ['Done', ['done']]].forEach(function (g) {
+        var rows = list.filter(function (x) { return g[1].indexOf(x.state) >= 0; });
+        if (rows.length) html += sectionHead(g[0]) + rows.map(workCard).join('');
+      });
+      if (d.marks_rule) html += notice(d.marks_rule, null, 'scale-balanced');
+      paint(html + '</div>');
+      if (focusId) focusOn('#work-' + focusId + ' .p-title');
+    }).catch(function (err) { paint(under('work') + h1('Your work') + empty('triangle-exclamation', errOf(err, 'Could not load your work.'))); });
+  }
+
+  function workCard(x) {
+    var st = WORK_STATE[x.state] || [words(x.state), ''];
+    var s = x.submission;
+    var h = '<section class="p-card s-work" id="work-' + esc(x.id) + '">'
+      + '<div class="p-line"><h3 class="p-title">' + esc(x.title) + '</h3><span class="p-chip ' + st[1] + '">' + esc(st[0]) + '</span></div>'
+      + '<p class="p-caption">' + esc([x.due_on ? (x.state === 'overdue' ? 'Was due ' : 'Due ') + fmtDate(x.due_on) : 'No due date',
+          x.set_by ? 'set by ' + x.set_by : null, x.class].filter(Boolean).join(' · ')) + '</p>'
+      + (x.instructions ? '<p class="p-body p-gap-t">' + esc(x.instructions) + '</p>' : '');
+    if (x.reference) {
+      h += isAudioFile(x.reference) && x.reference_kind === 'audio'
+        ? '<p class="p-label p-gap-t">Your teacher’s recording</p><audio class="s-audio" controls preload="none" src="' + esc(x.reference) + '"></audio>'
+        : '<p class="p-gap-t"><a class="p-link" href="' + esc(x.reference) + '" target="_blank" rel="noopener">Your teacher’s reference <span class="p-sr">(opens in a new tab)</span></a></p>';
+    }
+    if (s) {
+      var aud = 'aud-' + x.id;
+      h += '<div class="s-sub"><div class="p-label">What you handed in</div>'
+        + '<p class="p-body">' + esc(s.status_words + (s.submitted_at ? ' · ' + fmtDay(s.submitted_at) : '')) + '</p>'
+        + (s.link ? (s.kind === 'audio' && isAudioFile(s.link)
+            ? '<audio class="s-audio" id="' + aud + '" controls preload="none" src="' + esc(s.link) + '"></audio>'
+            : '<p><a class="p-link" href="' + esc(s.link) + '" target="_blank" rel="noopener">Open what you sent <span class="p-sr">(opens in a new tab)</span></a></p>') : '')
+        + (s.feedback ? '<div class="s-fb"><div class="p-label">' + esc(s.feedback_by ? s.feedback_by + ' said' : 'Your teacher said') + '</div>'
+            + '<p class="p-body">' + esc(s.feedback) + '</p></div>' : '')
+        + ((s.markers || []).length ? '<ul class="s-marks" aria-label="Your teacher’s notes on the recording">' + s.markers.map(function (m) {
+            return '<li><button type="button" class="p-ghost s-seek" data-seek="' + esc(m.at) + '" data-audio="' + aud + '">'
+              + '<span class="p-num">' + esc(clockOf(m.at)) + '</span><span class="p-sr"> — play from here</span></button>'
+              + '<span>' + esc(m.note) + '</span></li>';
+          }).join('') + '</ul>' : '')
+        + '</div>';
+    }
+    if (x.can_hand_in) {
+      h += '<div class="p-actions p-gap-t" data-err-host>'
+        + '<button type="button" class="p-primary" data-handin="' + esc(x.id) + '" aria-expanded="false" aria-controls="hi-' + esc(x.id) + '">'
+        + (s ? 'Hand in again' : 'Hand it in') + '</button>'
+        + (x.state !== 'done' ? '<button type="button" class="p-outline" data-asg-done="' + esc(x.id) + '" data-done="1">Mark as done</button>' : '')
+        + '</div>' + handInForm(x);
+    } else {
+      h += '<div class="p-actions p-gap-t" data-err-host>'
+        + (x.state === 'done'
+            ? '<button type="button" class="p-outline" data-asg-done="' + esc(x.id) + '" data-done="0">Reopen</button>'
+            : '<button type="button" class="p-outline" data-asg-done="' + esc(x.id) + '" data-done="1">Mark as done</button>')
+        + '</div>';
+    }
+    return h + '</section>';
+  }
+
+  /* The hand-in form opens UNDER the work it belongs to. A link is the floor —
+     a recording on Drive or YouTube works from any phone — and recording a take
+     here is offered beside it where the browser can record. Nothing is sent
+     until the student presses Send / Submit. */
+  function handInForm(x) {
+    var id = esc(x.id), kinds = (S.work && S.work.kinds) || { link: 'A link' };
+    return '<div class="s-handin" id="hi-' + id + '" hidden data-err-host>'
+      + '<div class="p-field"><label for="hiUrl-' + id + '">Link to your work</label>'
+      + '<input type="url" id="hiUrl-' + id + '" inputmode="url" autocomplete="off" placeholder="https://" aria-describedby="hiErr-' + id + '"></div>'
+      + '<div class="p-field"><label for="hiKind-' + id + '">What is it?</label>'
+      + '<select id="hiKind-' + id + '">' + opts(kinds, 'link') + '</select></div>'
+      + '<p class="p-err" id="hiErr-' + id + '" role="alert" hidden></p>'
+      + '<div class="p-actions">'
+      + '<button type="button" class="p-outline" data-handin-cancel="' + id + '">Cancel</button>'
+      + '<button type="button" class="p-primary" data-handin-send="' + id + '">Send it</button></div>'
+      + (window.MAM_TAKE && window.MAM_TAKE.supported && window.MAM_TAKE.supported()
+          ? '<div class="s-take-or"><p class="p-caption">Or record yourself now. Nothing is sent until you press Submit take.</p>'
+            + '<button type="button" class="p-ghost" data-take="' + id + '"><i class="fa-solid fa-microphone" aria-hidden="true"></i> Record a take instead</button>'
+            + '<div class="s-take-host" id="take-' + id + '" hidden></div></div>'
+          : '')
+      + '</div>';
+  }
+
+  /* ── Learn · Courses ───────────────────────────────────────────────────── */
+
+  var COURSE_STATUS = { pending: ['Waiting for approval', ''], active: ['Active', 'is-good'], completed: ['Finished', 'is-good'],
+                        withdrawn: ['Withdrawn', ''], failed: ['Not passed', 'is-warn'] };
+
+  function renderCourses() {
+    deferLoading('Loading your courses…');
+    screenReq('courses').then(function (d) {
+      S.courses = d;
+      var cs = d.courses || [], wl = d.waitlists || [], certs = d.certificates || [], cat = d.catalog || {};
+      var html = under('courses') + h1('Courses', 'What you are enrolled in, and adding another.') + '<div class="p-stack">';
+      if (cs.length) {
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Your courses</span></div><div class="p-rows">'
+          + cs.map(function (c) {
+            var st = COURSE_STATUS[c.status] || [words(c.status), ''];
+            return '<div class="p-row"><span class="p-row-main"><span class="p-title">' + esc(c.course) + (c.core ? ' · core' : '') + '</span>'
+              + '<span class="p-caption">' + esc([c.level, c.programme, c.instructor ? 'with ' + c.instructor : 'teacher to be assigned'].filter(Boolean).join(' · ')) + '</span></span>'
+              + '<span class="p-chip ' + st[1] + '">' + esc(st[0]) + '</span>'
+              + (c.outcome ? '<span class="p-chip ' + (c.outcome === 'pass' ? 'is-good' : '') + '">' + esc(c.outcome === 'pass' ? 'Passed' : words(c.outcome)) + '</span>' : '')
+              + (c.program_code ? '<button type="button" class="p-ghost" data-syl="' + esc(c.program_code) + '">See the weeks</button>' : '')
+              + '</div>';
+          }).join('') + '</div>'
+          + (d.standing_rule ? '<div class="p-card-foot"><p class="p-caption">' + esc(d.standing_rule) + '</p></div>' : '') + '</section>';
+      } else {
+        html += '<section class="p-card">' + empty('layer-group', 'No courses yet. Ask for your first one below.') + '</section>';
+      }
+      if (wl.length) {
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Waiting for a place</span></div><div class="p-rows">'
+          + wl.map(function (w) {
+            return '<div class="p-row" data-err-host><span class="p-row-main"><span class="p-title">' + esc(w.cohort_title || w.course_name || 'Class') + '</span>'
+              + '<span class="p-caption">' + esc([w.level_name, 'number ' + (w.position || '?') + ' in the queue'].filter(Boolean).join(' · ')) + '</span></span>'
+              + '<button type="button" class="p-ghost" data-wl-leave="' + esc(w.cohort_id) + '">Leave the queue</button></div>';
+          }).join('') + '</div><div class="p-card-foot"><p class="p-caption">The class is full. You are enrolled automatically when a place opens.</p></div></section>';
+      }
+      if (certs.length) {
+        /* A certificate is the biggest moment the portal has; seenOnce keys on
+           the reference so it is celebrated once per device, never on a repaint. */
+        if (P.celebrate && P.seenOnce) certs.forEach(function (ct) { if (ct.reference && P.seenOnce('cert:' + ct.reference)) P.celebrate('certificate', ct.title || 'Certificate awarded'); });
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Certificates</span></div><div class="p-rows">'
+          + certs.map(function (ct) {
+            var ref = encodeURIComponent(ct.reference);
+            return '<div class="p-row"><span class="p-row-main"><span class="p-title">' + esc(ct.title) + '</span>'
+              + '<span class="p-caption">' + esc([ct.program_name, ct.level_name, ct.issued_at ? 'issued ' + fmtDate(ct.issued_at) : null].filter(Boolean).join(' · ')) + '</span></span>'
+              + '<a class="p-ghost" href="/api/certificate/' + ref + '" target="_blank" rel="noopener">Open<span class="p-sr"> ' + esc(ct.title) + ' (new tab)</span></a>'
+              + '<a class="p-ghost" href="/verify?ref=' + ref + '" target="_blank" rel="noopener">Verify page<span class="p-sr"> (new tab)</span></a></div>';
+          }).join('') + '</div></section>';
+      }
+      var core = (cat.courses || []).filter(function (c) { return c.kind === 'core'; });
+      var elec = (cat.courses || []).filter(function (c) { return c.kind !== 'core'; });
+      var co = function (c) { return '<option value="' + esc(c.code) + '">' + esc(c.name) + '</option>'; };
+      html += '<section class="p-card" data-err-host><h2 class="p-label">Ask for another course</h2>'
+        + '<div class="p-field p-gap-t"><label for="acCourse">Course</label><select id="acCourse" aria-describedby="acErr"><option value="">Choose a course…</option>'
+        + (core.length ? '<optgroup label="Core courses">' + core.map(co).join('') + '</optgroup>' : '')
+        + (elec.length ? '<optgroup label="Electives">' + elec.map(co).join('') + '</optgroup>' : '') + '</select></div>'
+        + '<div class="p-field"><label for="acLevel">Level (optional)</label><select id="acLevel"><option value="">Not sure yet</option>'
+        + (cat.levels || []).map(function (l) { return '<option value="' + esc(l.code) + '">' + esc(l.name) + '</option>'; }).join('') + '</select></div>'
+        + '<div class="p-field"><label for="acProg">Programme (optional)</label><select id="acProg"><option value="">Not sure yet</option>'
+        + (cat.programs || []).map(function (p) { return '<option value="' + esc(p.code) + '">' + esc(p.name) + '</option>'; }).join('') + '</select></div>'
+        + '<p class="p-err" id="acErr" role="alert" hidden></p>'
+        + '<p class="p-caption" id="acDone" role="status"></p>'
+        + '<button type="button" class="p-action" id="acSend">Ask for it</button></section>';
+      paint(html + '</div>');
+    }).catch(function (err) { paint(under('courses') + h1('Courses') + empty('triangle-exclamation', errOf(err, 'Could not load your courses.'))); });
+  }
+
+  /* ── Learn · Syllabus ──────────────────────────────────────────────────── */
+
+  var WEEK_KIND = { module: 'Module', revision: 'Revision', exam: 'Examination' };
+
+  function renderSyllabus(code) {
+    deferLoading('Loading your syllabus…');
+    screenReq('syllabus', code ? '&program=' + encodeURIComponent(code) : '').then(function (d) {
+      var progs = d.programmes || [], cur = d.curriculum;
+      var html = under('syllabus') + h1('Syllabus', 'Your programme, course by course and week by week.') + '<div class="p-stack">';
+      if (progs.length > 1) {
+        html += '<div class="p-seg" role="group" aria-label="Programme">' + progs.map(function (p) {
+          return '<button type="button" data-syl="' + esc(p.code) + '" aria-pressed="' + (p.code === d.programme ? 'true' : 'false') + '">' + esc(p.name) + '</button>';
+        }).join('') + '</div>';
+      }
+      if (!cur || !(cur.courses || []).length) {
+        html += '<section class="p-card">' + empty('book-open', progs.length
+          ? 'No syllabus has been published for this programme yet.'
+          : 'Once you are enrolled on a programme, its syllabus appears here.') + '</section>';
+      } else {
+        var pg = cur.program || {};
+        html += '<section class="p-card"><div class="p-title">' + esc(pg.name || '') + '</div>'
+          + '<p class="p-caption">' + esc([pg.weeks ? pg.weeks + ' weeks' : null, cur.courses.length + ' ' + plural(cur.courses.length, 'course', 'courses')].filter(Boolean).join(' · ')) + '</p></section>';
+        cur.courses.forEach(function (c) {
+          var name = (c.course && c.course.name) || c.name || 'Course';
+          html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">' + esc(name + (c.level && c.level.name ? ' · ' + c.level.name : '')) + '</span></div>'
+            + '<div class="p-rows">' + (c.weeks || []).map(function (w) {
+              return '<div class="p-row"><span class="s-wk">' + esc(w.week) + '</span><span class="p-row-main">'
+                + '<span class="p-title">' + esc(w.title || ('Week ' + w.week)) + '</span>'
+                + '<span class="p-caption">' + esc(WEEK_KIND[w.kind] || 'Module') + '</span>'
+                + (w.content ? '<span class="p-body">' + esc(w.content) + '</span>' : '') + '</span></div>';
+            }).join('') + '</div></section>';
+        });
+      }
+      paint(html + '</div>');
+    }).catch(function (err) { paint(under('syllabus') + h1('Syllabus') + empty('triangle-exclamation', errOf(err, 'Could not load your syllabus.'))); });
+  }
+
+  /* ── Home · Notices ────────────────────────────────────────────────────── */
+
+  function renderNotices() {
+    deferLoading('Loading notices…');
+    screenReq('notices').then(function (d) {
+      var ann = d.announcements || [], res = d.resources || [];
+      var html = under('notices') + h1('Notices', 'Announcements and resources from your classes.') + '<div class="p-stack">';
+      if (!ann.length && !res.length) html += '<section class="p-card">' + empty('bullhorn', 'Nothing yet. What your teachers post for your class appears here.') + '</section>';
+      if (ann.length) {
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Announcements</span></div><div class="p-rows">'
+          + ann.map(function (a) {
+            return '<div class="p-row"><span class="p-row-main"><span class="p-title">' + esc(a.title || 'Announcement') + '</span>'
+              + '<span class="p-caption">' + esc([a.author, a.class_title, fmtDay(a.created_at)].filter(Boolean).join(' · ')) + '</span>'
+              + (a.body ? '<span class="p-body s-ann-body">' + esc(a.body) + '</span>' : '') + '</span></div>';
+          }).join('') + '</div></section>';
+      }
+      if (res.length) {
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Resources</span></div><div class="p-rows">'
+          + res.map(function (r) {
+            return '<div class="p-row"><span class="p-row-main"><span class="p-title">' + esc(r.title || 'Resource') + '</span>'
+              + '<span class="p-caption">' + esc([r.type ? words(r.type) : null, r.class_title, fmtDay(r.created_at)].filter(Boolean).join(' · ')) + '</span></span>'
+              + (r.url ? '<a class="p-ghost" href="' + esc(r.url) + '" target="_blank" rel="noopener">Open<span class="p-sr"> ' + esc(r.title || '') + ' (new tab)</span></a>' : '')
+              + '</div>';
+          }).join('') + '</div></section>';
+      }
+      paint(html + '</div>');
+    }).catch(function (err) { paint(under('notices') + h1('Notices') + empty('triangle-exclamation', errOf(err, 'Could not load the notices.'))); });
+  }
+
+  /* ── Attend · Reschedule ───────────────────────────────────────────────── */
+
+  var RS_STATUS = { pending_payment: ['Fee to settle', 'is-warn'], paid: ['Waiting for your teacher', ''], approved: ['Approved', 'is-good'],
+                    declined: ['Declined', ''], cancelled: ['Cancelled', ''], expired: ['Expired', ''], completed: ['Done', 'is-good'] };
+
+  function renderReschedule() {
+    deferLoading('Loading rescheduling…');
+    screenReq('reschedule').then(function (d) {
+      S.rs = d;
+      var html = under('reschedule') + h1('Move a class', 'Ask your teacher to move one of your sessions.') + '<div class="p-stack">';
+      if (!d.enabled) {
+        paint(html + '<section class="p-card">' + empty('calendar-xmark', 'Rescheduling is not switched on at your academy. If you need to move a class, tell the academy office.') + '</section></div>');
+        return;
+      }
+      var cfg = d.config || {}, ses = d.sessions || [], rq = d.requests || [];
+      if (ses.length) {
+        html += '<section class="p-card" data-err-host><h2 class="p-label">Ask to move a session</h2>'
+          + '<div class="p-field p-gap-t"><label for="rsSess">Which session</label><select id="rsSess">'
+          + ses.map(function (s) {
+            return '<option value="' + esc(s.id) + '" data-cohort="' + esc(s.cohort_id) + '">'
+              + esc(fmtDay(s.scheduled_at) + ' ' + fmtTime(s.scheduled_at) + ' — ' + (s.cohort_title || s.session_title || 'Session')) + '</option>';
+          }).join('') + '</select></div>'
+          + '<div class="p-field"><label for="rsAt">New day and time</label><input type="datetime-local" id="rsAt" aria-describedby="rsErr"></div>'
+          + '<div class="p-field"><label for="rsWhy">Why (optional)</label><input type="text" id="rsWhy" maxlength="300"></div>'
+          + '<p class="p-err" id="rsErr" role="alert" hidden></p>'
+          + '<p class="p-caption" id="rsFee" role="status"></p>'
+          + '<div class="p-actions"><button type="button" class="p-outline" id="rsQuote">Check the fee</button>'
+          + '<button type="button" class="p-primary" id="rsSend">Send the request</button></div>'
+          + (cfg.free_per_term != null ? '<p class="p-caption p-gap-t">' + esc(cfg.free_per_term + ' free per class each term, then ' + usd(cfg.fee_usd)
+              + ' per ' + (cfg.fee_mode === 'per_request' ? 'request' : 'session') + '. Ask at least ' + (cfg.window_hours || 24) + ' hours ahead.') + '</p>' : '')
+          + '</section>';
+      } else {
+        html += '<section class="p-card">' + empty('calendar', 'You have no sessions coming up to move.') + '</section>';
+      }
+      if (rq.length) {
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Your requests</span></div><div class="p-rows">'
+          + rq.map(function (r) {
+            var st = RS_STATUS[r.status] || [words(r.status), ''];
+            var canCancel = ['pending_payment', 'paid', 'approved'].indexOf(String(r.status)) >= 0;
+            return '<div class="p-row" data-err-host><span class="p-row-main"><span class="p-title">' + esc(r.cohort_title || 'Class') + '</span>'
+              + '<span class="p-caption">' + esc([(r.session_count || (r.items || []).length) + ' ' + plural(r.session_count || (r.items || []).length, 'session', 'sessions'),
+                  Number(r.fee_usd_cents) > 0 ? money(r.fee_usd_cents) : 'Free'].join(' · ')) + '</span>'
+              + (r.status === 'pending_payment' && d.pay_rule ? '<span class="p-caption">' + esc(d.pay_rule) + '</span>' : '') + '</span>'
+              + '<span class="p-chip ' + st[1] + '">' + esc(st[0]) + '</span>'
+              + (canCancel ? '<button type="button" class="p-ghost" data-rs-cancel="' + esc(r.id) + '">Cancel the request</button>' : '')
+              + '</div>';
+          }).join('') + '</div></section>';
+      }
+      paint(html + '</div>');
+    }).catch(function (err) { paint(under('reschedule') + h1('Move a class') + empty('triangle-exclamation', errOf(err, 'Could not load rescheduling.'))); });
+  }
+
+  /* ── More · Recitals ───────────────────────────────────────────────────── */
+
+  var RC_STATUS = { proposed: ['Waiting for a decision', ''], accepted: ['On the programme', 'is-good'], declined: ['Not this time', ''],
+                    withdrawn: ['Withdrawn', ''], performed: ['Performed', 'is-good'] };
+
+  function renderRecitals() {
+    deferLoading('Loading recitals…');
+    screenReq('recitals').then(function (d) {
+      var calls = d.open_calls || [], subs = d.submissions || [], el = d.eligible || [];
+      var html = under('recitals') + h1('Recitals', 'Put a piece you have polished forward for a recital.') + '<div class="p-stack">';
+      if (!calls.length) html += '<section class="p-card">' + empty('masks-theater', 'No recital is taking pieces just now. You will hear when the next one opens.') + '</section>';
+      calls.forEach(function (c) {
+        var id = esc(c.id);
+        html += '<section class="p-card" data-err-host><div class="p-line"><h2 class="p-title">' + esc(c.title) + '</h2><span class="p-chip is-good">Open</span></div>'
+          + '<p class="p-caption">' + esc([c.starts_at ? fmtDay(c.starts_at) + ' ' + fmtTime(c.starts_at) : 'Date to be confirmed', c.venue,
+              c.submissions_close_at ? 'closes ' + fmtDate(c.submissions_close_at) : null].filter(Boolean).join(' · ')) + '</p>'
+          + (c.description ? '<p class="p-body p-gap-t">' + esc(c.description) + '</p>' : '');
+        if (el.length) {
+          html += '<div class="p-field p-gap-t"><label for="rcPiece-' + id + '">Piece</label><select id="rcPiece-' + id + '">'
+            + el.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.title + (p.composer ? ' — ' + p.composer : '')) + '</option>'; }).join('') + '</select></div>'
+            + '<div class="p-field"><label for="rcInst-' + id + '">Instrument</label><input type="text" id="rcInst-' + id + '" maxlength="60"></div>'
+            + '<div class="p-field"><label for="rcMin-' + id + '">Minutes</label><input type="number" id="rcMin-' + id + '" min="1" max="60" value="4" inputmode="numeric"></div>'
+            + '<button type="button" class="p-action" data-rc-go="' + id + '">Put this piece forward</button>';
+        } else {
+          html += notice(d.offer_rule, null, 'circle-info')
+            + '<div class="p-actions p-gap-t"><button type="button" class="p-outline" data-screen="repertoire">Open Repertoire</button></div>';
+        }
+        html += '</section>';
+      });
+      if (subs.length) {
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">What you have put forward</span></div><div class="p-rows">'
+          + subs.map(function (x) {
+            var st = RC_STATUS[x.status] || [words(x.status), ''];
+            var live = x.recital_status === 'programmed' || x.recital_status === 'completed';
+            return '<div class="p-row" data-err-host><span class="p-row-main"><span class="p-title">' + esc(x.title) + '</span>'
+              + '<span class="p-caption">' + esc([x.composer, x.recital_title, x.starts_at ? fmtDay(x.starts_at) : null].filter(Boolean).join(' · ')) + '</span>'
+              + (x.note ? '<span class="p-body">' + esc(x.note) + '</span>' : '') + '</span>'
+              + '<span class="p-chip ' + st[1] + '">' + esc(st[0]) + '</span>'
+              + (live ? '<a class="p-ghost" href="/recital/' + encodeURIComponent(x.slug) + '" target="_blank" rel="noopener">Programme<span class="p-sr"> (new tab)</span></a>' : '')
+              + (x.status === 'proposed' || x.status === 'accepted' ? '<button type="button" class="p-ghost" data-rc-wd="' + esc(x.id) + '">Withdraw</button>' : '')
+              + '</div>';
+          }).join('') + '</div></section>';
+      }
+      paint(html + '</div>');
+    }).catch(function (err) { paint(under('recitals') + h1('Recitals') + empty('triangle-exclamation', errOf(err, 'Could not load recitals.'))); });
+  }
+
+  /* ── More · Orders ─────────────────────────────────────────────────────── */
+
+  function renderOrders() {
+    deferLoading('Loading your orders…');
+    screenReq('orders').then(function (d) {
+      var os = d.orders || [];
+      var html = under('orders') + h1('Store orders', 'What you have bought from the MAM library.') + '<div class="p-stack">';
+      if (!os.length) {
+        html += '<section class="p-card">' + empty('bag-shopping', 'No orders yet.') + '<div class="p-actions"><a class="p-outline" href="/store">Browse the library</a></div></section>';
+      } else {
+        html += '<section class="p-card is-flush"><div class="p-rows">' + os.map(function (o) {
+          var paid = ['paid', 'delivered', 'fulfilled', 'shipped'].indexOf(String(o.status)) >= 0;
+          return '<div class="p-row"><span class="p-row-main"><span class="p-title p-num">' + esc(o.reference) + '</span>'
+            + '<span class="p-caption">' + esc((o.items || []).map(function (i) { return i.name + ' × ' + i.qty; }).join(', ')) + '</span>'
+            + '<span class="p-caption">' + esc(fmtDay(o.created_at)) + '</span></span>'
+            + '<span class="p-num p-strong">' + esc(usd(o.total_usd)) + '</span>'
+            + '<span class="p-chip ' + (paid ? 'is-good' : (o.status === 'pending' ? 'is-warn' : '')) + '">' + esc(words(o.status)) + '</span>'
+            + (o.status === 'pending' ? '<a class="p-ghost" href="/store">Pay in the store</a>' : '')
+            + '</div>';
+        }).join('') + '</div></section>';
+        if (d.email) html += notice('Digital downloads are emailed to ' + d.email + '.', null, 'envelope');
+      }
+      paint(html + '</div>');
+    }).catch(function (err) { paint(under('orders') + h1('Store orders') + empty('triangle-exclamation', errOf(err, 'Could not load your orders.'))); });
+  }
+
+  /* ── More · Help & feedback ────────────────────────────────────────────── */
+
+  var TK_STATUS = { open: ['Open', 'is-warn'], in_progress: ['Being looked at', ''], waiting: ['Waiting for you', 'is-warn'],
+                    resolved: ['Resolved', 'is-good'], closed: ['Closed', ''] };
+
+  function renderSupport(tab) {
+    tab = ['help', 'surveys', 'feedback'].indexOf(tab) >= 0 ? tab : 'help';
+    deferLoading('Loading help…');
+    screenReq('support').then(function (d) {
+      S.support = d;
+      var pending = (d.surveys || []).filter(function (s) { return !s.responded; }).length;
+      var html = under('support') + h1('Help & feedback') + '<div class="p-stack">'
+        + '<div class="p-seg" role="group" aria-label="Show">'
+        + [['help', 'Ask for help'], ['surveys', 'Surveys' + (pending ? ' (' + pending + ')' : '')], ['feedback', 'Feedback']].map(function (t) {
+          return '<button type="button" data-sup="' + t[0] + '" aria-pressed="' + (t[0] === tab ? 'true' : 'false') + '">' + esc(t[1]) + '</button>';
+        }).join('') + '</div>';
+      if (tab === 'help') html += supportHelp(d);
+      else if (tab === 'surveys') html += supportSurveys(d);
+      else html += supportFeedback(d);
+      paint(html + '</div>');
+    }).catch(function (err) { paint(under('support') + h1('Help & feedback') + empty('triangle-exclamation', errOf(err, 'Could not load help.'))); });
+  }
+
+  function supportHelp(d) {
+    var tk = d.tickets || [];
+    var html = notice(d.concern_rule, 'warn', 'shield-halved')
+      + '<div class="p-actions"><button type="button" class="p-outline" data-screen="concern">Worried about something?</button></div>';
+    if (tk.length) {
+      html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Your questions</span></div><div class="p-rows">'
+        + tk.map(function (t) {
+          var st = TK_STATUS[t.status] || [words(t.status), ''];
+          return '<button type="button" class="p-row" data-ticket="' + esc(t.id) + '" aria-expanded="false" aria-controls="tk-' + esc(t.id) + '">'
+            + '<span class="p-row-main"><span class="p-title">' + esc(t.subject) + '</span>'
+            + '<span class="p-caption">' + esc([t.reference, (d.ticket_categories || {})[t.category] || words(t.category), fmtDay(t.updated_at || t.created_at)].filter(Boolean).join(' · ')) + '</span></span>'
+            + '<span class="p-chip ' + st[1] + '">' + esc(st[0]) + '</span></button>'
+            + '<div class="s-thread" id="tk-' + esc(t.id) + '" hidden></div>';
+        }).join('') + '</div></section>';
+    }
+    html += '<section class="p-card" data-err-host><h2 class="p-label">Ask the academy</h2>'
+      + '<div class="p-field p-gap-t"><label for="tkCat">About</label><select id="tkCat">' + opts(d.ticket_categories, 'general') + '</select></div>'
+      + '<div class="p-field"><label for="tkPri">How soon</label><select id="tkPri">' + opts(d.ticket_priorities, 'normal') + '</select></div>'
+      + '<div class="p-field"><label for="tkSubj">Subject</label><input type="text" id="tkSubj" maxlength="200" aria-describedby="tkErr"></div>'
+      + '<div class="p-field"><label for="tkBody">What do you need?</label><textarea id="tkBody" maxlength="8000" aria-describedby="tkErr"></textarea></div>'
+      + '<p class="p-err" id="tkErr" role="alert" hidden></p>'
+      + '<button type="button" class="p-action" id="tkSend">Send</button>'
+      + '<p class="p-caption p-gap-t">We answer within a working day.</p></section>';
+    return html;
+  }
+
+  function supportSurveys(d) {
+    var sv = d.surveys || [];
+    if (!sv.length) return '<section class="p-card">' + empty('clipboard-question', 'No surveys open just now.') + '</section>';
+    return sv.map(function (s) {
+      if (s.responded) {
+        return '<section class="p-card"><div class="p-line"><h2 class="p-title">' + esc(s.title) + '</h2><span class="p-chip is-good">Answered</span></div>'
+          + (s.description ? '<p class="p-caption">' + esc(s.description) + '</p>' : '') + '</section>';
+      }
+      return '<section class="p-card" data-err-host data-survey="' + esc(s.id) + '"><h2 class="p-title">' + esc(s.title) + '</h2>'
+        + (s.description ? '<p class="p-body">' + esc(s.description) + '</p>' : '')
+        + (s.closes_at ? '<p class="p-caption">' + esc('Closes ' + fmtDate(s.closes_at)) + '</p>' : '')
+        + (s.questions || []).map(function (q, i) {
+          var qid = 'sq-' + s.id + '-' + i, lab = (i + 1) + '. ' + (q.text || '') + (q.required ? ' (required)' : '');
+          if (q.type === 'rating') {
+            return '<fieldset class="p-field s-rate"><legend>' + esc(lab) + '</legend><div class="p-seg">'
+              + [1, 2, 3, 4, 5].map(function (n) {
+                return '<label class="s-rate-opt"><input type="radio" name="' + qid + '" value="' + n + '"><span>' + n + '</span></label>';
+              }).join('') + '</div></fieldset>';
+          }
+          if (q.type === 'select' && q.options) {
+            return '<div class="p-field"><label for="' + qid + '">' + esc(lab) + '</label><select id="' + qid + '"><option value="">Choose…</option>'
+              + q.options.map(function (o) { return '<option value="' + esc(o) + '">' + esc(o) + '</option>'; }).join('') + '</select></div>';
+          }
+          return '<div class="p-field"><label for="' + qid + '">' + esc(lab) + '</label>'
+            + (q.type === 'long_text' ? '<textarea id="' + qid + '"></textarea>' : '<input type="text" id="' + qid + '">') + '</div>';
+        }).join('')
+        + '<p class="p-err" id="svErr-' + esc(s.id) + '" role="alert" hidden></p>'
+        + '<button type="button" class="p-action" data-sv-send="' + esc(s.id) + '">Send my answers</button></section>';
+    }).join('');
+  }
+
+  function supportFeedback(d) {
+    var fb = d.feedback || [];
+    var html = '<section class="p-card" data-err-host><h2 class="p-label">Tell us how it is going</h2>'
+      + '<fieldset class="p-field s-rate p-gap-t"><legend>How would you rate it?</legend><div class="p-seg">'
+      + [1, 2, 3, 4, 5].map(function (n) {
+        return '<label class="s-rate-opt"><input type="radio" name="fbRate" value="' + n + '"><span>' + n + '</span></label>';
+      }).join('') + '</div></fieldset>'
+      + '<div class="p-field"><label for="fbCat">About</label><select id="fbCat">' + opts(d.feedback_categories, 'general') + '</select></div>'
+      + '<div class="p-field"><label for="fbSubj">Subject (optional)</label><input type="text" id="fbSubj" maxlength="200"></div>'
+      + '<div class="p-field"><label for="fbBody">What would you like to say?</label><textarea id="fbBody" maxlength="4000" aria-describedby="fbErr"></textarea></div>'
+      + '<label class="p-check"><input type="checkbox" id="fbAnon"> Send it without my name</label>'
+      + '<p class="p-err" id="fbErr" role="alert" hidden></p>'
+      + '<button type="button" class="p-action p-gap-t" id="fbSend">Send feedback</button></section>';
+    if (fb.length) {
+      html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">What you have told us</span></div><div class="p-rows">'
+        + fb.map(function (f) {
+          return '<div class="p-row"><span class="p-row-main"><span class="p-title">' + esc(f.subject || words(f.category)) + '</span>'
+            + '<span class="p-caption">' + esc([f.rating + ' of 5', fmtDay(f.created_at), Number(f.is_anonymous) ? 'without your name' : null].filter(Boolean).join(' · ')) + '</span>'
+            + '<span class="p-body">' + esc(f.body) + '</span></span></div>';
+        }).join('') + '</div></section>';
+    }
+    return html;
+  }
+
+  function ticketThread(id) {
+    var host = $('#tk-' + id), btn = $('[data-ticket="' + id + '"]');
+    if (!host) return;
+    if (!host.hidden) { host.hidden = true; if (btn) btn.setAttribute('aria-expanded', 'false'); return; }
+    host.hidden = false;
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    host.innerHTML = loading('Loading the conversation…');
+    API.request('student/tickets?id=' + encodeURIComponent(id), { method: 'GET' }).then(function (r) {
+      var t = r.ticket || {}, ms = t.messages || [];
+      host.innerHTML = '<ol class="s-msgs">' + ms.map(function (m) {
+          return '<li class="' + (m.author_role === 'student' ? 'is-mine' : '') + '"><span class="p-caption">'
+            + esc((m.author_role === 'student' ? 'You' : (m.author_name || 'The academy')) + ' · ' + fmtDay(m.created_at) + ' ' + fmtTime(m.created_at)) + '</span>'
+            + '<span class="p-body">' + esc(m.body) + '</span></li>';
+        }).join('') + '</ol>'
+        + (['resolved', 'closed'].indexOf(String(t.status)) < 0
+          ? '<div data-err-host><div class="p-field"><label for="tkR-' + esc(id) + '">Reply</label><textarea id="tkR-' + esc(id) + '" maxlength="8000"></textarea></div>'
+            + '<p class="p-err" id="tkRErr-' + esc(id) + '" role="alert" hidden></p>'
+            + '<button type="button" class="p-action" data-tk-reply="' + esc(id) + '">Send the reply</button></div>'
+          : '<p class="p-caption">This question is closed. Ask a new one if you still need help.</p>');
+    }).catch(function (err) {
+      host.innerHTML = '<p class="p-err" role="alert">' + errOf(err, 'Could not load the conversation.') + '</p>';
+    });
+  }
+
+  /* ── More · Account ────────────────────────────────────────────────────── */
+
+  function renderAccount() {
+    deferLoading('Loading your account…');
+    screenReq('account').then(function (d) {
+      S.account = d;
+      var me = d.me || {}, ref = d.referral, links = d.share_links || [];
+      var html = under('account') + h1('Your account') + '<div class="p-stack">';
+      if (me.temp_password) html += notice('You are using a temporary password. Choose your own below.', 'warn', 'key');
+
+      html += '<section class="p-card" data-err-host><h2 class="p-label">Your photo</h2>'
+        + '<div class="s-photo p-gap-t">' + (me.avatar
+            ? '<img class="p-avatar is-lg" src="' + esc(me.avatar) + '" alt="Your photo" width="72" height="72">'
+            : '<span class="p-avatar is-lg" aria-hidden="true">' + esc(initials(me.name)) + '</span>')
+        + '<div><label for="acPhoto" class="p-outline s-file">Choose a new photo</label>'
+        + '<input type="file" id="acPhoto" class="p-sr" accept="image/jpeg,image/png,image/webp" aria-describedby="acPhotoErr">'
+        + (me.avatar ? ' <button type="button" class="p-ghost" id="acPhotoDel">Remove it</button>' : '') + '</div></div>'
+        + '<p class="p-caption" id="acPhotoMsg" role="status"></p>'
+        + '<p class="p-err" id="acPhotoErr" role="alert" hidden></p></section>';
+
+      html += '<section class="p-card" data-err-host><h2 class="p-label">Your details</h2>'
+        + '<div class="p-field p-gap-t"><label for="acName">Full name</label><input type="text" id="acName" autocomplete="name" maxlength="120" value="' + esc(me.name) + '" aria-describedby="acDetErr"></div>'
+        + '<div class="p-field"><label for="acPhone">Phone</label><input type="tel" id="acPhone" autocomplete="tel" maxlength="40" value="' + esc(me.phone) + '"></div>'
+        + '<p class="p-caption">' + esc('Email ' + (me.email || '—') + (me.country ? ' · ' + me.country : '') + '. The office changes these.') + '</p>'
+        + '<p class="p-err" id="acDetErr" role="alert" hidden></p>'
+        + '<button type="button" class="p-action p-gap-t" id="acSave">Save my details</button></section>';
+
+      html += '<section class="p-card" data-err-host><h2 class="p-label">Password</h2>'
+        + '<div class="p-field p-gap-t"><label for="pwCur">Current password</label><input type="password" id="pwCur" autocomplete="current-password" aria-describedby="pwErr"></div>'
+        + '<div class="p-field"><label for="pwNew">New password (8 characters or more)</label><input type="password" id="pwNew" autocomplete="new-password" minlength="8" aria-describedby="pwErr"></div>'
+        + '<p class="p-err" id="pwErr" role="alert" hidden></p>'
+        + '<button type="button" class="p-action p-outline" id="pwSave">Change my password</button></section>';
+
+      html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Where you are signed in</span></div>'
+        + '<div class="s-sessions" id="acSessions">' + loading('Loading…') + '</div></section>';
+
+      html += '<section class="p-card" data-err-host><h2 class="p-label">Share your progress with a guardian</h2>'
+        + '<p class="p-body p-gap-t">A private link shows your progress report to whoever you give it to, until it expires or you remove it.</p>'
+        + '<div class="p-field p-gap-t"><label for="shLabel">Who is it for? (optional)</label><input type="text" id="shLabel" maxlength="200" placeholder="Mum"></div>'
+        + '<div class="p-field"><label for="shDays">Expires after</label><select id="shDays">'
+        + [[7, 'A week'], [30, 'A month'], [90, 'Three months'], [365, 'A year']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === 90 ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('')
+        + '</select></div>'
+        + '<p class="p-err" id="shErr" role="alert" hidden></p>'
+        + '<button type="button" class="p-action p-outline" id="shMake">Make a link</button>'
+        + '<div id="shNew" hidden></div>'
+        + (links.length ? '<div class="p-rows p-gap-t">' + links.map(function (t) {
+            return '<div class="p-row" data-err-host><span class="p-row-main"><span class="p-title">' + esc(t.label || 'Link') + '</span>'
+              + '<span class="p-caption">' + esc(['expires ' + (t.expires_at ? fmtDate(t.expires_at) : 'never'),
+                  Number(t.accessed_count) ? t.accessed_count + ' ' + plural(t.accessed_count, 'view', 'views') : 'not opened yet'].join(' · ')) + '</span></span>'
+              + '<button type="button" class="p-ghost" data-sh-revoke="' + esc(t.id) + '">Remove<span class="p-sr"> the link for ' + esc(t.label || 'Link') + '</span></button></div>';
+          }).join('') + '</div>' : '')
+        + '</section>';
+
+      if (d.referral_unavailable) {
+        html += '<section class="p-card"><h2 class="p-label">Refer a friend</h2>'
+          + '<p class="p-err" role="alert">Could not load your referral link right now. Reload the page to try again.</p></section>';
+      }
+      if (ref && ref.link) {
+        html += '<section class="p-card" data-err-host><h2 class="p-label">Refer a friend</h2>'
+          + '<p class="p-body p-gap-t">' + esc(d.referral_rule) + '</p>'
+          + '<div class="p-field p-gap-t"><label for="refLink">Your link</label><input type="text" id="refLink" readonly value="' + esc(ref.link) + '"></div>'
+          + '<p class="p-caption">Your code: <span class="p-num p-strong">' + esc(ref.code) + '</span></p>'
+          + '<p class="p-caption" id="refMsg" role="status"></p>'
+          + '<button type="button" class="p-action p-outline" id="refCopy">Copy the link</button>'
+          + ((ref.referrals || []).length ? '<div class="p-rows p-gap-t">' + ref.referrals.map(function (r) {
+              return '<div class="p-row"><span class="p-row-main"><span class="p-title">' + esc(r.referred_name || 'A friend') + '</span></span>'
+                + '<span class="p-chip ' + (r.status === 'rewarded' ? 'is-good' : '') + '">' + esc(words(r.status)) + '</span></div>';
+            }).join('') + '</div>' : '')
+          + '</section>';
+      }
+      paint(html + '</div>');
+      loadSessions();
+    }).catch(function (err) { paint(under('account') + h1('Your account') + empty('triangle-exclamation', errOf(err, 'Could not load your account.'))); });
+  }
+
+  /* The devices signed in to this account, through the existing auth routes.
+     Rendered here rather than by the shared kit's `mountSessions()`, which
+     draws the legacy table with the legacy button classes. */
+  function loadSessions(list) {
+    var host = $('#acSessions');
+    if (!host) return;
+    var paintS = function (ss) {
+      ss = ss || [];
+      host.innerHTML = '<div class="p-rows">' + ss.map(function (s) {
+        return '<div class="p-row" data-err-host><span class="p-row-main"><span class="p-title">' + esc(uaName(s.ua)) + '</span>'
+          + '<span class="p-caption">' + esc(['signed in ' + dayWord(s.created_at), s.current ? 'this device' : null].filter(Boolean).join(' · ')) + '</span></span>'
+          + (s.current ? '' : '<button type="button" class="p-ghost" data-sess-revoke="' + esc(s.id) + '">Sign it out</button>') + '</div>';
+      }).join('') + '</div>'
+        + (ss.length > 1 ? '<div class="p-card-foot" data-err-host><button type="button" class="p-outline" id="sessOthers">Sign out everywhere else</button></div>' : '');
+    };
+    if (list) { paintS(list); return; }
+    API.request('auth/sessions', { method: 'GET' }).then(function (r) { paintS(r.sessions); })
+      .catch(function (err) { host.innerHTML = '<p class="p-err" role="alert">' + errOf(err, 'Could not load where you are signed in.') + '</p>'; });
+  }
+
+  /* "Chrome on Android", not a 140-character user-agent string. */
+  function uaName(ua) {
+    ua = String(ua || '');
+    if (!ua) return 'A device';
+    var b = /Edg\//.test(ua) ? 'Edge' : (/OPR\//.test(ua) ? 'Opera' : (/Firefox\//.test(ua) ? 'Firefox'
+      : (/Chrome\//.test(ua) ? 'Chrome' : (/Safari\//.test(ua) ? 'Safari' : 'A browser'))));
+    var o = /Android/.test(ua) ? 'Android' : (/iPhone|iPad/.test(ua) ? 'iPhone or iPad' : (/Windows/.test(ua) ? 'Windows'
+      : (/Mac OS X/.test(ua) ? 'Mac' : (/Linux/.test(ua) ? 'Linux' : ''))));
+    return b + (o ? ' on ' + o : '');
+  }
+  function dayWord(v) { var w = fmtDay(v); return /^(Today|Yesterday|Tomorrow)$/.test(w) ? w.toLowerCase() : w; }
+
+  /* ── More · Applications ───────────────────────────────────────────────── */
+
+  function renderApplications() {
+    deferLoading('Loading your applications…');
+    screenReq('applications').then(function (d) {
+      var apps = d.applications || [], a = d.auditer, s = d.auditer_status;
+      var html = under('applications') + h1('Applications', 'What you applied for, and your placement.') + '<div class="p-stack">';
+      if (apps.length) {
+        html += '<section class="p-card is-flush"><div class="p-rows">' + apps.map(function (x) {
+          return '<div class="p-row"><span class="p-row-main"><span class="p-title p-num">' + esc(x.reference) + '</span>'
+            + '<span class="p-caption">' + esc([words(x.pathway), x.mode, x.discipline, usd(x.total_usd)].filter(Boolean).join(' · ')) + '</span>'
+            + '<span class="p-caption">' + esc('Sent ' + fmtDate(x.created_at)) + '</span></span>'
+            + '<span class="p-chip">' + esc(words(x.status)) + '</span>'
+            + '<a class="p-ghost" href="/api/invoice/' + encodeURIComponent(x.reference) + '" target="_blank" rel="noopener">Invoice<span class="p-sr"> for ' + esc(x.reference) + ' (new tab)</span></a></div>';
+        }).join('') + '</div></section>';
+      } else {
+        html += '<section class="p-card">' + empty('file-pen', 'No applications on file.') + '</section>';
+      }
+      html += '<div class="p-actions"><a class="p-outline" href="/apply">Start a new application</a></div>';
+
+      html += sectionHead('MAM Auditer placement');
+      if (a) {
+        html += '<section class="p-card"><p class="p-caption">' + esc('Assessed ' + fmtDate(a.audited_at)) + '</p>'
+          + (a.dimensions || []).map(function (m) {
+            var p = pct(m.pct);
+            return '<div class="p-crit"><div class="p-crit-head"><span class="p-crit-name">' + esc(m.name) + '</span>'
+              + '<span class="p-crit-grade p-num">' + esc(p + '%') + '</span></div>'
+              + '<div class="p-bar" role="img" aria-label="' + esc(m.name + ': ' + p + ' per cent') + '"><span class="is-secure" data-pct="' + p + '"></span></div></div>';
+          }).join('')
+          + (a.recommended_pathway ? '<p class="p-body p-gap-t">' + esc('Recommended pathway: ' + a.recommended_pathway) + '</p>' : '')
+          + (a.notes ? '<p class="p-body">' + esc(a.notes) + '</p>' : '') + '</section>';
+      } else if (s && s.state && s.state !== 'none') {
+        var msg = s.state === 'student' ? 'As an enrolled student, your placement stays on file — no reassessment needed.'
+          : (s.state === 'valid' ? 'Your placement is valid' + (s.expires_at ? ' until ' + fmtDate(s.expires_at) : '') + '. No need to sit it again yet.'
+          : 'Your Auditer placement has expired (it lasts a year). You can book a fresh one.');
+        html += '<section class="p-card"><p class="p-body">' + esc(msg) + '</p>'
+          + (s.state === 'expired' ? '<div class="p-actions p-gap-t"><a class="p-outline" href="/book">Book the Auditer</a></div>' : '') + '</section>';
+      } else {
+        html += '<section class="p-card">' + empty('clipboard-check', 'No Auditer assessment on file.')
+          + '<div class="p-actions"><a class="p-outline" href="/auditer#checklist" target="_blank" rel="noopener">The applicant checklist<span class="p-sr"> (new tab)</span></a></div></section>';
+      }
+      paint(html + '</div>');
+    }).catch(function (err) { paint(under('applications') + h1('Applications') + empty('triangle-exclamation', errOf(err, 'Could not load your applications.'))); });
+  }
+
+  /* ── More · Handbook ───────────────────────────────────────────────────── */
+
+  /* Static text, so no request: the handbook is a <template> in index.html,
+     the academy's own wording carried over from the classic dashboard. */
+  function renderHandbook() {
+    var tpl = $('#handbookTpl');
+    paint(under('handbook') + h1('Student handbook') + '<div class="s-hb-wrap">' + (tpl ? tpl.innerHTML : '') + '</div>');
+  }
+
   /* ── Routing ────────────────────────────────────────────────────────────── */
 
   var SCREENS = {
     home: renderHome, train: renderTrain, learn: renderLearn, attend: renderAttend,
     money: renderMoney, repertoire: renderRepertoire, a11y: renderA11y, lesson: renderLesson, exam: renderExam,
-    space: renderSpace, concern: renderConcern, growth: renderGrowth, card: renderCard
+    space: renderSpace, concern: renderConcern, growth: renderGrowth, card: renderCard,
+    work: renderWork, courses: renderCourses, syllabus: renderSyllabus, notices: renderNotices,
+    reschedule: renderReschedule, recitals: renderRecitals, orders: renderOrders, support: renderSupport,
+    account: renderAccount, applications: renderApplications, handbook: renderHandbook
   };
+  /* Which destination a sub-screen sits in — the client copy of
+     MAM_SPORTAL_HOME_OF (student-portal.php), for the back control's words. */
+  var HOME_OF = { work: 'learn', courses: 'learn', syllabus: 'learn', notices: 'home', reschedule: 'attend' };
+  /**
+   * The retired classic dashboard's `#tab` links, mapped onto this portal.
+   * `portal/student/classic.html` now only forwards its hash here, and links
+   * written into notifications and emails before the retirement
+   * (`/portal/student/#payments`, `#learning`, `#checkin` …) land on the screen
+   * that carries the capability rather than on Home. ONE map — the redirect
+   * page does not keep a second copy. `test_student_classic_retired.php`
+   * holds every classic tab to it.
+   */
+  var LEGACY_HASH = {
+    overview: 'home', prepare: 'train', learning: 'learn', courses: 'courses', curriculum: 'syllabus',
+    assignments: 'work', practice: 'train', repertoire: 'repertoire', recitals: 'recitals',
+    checkin: 'attend', classes: 'attend', attendance: 'attend', reschedule: 'reschedule',
+    grades: 'learn', progress: 'learn', auditer: 'applications', applications: 'applications',
+    payments: 'money', orders: 'orders', announcements: 'notices', profile: 'account',
+    support: 'support', handbook: 'handbook'
+  };
+  function resolveHash(name) { return SCREENS[name] ? name : (LEGACY_HASH[name] || name); }
   /* The student's own ID card. The redesign never showed it (only the classic
      dashboard did) and the issue email always failed, so no student could
      reach their card. Read from ?screen=card; claimed with a POST. */
@@ -1269,7 +2184,8 @@
      Repertoire light NOTHING rather than borrowing another tab's highlight — a
      bar that claims you are on Home while you are reading an invoice is worse
      than a bar that claims nothing. */
-  var TAB_OF = { home: 'home', train: 'train', learn: 'learn', attend: 'attend', lesson: 'learn', exam: 'learn' };
+  var TAB_OF = { home: 'home', train: 'train', learn: 'learn', attend: 'attend', lesson: 'learn', exam: 'learn',
+                 work: 'learn', courses: 'learn', syllabus: 'learn', notices: 'home', reschedule: 'attend' };
 
   function go(screen, arg) {
     if (!SCREENS[screen]) screen = 'home';
@@ -1607,7 +2523,302 @@
       return;
     }
 
+    /* ── The rebuilt classic screens ──────────────────────────────────────── */
+
+    /* Your work: open the hand-in form under the work, send a link, record a
+       take, mark it done. Every refusal (not your assignment, a bad link) is
+       the server's and comes back beside the button that was pressed. */
+    var hi = t.closest('[data-handin]');
+    if (hi) {
+      var hf = $('#hi-' + hi.dataset.handin);
+      if (!hf) return;
+      hf.hidden = false;
+      hi.setAttribute('aria-expanded', 'true');
+      var hu = $('#hiUrl-' + hi.dataset.handin);
+      if (hu) hu.focus();
+      return;
+    }
+    var hic = t.closest('[data-handin-cancel]');
+    if (hic) {
+      var hid = hic.dataset.handinCancel, hform = $('#hi-' + hid);
+      if (hform) hform.hidden = true;
+      var hop = $('[data-handin="' + hid + '"]');
+      if (hop) { hop.setAttribute('aria-expanded', 'false'); hop.focus(); }
+      return;
+    }
+    var his = t.closest('[data-handin-send]');
+    if (his) {
+      var aid = his.dataset.handinSend, url = (($('#hiUrl-' + aid) || {}).value || '').trim();
+      if (!/^https?:\/\/\S+$/i.test(url)) {
+        inlineErr(his, url ? 'That does not look like a whole link. Paste it starting with https://' : 'Paste the link to your work first.', $('#hiUrl-' + aid));
+        return;
+      }
+      write(his, API.request('student/submit', {
+        method: 'POST', body: { assignment_id: Number(aid), artifact_url: url, artifact_kind: ($('#hiKind-' + aid) || {}).value || 'link' }
+      }), function () { renderWork(aid); }, 'Handed in. Your teacher can see it now.');
+      return;
+    }
+    var tk = t.closest('[data-take]');
+    if (tk) {
+      var th = $('#take-' + tk.dataset.take);
+      if (!th || !window.MAM_TAKE) return;
+      th.hidden = false; tk.hidden = true;
+      var takeId = tk.dataset.take;
+      window.MAM_TAKE.mount(th, { assignmentId: Number(takeId), onSubmitted: function () {
+        toast('Take handed in. Your teacher can hear it now.', 'good');
+        renderWork(takeId);
+      } });
+      var rb = th.querySelector('button');
+      if (rb) rb.focus();
+      return;
+    }
+    var ad = t.closest('[data-asg-done]');
+    if (ad) {
+      var on1 = ad.dataset.done === '1', aId = ad.dataset.asgDone;
+      write(ad, API.request('student/assignment-complete', { method: 'POST', body: { assignment_id: Number(aId), done: on1 } }),
+        function () { renderWork(aId); }, on1 ? 'Marked as done.' : 'Opened again.');
+      return;
+    }
+    var sk = t.closest('[data-seek]');
+    if (sk) {
+      var au = $('#' + sk.dataset.audio);
+      if (au) { try { au.currentTime = Number(sk.dataset.seek) || 0; au.play().catch(function () {}); } catch (er) {} }
+      return;
+    }
+
+    /* Courses */
+    var syl = t.closest('[data-syl]');
+    if (syl) { go('syllabus', syl.dataset.syl); return; }
+    if (t.closest('#acSend')) {
+      var acB = t.closest('#acSend'), course = ($('#acCourse') || {}).value || '';
+      if (!course) { inlineErr(acB, 'Choose the course you would like.', $('#acCourse')); return; }
+      var acBody = { course: course };
+      if (($('#acLevel') || {}).value) acBody.level = $('#acLevel').value;
+      if (($('#acProg') || {}).value) acBody.program = $('#acProg').value;
+      write(acB, API.request('student/add-course', { method: 'POST', body: acBody }), function (r) {
+        /* A full class QUEUES rather than over-filling — say so, with the place
+           in the queue, so "waitlisted" never reads as a silent failure. */
+        var msg = r && r.status === 'waitlisted'
+          ? 'That class is full — you are number ' + (r.position || 1) + ' in the queue. You are enrolled automatically when a place opens.'
+          : (r && r.status === 'active' ? 'Added. You are enrolled.' : 'Asked. The academy will approve it.');
+        renderCourses();
+        toast(msg, 'good');
+      });
+      return;
+    }
+    var wlv = t.closest('[data-wl-leave]');
+    if (wlv) {
+      if (!window.confirm('Leave the queue for this class? You would lose your place.')) return;
+      write(wlv, API.request('student/waitlist', { method: 'POST', body: { action: 'leave', cohort_id: Number(wlv.dataset.wlLeave) } }),
+        function () { renderCourses(); }, 'You have left the queue.');
+      return;
+    }
+
+    /* Reschedule */
+    if (t.closest('#rsQuote') || t.closest('#rsSend')) {
+      var rsB = t.closest('#rsQuote') || t.closest('#rsSend'), sel2 = $('#rsSess');
+      var o2 = sel2 && sel2.options[sel2.selectedIndex];
+      var cohort = o2 ? Number(o2.getAttribute('data-cohort')) : 0, sess = sel2 ? Number(sel2.value) : 0;
+      if (rsB.id === 'rsQuote') {
+        var fee = $('#rsFee');
+        write(rsB, API.request('student/reschedule', { method: 'POST', body: { action: 'quote', cohort_id: cohort, session_ids: [sess] } }), function (r) {
+          var q = (r && r.quote) || {};
+          if (fee) fee.textContent = q.limit_exceeded ? 'You have used every move allowed this term.'
+            : (Number(q.fee_usd_cents) > 0 ? 'This would cost ' + money(q.fee_usd_cents) + '.' : 'This one is free.');
+        });
+        return;
+      }
+      var at = (($('#rsAt') || {}).value || '');
+      if (!at) { inlineErr(rsB, 'Choose the new day and time.', $('#rsAt')); return; }
+      write(rsB, API.request('student/reschedule', { method: 'POST', body: { action: 'create', cohort_id: cohort,
+        moves: [{ session_id: sess, new_scheduled_at: at.replace('T', ' ') + ':00' }], reason: (($('#rsWhy') || {}).value || '').trim() } }),
+        function () { renderReschedule(); }, 'Asked. Your teacher will say yes or no.');
+      return;
+    }
+    var rsc = t.closest('[data-rs-cancel]');
+    if (rsc) {
+      write(rsc, API.request('student/reschedule', { method: 'POST', body: { action: 'cancel', request_id: Number(rsc.dataset.rsCancel) } }),
+        function () { renderReschedule(); }, 'Request cancelled.');
+      return;
+    }
+
+    /* Recitals */
+    var rcg = t.closest('[data-rc-go]');
+    if (rcg) {
+      var rid = rcg.dataset.rcGo;
+      write(rcg, API.request('student/recitals', { method: 'POST', body: { action: 'propose', recital_id: Number(rid),
+        repertoire_id: Number(($('#rcPiece-' + rid) || {}).value || 0), instrument: (($('#rcInst-' + rid) || {}).value || '').trim(),
+        duration_min: Number(($('#rcMin-' + rid) || {}).value) || 4 } }),
+        function () { renderRecitals(); }, 'Put forward. Your teacher will decide soon.');
+      return;
+    }
+    var rcw = t.closest('[data-rc-wd]');
+    if (rcw) {
+      if (!window.confirm('Withdraw this piece from the recital?')) return;
+      write(rcw, API.request('student/recitals', { method: 'POST', body: { action: 'withdraw', item_id: Number(rcw.dataset.rcWd) } }),
+        function () { renderRecitals(); }, 'Withdrawn.');
+      return;
+    }
+
+    /* Help & feedback */
+    var sup = t.closest('[data-sup]');
+    if (sup) { go('support', sup.dataset.sup); return; }
+    var tkt = t.closest('[data-ticket]');
+    if (tkt) { ticketThread(tkt.dataset.ticket); return; }
+    if (t.closest('#tkSend')) {
+      var tkB = t.closest('#tkSend'), subj = (($('#tkSubj') || {}).value || '').trim(), tbody = (($('#tkBody') || {}).value || '').trim();
+      if (!subj || !tbody) { inlineErr(tkB, 'Give it a subject and say what you need.', !subj ? $('#tkSubj') : $('#tkBody')); return; }
+      write(tkB, API.request('student/tickets', { method: 'POST', body: { category: $('#tkCat').value, priority: $('#tkPri').value, subject: subj, body: tbody } }),
+        function (r) { renderSupport('help'); toast('Sent' + (r && r.reference ? ' — reference ' + r.reference : '') + '. We answer within a working day.', 'good'); });
+      return;
+    }
+    var tkr = t.closest('[data-tk-reply]');
+    if (tkr) {
+      var tid = tkr.dataset.tkReply, rb2 = (($('#tkR-' + tid) || {}).value || '').trim();
+      if (!rb2) { inlineErr(tkr, 'Write your reply first.', $('#tkR-' + tid)); return; }
+      write(tkr, API.request('student/tickets?reply=1', { method: 'POST', body: { reply: 1, ticket_id: Number(tid), body: rb2 } }),
+        function () { var h2 = $('#tk-' + tid); if (h2) h2.hidden = true; ticketThread(tid); }, 'Reply sent.');
+      return;
+    }
+    var svs = t.closest('[data-sv-send]');
+    if (svs) {
+      var sid = svs.dataset.svSend, sv = ((S.support && S.support.surveys) || []).filter(function (x) { return String(x.id) === sid; })[0];
+      if (!sv) return;
+      var answers = {}, missing = null;
+      (sv.questions || []).forEach(function (q, i) {
+        var qid = 'sq-' + sid + '-' + i, v = '';
+        if (q.type === 'rating') { var ck = document.querySelector('input[name="' + qid + '"]:checked'); v = ck ? ck.value : ''; }
+        else { v = (($('#' + qid) || {}).value || '').trim(); }
+        if (q.required && !v && missing === null) missing = i;
+        answers[i] = v;
+      });
+      if (missing !== null) {
+        var mq = sv.questions[missing];
+        inlineErr(svs, 'Question ' + (missing + 1) + ' needs an answer.', mq.type === 'rating' ? document.querySelector('input[name="sq-' + sid + '-' + missing + '"]') : $('#sq-' + sid + '-' + missing));
+        return;
+      }
+      write(svs, API.request('student/surveys', { method: 'POST', body: { survey_id: Number(sid), answers: answers } }),
+        function () { renderSupport('surveys'); }, 'Thank you — your answers are in.');
+      return;
+    }
+    if (t.closest('#fbSend')) {
+      var fbB = t.closest('#fbSend'), rate = document.querySelector('input[name="fbRate"]:checked'), fbody = (($('#fbBody') || {}).value || '').trim();
+      if (!rate) { inlineErr(fbB, 'Choose a rating from 1 to 5.', document.querySelector('input[name="fbRate"]')); return; }
+      if (!fbody) { inlineErr(fbB, 'Say a little about it — a sentence is plenty.', $('#fbBody')); return; }
+      write(fbB, API.request('student/feedback', { method: 'POST', body: { rating: Number(rate.value), category: $('#fbCat').value,
+        subject: (($('#fbSubj') || {}).value || '').trim() || null, body: fbody, anonymous: !!($('#fbAnon') || {}).checked } }),
+        function () { renderSupport('feedback'); }, 'Thank you. It helps us improve.');
+      return;
+    }
+
+    /* Account */
+    if (t.closest('#acSave')) {
+      var sv2 = t.closest('#acSave'), nm = (($('#acName') || {}).value || '').trim();
+      if (!nm) { inlineErr(sv2, 'Your name cannot be empty.', $('#acName')); return; }
+      write(sv2, API.request('student/update-profile', { method: 'POST', body: { name: nm, phone: (($('#acPhone') || {}).value || '').trim() } }),
+        function () { P.identity(nm, 'Student'); $('#railName').textContent = nm; $('#railInitials').textContent = initials(nm); }, 'Saved.');
+      return;
+    }
+    if (t.closest('#pwSave')) {
+      var pwB = t.closest('#pwSave'), cur = ($('#pwCur') || {}).value || '', nx = ($('#pwNew') || {}).value || '';
+      if (!cur) { inlineErr(pwB, 'Type your current password.', $('#pwCur')); return; }
+      if (nx.length < 8) { inlineErr(pwB, 'The new password needs at least 8 characters.', $('#pwNew')); return; }
+      write(pwB, API.request('auth/change-password', { method: 'POST', body: { current: cur, next: nx } }),
+        function () { renderAccount(); }, 'Password changed. Other devices have been signed out.');
+      return;
+    }
+    if (t.closest('#acPhotoDel')) {
+      write(t.closest('#acPhotoDel'), API.request('student/avatar', { method: 'POST', body: { avatar_url: '' } }),
+        function () { renderAccount(); }, 'Photo removed.');
+      return;
+    }
+    var srv = t.closest('[data-sess-revoke]');
+    if (srv) {
+      write(srv, API.request('auth/revoke-session', { method: 'POST', body: { id: srv.dataset.sessRevoke } }),
+        function (r) { loadSessions(r && r.sessions); }, 'That device is signed out.');
+      return;
+    }
+    if (t.closest('#sessOthers')) {
+      write(t.closest('#sessOthers'), API.request('auth/revoke-others', { method: 'POST', body: {} }),
+        function (r) { loadSessions(r && r.sessions); }, 'Signed out everywhere else.');
+      return;
+    }
+    if (t.closest('#shMake')) {
+      write(t.closest('#shMake'), API.request('student/progress', { method: 'POST', body: { action: 'generate_token',
+        label: (($('#shLabel') || {}).value || '').trim() || 'Guardian', expires_days: Number(($('#shDays') || {}).value) || 90 } }),
+        function (r) {
+          /* The link is shown ONCE, here — the list below never re-prints a secret. */
+          renderAccount();
+          setTimeout(function () {
+            var box = $('#shNew');
+            if (!box || !r || !r.url) return;
+            box.hidden = false;
+            box.innerHTML = '<div class="p-field p-gap-t"><label for="shUrl">The new link — copy it now; it is not shown again</label>'
+              + '<input type="text" id="shUrl" readonly value="' + esc(r.url) + '"></div>';
+            var u2 = $('#shUrl'); if (u2) { u2.focus(); u2.select(); }
+          }, 60);
+        }, 'Link made.');
+      return;
+    }
+    var shr = t.closest('[data-sh-revoke]');
+    if (shr) {
+      write(shr, API.request('student/progress', { method: 'POST', body: { action: 'revoke_token', token_id: Number(shr.dataset.shRevoke) } }),
+        function () { renderAccount(); }, 'Link removed. It no longer opens.');
+      return;
+    }
+    if (t.closest('#refCopy')) {
+      var rl = $('#refLink'), rm = $('#refMsg');
+      if (rl) { rl.focus(); rl.select(); }
+      var say = function (m) { if (rm) rm.textContent = m; };
+      if (navigator.clipboard && rl) navigator.clipboard.writeText(rl.value).then(function () { say('Copied.'); }, function () { say('The link is selected — press Ctrl+C or Cmd+C to copy it.'); });
+      else say('The link is selected — press Ctrl+C or Cmd+C to copy it.');
+      return;
+    }
+
+    /* Fees: application tuition. The gateway REDIRECTS (the inline checkout
+       needs a script this portal's CSP does not admit for every provider), and
+       the server answers `pay_by_invoice` when the placement was invoiced —
+       paying both would be paying twice. */
+    var tu = t.closest('[data-tuition]');
+    if (tu) {
+      write(tu, API.initializePayment({ reference: tu.dataset.tuition, provider: 'paystack', purpose: 'tuition' }), function (r) {
+        if (r && r.authorization_url) { location.href = r.authorization_url; return; }
+        if (r && r.already_paid) { toast('That is already paid.', 'good'); renderMoney(); return; }
+        if (r && r.pay_by_invoice) { inlineErr(tu, 'This is paid through invoice ' + (r.invoice || '') + ' above, not here.'); return; }
+        inlineErr(tu, 'The payment page could not be opened. Please try again.');
+      });
+      return;
+    }
+
+    /* Train: personal challenges and the (optional) practice tip. */
+    if (t.closest('#chAdd')) {
+      var chB = t.closest('#chAdd'), ct = (($('#chTitle') || {}).value || '').trim();
+      var cs2 = ($('#chStart') || {}).value || '', ce = ($('#chEnd') || {}).value || '';
+      if (!ct) { inlineErr(chB, 'Give the challenge a name.', $('#chTitle')); return; }
+      if (!cs2 || !ce || ce < cs2) { inlineErr(chB, 'Choose a start date and an end date on or after it.', $('#chStart')); return; }
+      write(chB, API.request('student/challenges', { method: 'POST', body: { action: 'add', title: ct, metric: $('#chMetric').value,
+        target: Number(($('#chTarget') || {}).value) || 1, starts_on: cs2, ends_on: ce } }),
+        function () { renderTrain(); }, 'Challenge set. Only you can see it.');
+      return;
+    }
+    var chd = t.closest('[data-ch-del]');
+    if (chd) {
+      write(chd, API.request('student/challenges', { method: 'POST', body: { action: 'delete', id: Number(chd.dataset.chDel) } }),
+        function () { renderTrain(); }, 'Removed.');
+      return;
+    }
+    if (t.closest('#coachAsk')) {
+      var cb = t.closest('#coachAsk');
+      write(cb, API.request('student/practice-coach', { method: 'GET' }), function (r) {
+        var out = $('#coachOut');
+        if (out) out.textContent = (r && r.coach && r.coach.text) || 'No tip just now — try again after your next practice.';
+      });
+      return;
+    }
+
     if (P.a11yHandle && P.a11yHandle(t)) { e.preventDefault(); renderA11y(); return; }
+
+    if (t.closest('#dashRetry')) { location.reload(); return; }
 
     if (t.closest('#signOut')) {
       API.request('auth/logout', { method: 'POST' }).catch(function () {})
@@ -1615,9 +2826,34 @@
     }
   });
 
+  /* Account photo: the first-party headshot store (headshot.js →
+     /api/upload/headshot), then the avatar route. Every failure is written
+     beside the picker, never as a success it was not. */
+  document.addEventListener('change', function (e) {
+    var f = e.target && e.target.id === 'acPhoto' ? e.target : null;
+    if (!f || !f.files || !f.files[0]) return;
+    var msg = $('#acPhotoMsg'), lab = document.querySelector('label[for="acPhoto"]');
+    if (!window.MAM_HEADSHOT || !window.MAM_HEADSHOT.upload) { inlineErr(f, 'Photo upload is not available just now. Please try later.'); return; }
+    if (msg) msg.textContent = 'Uploading…';
+    if (lab) lab.classList.add('is-busy');
+    window.MAM_HEADSHOT.upload(f.files[0])
+      .then(function (res) {
+        if (!res || !res.url) throw new Error('no_url');
+        return API.request('student/avatar', { method: 'POST', body: { avatar_url: res.url } });
+      })
+      .then(function () { toast('Photo updated.', 'good'); renderAccount(); })
+      .catch(function (err) {
+        if (msg) msg.textContent = '';
+        if (lab) lab.classList.remove('is-busy');
+        var pm = 'That photo did not save. Try a different picture — JPG, PNG or WebP.';
+        inlineErr(f, P.errText ? P.errText(err, pm) : pm);
+      });
+  });
+
   window.addEventListener('hashchange', function () {
     var parts = location.hash.replace('#', '').split('/');
-    if (parts[0] && parts[0] !== S.screen) go(parts[0], parts[1]);
+    var to = resolveHash(parts[0]);
+    if (to && (to !== S.screen || parts[0] !== to)) go(to, parts[1]);
   });
 
   window.addEventListener('offline', function () {
@@ -1652,8 +2888,12 @@
         location.href = '/portal/login?next=' + encodeURIComponent('/portal/student/');
         return;
       }
+      /* A failed boot RESOLVES: the top bar stops saying "Loading your day…",
+         and the reader is offered Try again rather than a dead page. */
+      var wm = $('#whoMeta'); if (wm) wm.textContent = 'Student';
       paint(empty('triangle-exclamation', errOf(err, fallback)
-        + '<br><br>If this keeps happening, the academy office can help.'));
+        + '<br><br>If this keeps happening, the academy office can help.')
+        + '<div class="p-actions"><button type="button" class="p-outline" id="dashRetry">Try again</button></div>');
     };
   }
 
@@ -1662,7 +2902,8 @@
       S.home = d;
       applyIdentity(d);
       var parts = location.hash.replace('#', '').split('/');
-      go(SCREENS[parts[0]] ? parts[0] : 'home', parts[1]);
+      var to = resolveHash(parts[0]);
+      go(SCREENS[to] ? to : 'home', parts[1]);
     })
     .catch(bootError('Could not load your portal.'));
 })();

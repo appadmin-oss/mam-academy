@@ -13,7 +13,7 @@ declare(strict_types=1);
 
 return [
     'name'    => 'portals',
-    'depends' => ['academics', 'community', 'finance', 'identity', 'kernel', 'learning', 'live', 'safeguarding'],
+    'depends' => ['academics', 'admissions', 'comms', 'community', 'finance', 'identity', 'integrations', 'kernel', 'learning', 'live', 'safeguarding'],
     'libs'    => [
         'instructor-portal',
         'student-portal',

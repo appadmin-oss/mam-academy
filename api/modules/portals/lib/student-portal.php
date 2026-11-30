@@ -50,7 +50,24 @@ declare(strict_types=1);
 const MAM_SPORTAL_TABS = ['home', 'train', 'learn', 'attend', 'more'];
 
 /** Every screen the portal can route to, bar included. */
-const MAM_SPORTAL_SCREENS = ['home', 'train', 'learn', 'attend', 'more', 'money', 'repertoire', 'card'];
+const MAM_SPORTAL_SCREENS = ['home', 'train', 'learn', 'attend', 'more', 'money', 'repertoire', 'card',
+    // Rebuilt from the retired classic dashboard (2026-11-30). Each sits inside
+    // one of the five destinations — see MAM_SPORTAL_HOME_OF and
+    // BUILD-NOTES-student-classic-retirement.md.
+    'work', 'courses', 'syllabus', 'notices', 'reschedule',
+    'recitals', 'orders', 'support', 'account', 'applications'];
+
+/**
+ * Which of the five destinations each screen lives in. The bar lights that
+ * destination; More's screens light nothing (a bar that claims you are on Home
+ * while you read an order is worse than one that claims nothing).
+ */
+const MAM_SPORTAL_HOME_OF = [
+    'work' => 'learn', 'courses' => 'learn', 'syllabus' => 'learn', 'notices' => 'home',
+    'reschedule' => 'attend',
+    'recitals' => 'more', 'orders' => 'more', 'support' => 'more', 'account' => 'more',
+    'applications' => 'more', 'money' => 'more', 'repertoire' => 'more', 'card' => 'more',
+];
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Shared helpers
@@ -190,7 +207,29 @@ function mam_sportal_home(int $studentId): array {
         'streak_private' => 'Your streak is yours. Nobody else can see it — not your class, not your instructor.',
         'owed'      => mam_sportal_owed($studentId),
         'announcements' => $announce,
+        /* What else needs the student today, carried over from the classic
+           dashboard's banners: a temporary password to replace, work that is
+           due, and a survey waiting. Counts only — each links to its screen. */
+        'needs' => mam_sportal_home_needs($studentId),
     ];
+}
+
+/** The small "needs you" counts Home shows under the next step. */
+function mam_sportal_home_needs(int $studentId): array {
+    $out = ['temp_password' => false, 'work_due' => 0, 'surveys' => 0];
+    try {
+        $u = mam_db_row('SELECT must_change_password FROM users WHERE id = ?', [$studentId]);
+        $out['temp_password'] = (int) ($u['must_change_password'] ?? 0) === 1;
+    } catch (Throwable $e) {}
+    try {
+        $w = mam_sportal_work($studentId)['counts'];
+        $out['work_due'] = (int) $w['due'] + (int) $w['overdue'] + (int) $w['redo'];
+    } catch (Throwable $e) {}
+    try {
+        $out['surveys'] = count(array_filter(mam_surveys_for_student($studentId, mam_sportal_programme_track($studentId)),
+            fn($s) => empty($s['responded'])));
+    } catch (Throwable $e) {}
+    return $out;
 }
 
 /**
@@ -322,6 +361,16 @@ function mam_sportal_train(int $studentId): array {
         /* ⛔ by design (handoff §2.1): retrieval practice is opt-in, never
            scored, and skipping costs nothing. The moment it is graded it stops
            being retrieval practice and becomes surveillance. */
+        /* Personal practice challenges the student sets themselves (classic
+           "Practice"). Their OWN targets against their OWN logs — never a
+           comparison with anyone else (§2.3). */
+        'challenges' => (function () use ($studentId) {
+            try { return mam_challenge_list($studentId, mam_session_today()); } catch (Throwable $e) { return null; }
+        })(),
+        'challenge_metrics' => (function () {
+            try { return mam_challenge_metrics(); } catch (Throwable $e) { return []; }
+        })(),
+        'coach_on' => function_exists('mam_ai_enabled') && mam_ai_enabled(),
         'warm_notice' => 'Opt-in, never scored, and skipping costs you nothing.',
         'warm_intervals' => [
             ['key' => 'forgot',  'label' => "I'd forgotten it", 'days' => 1],
@@ -432,6 +481,16 @@ function mam_sportal_learn(int $studentId): array {
         })(),
         /* Tier certificates, recent exams and an exam still open (lessons-learn.php,
            lesson-exams.php, v98). Same rule: a failure costs the card. */
+        /* Task first: Learn opens on what is due (mam_sportal_work's own count,
+           so the row cannot disagree with the screen it opens). */
+        'work_counts' => (function () use ($studentId) {
+            try { return mam_sportal_work($studentId)['counts']; } catch (Throwable $e) { return []; }
+        })(),
+        /* Notes your instructor wrote after a session (progress-reports.php),
+           newest first. Carried over from the classic "My Progress" tab. */
+        'session_reports' => (function () use ($studentId) {
+            try { return array_slice(mam_student_session_reports($studentId), 0, 8); } catch (Throwable $e) { return []; }
+        })(),
         'lesson_extra' => (function () use ($studentId) {
             try {
                 if (!function_exists('mam_exam_history')) return null;
@@ -492,6 +551,20 @@ function mam_sportal_attend(int $studentId): array {
         'config'     => $cfg,
         'recent'     => $recent,
         'makeup'     => $makeup,
+        /* The timetable ahead (classic "Classes"), beyond the one class the card
+           above is about. */
+        'upcoming'   => (function () use ($studentId) {
+            try { return mam_student_upcoming_sessions($studentId, 12); } catch (Throwable $e) { return []; }
+        })(),
+        'reschedule_on' => function_exists('mam_reschedule_enabled') && mam_reschedule_enabled(),
+        /* Sessions attended in a row (the check-in clock's own count) and the
+           milestones earned. Both are the student's own and compared with no
+           one (§2.3). `mam_ach_evaluate()` awards idempotently and returns the
+           list — the same call the guardian's child view makes on a read. */
+        'streak'       => (int) ($dash['streak'] ?? 0),
+        'achievements' => (function () use ($studentId) {
+            try { return function_exists('mam_ach_evaluate') ? mam_ach_evaluate($studentId) : []; } catch (Throwable $e) { return []; }
+        })(),
         /* Handoff §3.5, stated where the credit is spent rather than in a
            policy page nobody opens. */
         'makeup_rule' => "24 hours' notice earns a credit · five a year · they expire and cannot be transferred or refunded. A lesson your teacher cancels always credits and never counts against your five.",
@@ -526,7 +599,43 @@ function mam_sportal_money(int $studentId): array {
         /* §15: a student may raise an exception against their OWN charge. The
            reason codes are the server's, so the screen cannot offer a seventh. */
         'exception_reasons' => defined('MAM_ACCT_EXCEPTION_REASONS') ? MAM_ACCT_EXCEPTION_REASONS : [],
-    ];
+    ] + mam_sportal_money_history($studentId);
+}
+
+/**
+ * Payments on record and application tuition still to pay (the classic
+ * "Payments" tab). A tuition charge runs through the existing payment-init
+ * route, which redirects to the gateway; an application whose placement was
+ * INVOICED is not listed here — it is paid by its invoice above (the dual path
+ * in admission-convert.php), and listing both would invite paying twice.
+ */
+function mam_sportal_money_history(int $studentId): array {
+    [$u, $c] = mam_sportal_identity($studentId);
+    $pays = [];
+    try {
+        foreach (mam_student_payments($c) as $p) {
+            $paid = in_array((string) $p['status'], ['succeeded', 'paid'], true);
+            $pays[] = [
+                'reference' => (string) $p['reference'], 'purpose' => (string) $p['purpose'],
+                'provider'  => (string) ($p['provider'] ?? ''), 'status' => (string) $p['status'],
+                'amount'    => $p['amount'], 'currency' => (string) ($p['currency'] ?? 'USD'),
+                'verified_at' => $p['verified_at'] ?? null, 'created_at' => $p['created_at'] ?? null,
+                'receipt'   => ($paid && !empty($p['application_ref'])) ? '/api/invoice/' . rawurlencode((string) $p['application_ref']) : null,
+            ];
+        }
+    } catch (Throwable $e) {}
+    $due = [];
+    try {
+        foreach (mam_student_applications(isset($u['customer_id']) ? (int) $u['customer_id'] : null) as $a) {
+            $st = (string) $a['status'];
+            if ((float) ($a['total_usd'] ?? 0) <= 0) continue;
+            if (in_array($st, ['paid', 'enrolled'], true) || in_array($st, MAM_PAY_CLOSED_APP_STATES, true)) continue;
+            if (function_exists('mam_adm_tuition_invoice') && mam_adm_tuition_invoice((int) $a['id'])) continue;
+            $due[] = ['reference' => (string) $a['reference'], 'pathway' => (string) ($a['pathway'] ?? ''),
+                      'mode' => (string) ($a['mode'] ?? ''), 'total_usd' => (float) $a['total_usd']];
+        }
+    } catch (Throwable $e) {}
+    return ['payments' => $pays, 'tuition_due' => $due];
 }
 
 function mam_sportal_repertoire(int $studentId): array {
@@ -555,4 +664,358 @@ function mam_sportal_more(int $studentId): array {
         $takes = (int) ($r['c'] ?? 0);
     } catch (Throwable $e) {}
     return ['owed_cents' => (int) $owed['cents'], 'awaiting_marks' => $takes];
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Screens rebuilt from the retired classic dashboard (2026-11-30)
+
+   `portal/student/classic.html` served twenty-three tabs beside the five
+   destinations above; each capability it still carried now has a screen here,
+   inside one of the five (MAM_SPORTAL_HOME_OF), and the classic page only
+   redirects. The inventory — what moved where, and what was dropped on
+   purpose — is docs/design/2026-08-portal-redesign/BUILD-NOTES-student-classic-retirement.md,
+   and test_student_classic_retired.php holds it to the code.
+
+   Every provider below READS through an existing lib function (lms.php,
+   recital.php, support.php, fees.php …); none re-derives a rule a lib owns.
+   Writes stay on the routes they always used.
+   ───────────────────────────────────────────────────────────────────────── */
+
+/** The signed-in student's users row and linked customer, or nulls. */
+function mam_sportal_identity(int $studentId): array {
+    $u = mam_db_row('SELECT id, name, email, phone, avatar_url, customer_id, must_change_password FROM users WHERE id = ?', [$studentId]) ?: [];
+    $c = null;
+    if (!empty($u['customer_id'])) {
+        try { $c = mam_db_row('SELECT * FROM customers WHERE id = ?', [(int) $u['customer_id']]); } catch (Throwable $e) { $c = null; }
+    }
+    return [$u, $c ?: null];
+}
+
+/** A stored artifact link is rendered into an href: an absolute http(s) URL or
+ *  our own first-party take, nothing else (the same two shapes mam_lms_submit()
+ *  admits on the way in). Anything else travels as null. */
+function mam_sportal_safe_link(?string $url): ?string {
+    $url = trim((string) $url);
+    if ($url === '') return null;
+    if (preg_match('#^https?://#i', $url)) return $url;
+    if (preg_match('#^/api/media/(take|object)\?#', $url)) return $url;
+    return null;
+}
+
+/* ── Learn · Your work — what is due, hand it in, see the mark ─────────── */
+
+/** What a submission's status means to the student who sent it. */
+const MAM_SPORTAL_SUBMISSION_WORDS = [
+    'submitted'          => 'Handed in — waiting for your teacher',
+    'accepted'           => 'Accepted',
+    'needs_resubmission' => 'Your teacher asked for another go',
+    'remedial'           => 'Extra practice set',
+    'rejected'           => 'Not accepted',
+];
+
+/**
+ * The "Your work" screen: assignments, task-first.
+ *
+ * Each assignment carries ONE `state`, decided here so the screen sorts and
+ * words it without re-deriving anything:
+ *   due      — nothing handed in yet (or `overdue` once its Lagos day passes);
+ *   redo     — the teacher asked for another go / set remedial work;
+ *   waiting  — handed in, not yet looked at;
+ *   marked   — the teacher answered (accepted / not accepted);
+ *   done     — the student marked it done.
+ *
+ * ⛔ What a submission carries back is the teacher's OUTCOME, their words and
+ * their timestamped notes on a recording. The per-criterion marks in
+ * `feedback.rubric_json` are deliberately NOT sent: the marking sheet's own
+ * rule (MAM_MARKING_PUBLISH_NOTICE) is that marks on a performance stay
+ * unpublished until the Examinations panel ratifies them, and a student who
+ * saw a provisional 21/30 that the panel later moved would be told two things.
+ * They reach the student on the ratified termly report. The sentence travels
+ * with the payload (`marks_rule`) so the screen cannot omit it.
+ */
+function mam_sportal_work(int $studentId): array {
+    $today = mam_session_today();
+    $asg = [];
+    try { $asg = mam_student_assignments($studentId); } catch (Throwable $e) {}
+
+    $latest = [];
+    $subsOk = true;
+    try {
+        foreach (mam_lms_student_submissions($studentId) as $s) {   // newest first
+            $aid = (int) $s['assignment_id'];
+            if (isset($latest[$aid])) { $latest[$aid]['earlier']++; continue; }
+            $markers = [];
+            if (($s['artifact_kind'] ?? '') === 'audio') {
+                try {
+                    foreach (mam_lms_markers((int) $s['id']) as $m) {
+                        $markers[] = ['at' => (int) round((float) ($m['at_seconds'] ?? 0)), 'note' => (string) ($m['comment'] ?? '')];
+                    }
+                } catch (Throwable $e) {}
+            }
+            $status = (string) ($s['status'] ?? 'submitted');
+            $latest[$aid] = [
+                'id'           => (int) $s['id'],
+                'status'       => $status,
+                'status_words' => MAM_SPORTAL_SUBMISSION_WORDS[$status] ?? ucfirst(str_replace('_', ' ', $status)),
+                'kind'         => (string) ($s['artifact_kind'] ?? 'link'),
+                'link'         => mam_sportal_safe_link($s['artifact_url'] ?? null),
+                'submitted_at' => $s['submitted_at'] ?? ($s['created_at'] ?? null),
+                'note'         => $s['note'] ?? null,
+                'feedback'     => ($s['feedback_comments'] ?? '') !== '' ? (string) $s['feedback_comments'] : null,
+                'feedback_by'  => $s['feedback_by'] ?? null,
+                'markers'      => $markers,
+                'earlier'      => 0,
+            ];
+        }
+    } catch (Throwable $e) { $subsOk = false; }
+
+    $rows = [];
+    $counts = ['due' => 0, 'overdue' => 0, 'redo' => 0, 'waiting' => 0, 'marked' => 0, 'done' => 0, 'unconfirmed' => 0];
+    foreach ($asg as $a) {
+        $id  = (int) $a['id'];
+        $sub = $latest[$id] ?? null;
+        $due = $a['due_on'] ? substr((string) $a['due_on'], 0, 10) : null;
+        /* If what was handed in could not be read, no row may claim "nothing
+           handed in" — that is a different statement from "we could not check". */
+        if (!$subsOk && ($a['status'] ?? '') !== 'done')                            $state = 'unconfirmed';
+        elseif (($a['status'] ?? '') === 'done')                                    $state = 'done';
+        elseif ($sub && in_array($sub['status'], ['needs_resubmission', 'remedial'], true)) $state = 'redo';
+        elseif ($sub && $sub['status'] === 'submitted')                             $state = 'waiting';
+        elseif ($sub)                                                               $state = 'marked';
+        elseif ($due !== null && $due < $today)                                     $state = 'overdue';
+        else                                                                        $state = 'due';
+        $counts[$state]++;
+        $rows[] = [
+            'id'           => $id,
+            'title'        => (string) $a['title'],
+            'instructions' => $a['instructions'] ?? null,
+            'due_on'       => $due,
+            'state'        => $state,
+            'class'        => $a['class_title'] ?? null,
+            'set_by'       => $a['author'] ?? null,
+            'reference'    => mam_sportal_safe_link($a['reference_url'] ?? null),
+            'reference_kind' => $a['reference_kind'] ?? null,
+            'submission'   => $sub,
+            // A submission can always be replaced until the teacher accepts it.
+            'can_hand_in'  => $state !== 'done' && !($sub && $sub['status'] === 'accepted'),
+        ];
+    }
+    // Task-first: what needs the student comes before what is waiting on
+    // somebody else, which comes before what is finished.
+    $order = ['overdue' => 0, 'redo' => 1, 'due' => 2, 'unconfirmed' => 2, 'waiting' => 3, 'marked' => 4, 'done' => 5];
+    usort($rows, function ($x, $y) use ($order) {
+        $c = $order[$x['state']] <=> $order[$y['state']];
+        return $c !== 0 ? $c : strcmp((string) ($x['due_on'] ?? '9999'), (string) ($y['due_on'] ?? '9999'));
+    });
+
+    return [
+        'assignments' => $rows,
+        'counts'      => $counts,
+        'submissions_unavailable' => !$subsOk,
+        'kinds'       => ['link' => 'A link (Drive, YouTube …)', 'audio' => 'Audio', 'video' => 'Video', 'pdf' => 'PDF', 'image' => 'Picture'],
+        'marks_rule'  => 'Marks on your playing are published on your termly report once the examinations panel has ratified them. What you see here is your teacher’s answer and their notes.',
+    ];
+}
+
+/* ── Learn · Courses — what I am enrolled in, add one, leave a waitlist ──── */
+
+/**
+ * ⛔ No score, no grade letter and no GPA travels from here. The classic
+ * dashboard showed a 4.0 GPA, a mean score and each course's weighted total
+ * to one decimal — exactly the "thin composite" `mam_mastery_publishable()`
+ * exists to withhold (handoff §2.2: a band, never a decimal). What a student
+ * is told about standing is Learn's band; what they are told here is whether a
+ * course is under way, finished, and whether it was passed.
+ */
+function mam_sportal_courses(int $studentId): array {
+    $courses = [];
+    try {
+        foreach (mam_lms_student_courses($studentId) as $c) {
+            $courses[] = [
+                'id'          => (int) $c['id'],
+                'status'      => (string) $c['status'],
+                'course'      => (string) $c['course_name'],
+                'course_code' => (string) $c['course_code'],
+                'core'        => ($c['course_kind'] ?? '') === 'core',
+                'level'       => $c['level_name'] ?? null,
+                'level_code'  => $c['level_code'] ?? null,
+                'programme'   => $c['program_name'] ?? null,
+                'program_code'=> $c['program_code'] ?? null,
+                'instructor'  => $c['instructor_name'] ?? null,
+                // The finalised OUTCOME only (pass / fail), never total_score or grade.
+                'outcome'     => $c['outcome'] ?? null,
+            ];
+        }
+    } catch (Throwable $e) {}
+    $waitlists = [];
+    try { $waitlists = mam_lms_student_waitlists($studentId); } catch (Throwable $e) {}
+    $certs = [];
+    try { $certs = mam_lms_student_certificates($studentId); } catch (Throwable $e) {}
+    $catalog = ['programs' => [], 'levels' => [], 'courses' => []];
+    try { $catalog = mam_lms_catalog(); } catch (Throwable $e) {}
+    return [
+        'courses'      => $courses,
+        'waitlists'    => $waitlists,
+        'certificates' => $certs,
+        'catalog'      => $catalog,
+        'standing_rule'=> 'How you stand is on Where I stand, as a band. A course here says whether it is under way, finished and passed.',
+    ];
+}
+
+/* ── Learn · Syllabus — the programme plan, week by week ───────────────── */
+
+function mam_sportal_syllabus(int $studentId, string $programCode = ''): array {
+    $progs = [];
+    try {
+        foreach (mam_lms_student_courses($studentId) as $c) {
+            $code = (string) ($c['program_code'] ?? '');
+            if ($code !== '' && !isset($progs[$code]) && in_array((string) $c['status'], ['pending', 'active', 'completed'], true)) {
+                $progs[$code] = ['code' => $code, 'name' => (string) ($c['program_name'] ?: $code)];
+            }
+        }
+    } catch (Throwable $e) {}
+    $progs = array_values($progs);
+    $pick = '';
+    foreach ($progs as $p) { if ($p['code'] === $programCode) $pick = $programCode; }
+    if ($pick === '' && $progs) $pick = $progs[0]['code'];
+    $cur = null;
+    // Only a programme the student is enrolled in — the route asks no more.
+    if ($pick !== '') { try { $cur = mam_lms_full_program_curriculum($pick); } catch (Throwable $e) { $cur = null; } }
+    return ['programmes' => $progs, 'programme' => $pick, 'curriculum' => $cur];
+}
+
+/* ── Home · Notices — announcements and resources from my classes ──────── */
+
+function mam_sportal_notices(int $studentId): array {
+    $ann = []; $res = [];
+    try { $ann = mam_student_announcements($studentId, 50); } catch (Throwable $e) {}
+    try { $res = mam_student_resources($studentId, 50); } catch (Throwable $e) {}
+    foreach ($res as &$r) { $r['url'] = mam_sportal_safe_link($r['url'] ?? null) ?? (preg_match('#^/api/drive/file\?#', (string) ($r['url'] ?? '')) ? (string) $r['url'] : null); }
+    unset($r);
+    return ['announcements' => $ann, 'resources' => $res];
+}
+
+/* ── Attend · Reschedule — ask to move a class ─────────────────────────── */
+
+/**
+ * ⛔ Paying a reschedule fee FROM THE WALLET is not offered: students have no
+ * wallet (it became instructor earnings, "portal brief" #12). A request that
+ * is waiting on payment says the office will settle it, which is what happens.
+ */
+function mam_sportal_reschedule(int $studentId): array {
+    $enabled = function_exists('mam_reschedule_enabled') && mam_reschedule_enabled();
+    $view = ['enabled' => false, 'config' => [], 'requests' => []];
+    if ($enabled) { try { $view = mam_reschedule_student_view($studentId); } catch (Throwable $e) {} }
+    $sessions = [];
+    if ($enabled) { try { $sessions = mam_student_upcoming_sessions($studentId, 20); } catch (Throwable $e) {} }
+    return $view + ['sessions' => $sessions, 'enabled' => $enabled,
+        'pay_rule' => 'If a fee is due, the academy office will tell you how to pay it. Nothing is taken automatically.'];
+}
+
+/* ── More · Recitals — put a polished piece forward ────────────────────── */
+
+function mam_sportal_recitals(int $studentId): array {
+    $v = ['open_calls' => [], 'submissions' => [], 'eligible' => []];
+    try { $v = mam_recital_student_view($studentId); } catch (Throwable $e) {}
+    return $v + ['offer_rule' => 'Only a piece you have marked polished (or performed) in Repertoire can be put forward.'];
+}
+
+/* ── More · Orders — what I bought from the library ────────────────────── */
+
+function mam_sportal_orders(int $studentId): array {
+    [$u, $c] = mam_sportal_identity($studentId);
+    $orders = [];
+    try {
+        foreach (mam_store_orders_for_student($u, $c) as $o) {
+            $items = json_decode((string) ($o['items_json'] ?? '[]'), true);
+            $o['items'] = array_map(fn($i) => ['name' => (string) ($i['name'] ?? ''), 'qty' => (int) ($i['qty'] ?? 0)], is_array($items) ? $items : []);
+            unset($o['items_json']);
+            $orders[] = $o;
+        }
+    } catch (Throwable $e) {}
+    return ['orders' => $orders, 'email' => (string) ($c['email'] ?? $u['email'] ?? '')];
+}
+
+/* ── More · Support — feedback, surveys, help tickets ──────────────────── */
+
+/** The option sets the forms offer are the SERVER's, so a screen cannot grow its own. */
+const MAM_SPORTAL_FEEDBACK_CATEGORIES = ['general' => 'General', 'teaching' => 'Teaching', 'content' => 'Course content', 'facilities' => 'Facilities', 'admin' => 'Administration'];
+const MAM_SPORTAL_TICKET_CATEGORIES   = ['general' => 'General', 'technical' => 'Something is not working', 'billing' => 'Fees and payments', 'scheduling' => 'Classes and times', 'complaint' => 'A complaint', 'other' => 'Something else'];
+const MAM_SPORTAL_TICKET_PRIORITIES   = ['low' => 'Whenever you can', 'normal' => 'Normal', 'high' => 'Urgent'];
+
+function mam_sportal_programme_track(int $studentId): string {
+    [$u] = mam_sportal_identity($studentId);
+    try {
+        foreach (mam_student_applications(isset($u['customer_id']) ? (int) $u['customer_id'] : null) as $a) {
+            if (($a['program_track'] ?? 'MAM') === 'KTAMS') return 'KTAMS';
+        }
+    } catch (Throwable $e) {}
+    return 'MAM';
+}
+
+function mam_sportal_support(int $studentId): array {
+    $fb = []; $sv = []; $tk = [];
+    try { $fb = mam_feedback_by_student($studentId); } catch (Throwable $e) {}
+    try { $sv = mam_surveys_for_student($studentId, mam_sportal_programme_track($studentId)); } catch (Throwable $e) {}
+    try { $tk = mam_tickets_by_student($studentId); } catch (Throwable $e) {}
+    return [
+        'feedback' => $fb, 'surveys' => $sv, 'tickets' => $tk,
+        'feedback_categories' => MAM_SPORTAL_FEEDBACK_CATEGORIES,
+        'ticket_categories'   => MAM_SPORTAL_TICKET_CATEGORIES,
+        'ticket_priorities'   => MAM_SPORTAL_TICKET_PRIORITIES,
+        // A worry about someone's safety is not a help ticket. Say where it goes.
+        'concern_rule' => 'Worried about your safety or someone else’s? Use “Worried about something?” instead — it goes straight to the safeguarding officer.',
+    ];
+}
+
+/* ── More · Account — my details, password, sign-ins, sharing, referrals ── */
+
+function mam_sportal_account(int $studentId): array {
+    [$u, $c] = mam_sportal_identity($studentId);
+    $tokens = [];
+    try {
+        foreach (mam_progress_tokens_for_student($studentId) as $t) {
+            // The secret itself is shown ONCE, when the link is made. A list of
+            // live links that re-printed every secret would hand any shoulder-
+            // surfer a standing view of a child's record.
+            unset($t['token']);
+            $tokens[] = $t;
+        }
+    } catch (Throwable $e) {}
+    $ref = null; $refOk = true;
+    try { $ref = mam_referral_view($studentId); } catch (Throwable $e) { $ref = null; $refOk = false; }
+    return [
+        'me' => [
+            'name'   => (string) ($u['name'] ?? ''),
+            'email'  => (string) ($u['email'] ?? ''),
+            'phone'  => (string) ($u['phone'] ?? ''),
+            'avatar' => $u['avatar_url'] ?? null,
+            'country'=> $c['country'] ?? null,
+            'temp_password' => (int) ($u['must_change_password'] ?? 0) === 1,
+        ],
+        'share_links' => $tokens,
+        'referral'    => $ref,
+        // A blank card would say "you have no link"; this says we could not fetch it.
+        'referral_unavailable' => !$refOk,
+        'referral_rule' => 'When a friend you referred joins, the academy office applies a tuition credit to your account.',
+    ];
+}
+
+/* ── More · Applications — what I applied for, and my placement ─────────── */
+
+function mam_sportal_applications(int $studentId): array {
+    [$u, $c] = mam_sportal_identity($studentId);
+    $apps = [];
+    try { $apps = mam_student_applications(isset($u['customer_id']) ? (int) $u['customer_id'] : null); } catch (Throwable $e) {}
+    $aud = null; $status = null;
+    try { $aud = mam_db_row('SELECT audited_at, dimensions, recommended_pathway, notes FROM auditer_results WHERE student_id = ? ORDER BY audited_at DESC LIMIT 1', [$studentId]); } catch (Throwable $e) {}
+    if ($aud) {
+        $dims = [];
+        foreach ((array) (json_decode((string) ($aud['dimensions'] ?? '{}'), true) ?: []) as $k => $v) {
+            $dims[] = ['name' => (string) $k, 'pct' => max(0, min(100, (int) $v))];
+        }
+        $aud['dimensions'] = $dims;
+    }
+    try { $status = !empty($u['customer_id']) ? mam_auditer_status((int) $u['customer_id']) : null; } catch (Throwable $e) {}
+    return ['applications' => $apps, 'auditer' => $aud ?: null, 'auditer_status' => $status];
 }

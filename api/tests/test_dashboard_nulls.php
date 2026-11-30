@@ -159,12 +159,16 @@ t_ok(strpos($dnPortalCss, 'tabular-nums') !== false, 'table figures are tabular 
 
 t_group('dashboards — empty panels offer something to do');
 
-$dnStudent = file_get_contents(__DIR__ . '/../../portal/student/classic.html');
+/* The student's legacy dashboard (classic.html) was retired on 2026-11-30;
+   these guarantees moved to the portal v2 that replaced it. */
+$dnStudent = file_get_contents(__DIR__ . '/../../assets/js/portal-student.js');
 $dnParent  = file_get_contents(__DIR__ . '/../../portal/parent/index.html');
-t_ok(strpos($dnStudent, 'function empty(icon, text, action)') !== false,
-    'the shared empty state takes an action');
-t_ok(strpos($dnStudent, "{ href: '/apply', label: 'Start an application' }") !== false,
-    'and "you have not applied yet" now links to the form — it read "start one" with nothing to click');
+// An empty screen is followed by the thing to do: no orders → the library, no
+// applications → the form, a recital needing a polished piece → Repertoire.
+t_ok(strpos($dnStudent, "No orders yet.') + '<div class=\"p-actions\"><a class=\"p-outline\" href=\"/store\">") !== false,
+    'the shared empty state takes an action (no orders → the library)');
+t_ok(strpos($dnStudent, '<a class="p-outline" href="/apply">Start a new application</a>') !== false,
+    'and "you have not applied yet" links to the form — it read "start one" with nothing to click');
 t_ok(strpos($dnStudent, 'No applications yet — start one.') === false,
     'the dead-end wording is gone');
 /* Same invariant, new markup: a guardian with no linked child is told who links
@@ -177,9 +181,9 @@ t_ok(strpos($dnParentJs, 'Contact the academy office') !== false,
 
 t_group('dashboards — a progress bar with no denominator does not claim 0%');
 
-t_ok(strpos($dnStudent, "var attPct = prog.attendance_total ? Math.round(prog.attendance_present / prog.attendance_total * 100) : null;") !== false,
+t_ok(strpos($dnStudent, "kpi(d.rate == null ? null : Math.round(d.rate) + '%', 'Attendance')") !== false,
     'attendance with no sessions is null, not 0');
-t_ok(strpos($dnStudent, "'No sessions yet'") !== false, 'and the bar says why it is empty');
+t_ok(strpos($dnStudent, "esc(none ? '—' : val)") !== false, 'and an unknown figure reads as a dash, never 0%');
 t_ok(strpos($dnStudent, "0 of 0 sessions present") === false,
     'the KPI card said "No sessions yet" while the bar beneath it said "0 of 0 sessions present" about the same fact');
 
@@ -200,7 +204,7 @@ t_group('dashboards — every page requests the same portal assets');
  * them agree": a page left on a previous version serves users the old
  * stylesheet against new markup, which is the actual failure.
  */
-$dnPages = ['portal/student/classic.html', 'portal/student/index.html', 'portal/parent/index.html',
+$dnPages = ['portal/student/index.html', 'portal/parent/index.html',
             'portal/instructor/classic.html', 'portal/instructor/index.html', 'portal/login.html',
             'portal/signup.html', 'portal/reset.html', 'portal/choose.html'];
 foreach (['css/portal.css' => 'stylesheet', 'js/portal.js' => 'portal kit'] as $asset => $label) {

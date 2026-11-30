@@ -436,7 +436,7 @@ function mam_automation_week_drip_sweep(int $limit = 200): int {
             $title = 'Week ' . $week . ' is here: ' . (string)$mod['title'];
             $body  = 'A new module is now available' . (!empty($co['title']) ? ' in ' . (string)$co['title'] : '') . '.';
             foreach ($students as $s) {
-                mam_notify((int)$s['student_id'], 'module.released', $title, $body, '/portal/student/#learning');
+                mam_notify((int)$s['student_id'], 'module.released', $title, $body, '/portal/student/#learn');
                 $sent++;
             }
         } catch (\Throwable $e) { /* best-effort per cohort */ }

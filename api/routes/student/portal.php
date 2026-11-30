@@ -1,6 +1,7 @@
 <?php
 /**
- * GET /api/student/portal?screen=home|train|learn|attend|more|money|repertoire
+ * GET /api/student/portal?screen=home|train|learn|attend|more|money|repertoire|card|
+ *     work|courses|syllabus[&program=]|notices|reschedule|recitals|orders|support|account|applications
  *   → the payload for ONE screen of the student portal v2.
  *
  * One request per screen rather than one per panel: the design is mobile-first
@@ -33,6 +34,16 @@ switch ($screen) {
     case 'repertoire': $mamPortalOk(['screen' => 'repertoire'] + mam_sportal_repertoire($me));
     case 'more':       $mamPortalOk(['screen' => 'more']       + mam_sportal_more($me));
     case 'card':       $mamPortalOk(['screen' => 'card']       + mam_sportal_card($me));
+    case 'work':       $mamPortalOk(['screen' => 'work']       + mam_sportal_work($me));
+    case 'courses':    $mamPortalOk(['screen' => 'courses']    + mam_sportal_courses($me));
+    case 'syllabus':   $mamPortalOk(['screen' => 'syllabus']   + mam_sportal_syllabus($me, substr(preg_replace('/[^a-z0-9_-]/i', '', (string) ($_GET['program'] ?? '')), 0, 40)));
+    case 'notices':    $mamPortalOk(['screen' => 'notices']    + mam_sportal_notices($me));
+    case 'reschedule': $mamPortalOk(['screen' => 'reschedule'] + mam_sportal_reschedule($me));
+    case 'recitals':   $mamPortalOk(['screen' => 'recitals']   + mam_sportal_recitals($me));
+    case 'orders':     $mamPortalOk(['screen' => 'orders']     + mam_sportal_orders($me));
+    case 'support':    $mamPortalOk(['screen' => 'support']    + mam_sportal_support($me));
+    case 'account':    $mamPortalOk(['screen' => 'account']    + mam_sportal_account($me));
+    case 'applications': $mamPortalOk(['screen' => 'applications'] + mam_sportal_applications($me));
     case 'home':
     default:           $mamPortalOk(['screen' => 'home']       + mam_sportal_home($me));
 }

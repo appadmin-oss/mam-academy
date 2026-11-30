@@ -105,8 +105,8 @@ $MAM_CI_VER = '20260819a';
       <div id="ciBody"></div>
     </div>
     <div class="ci-links">
-      <a href="/portal/student/#checkin"><i class="fa-solid fa-arrow-left"></i> Full portal</a>
-      <a href="/portal/student/#attendance">My attendance record</a>
+      <a href="/portal/student/#attend"><i class="fa-solid fa-arrow-left"></i> Full portal</a>
+      <a href="/portal/student/#attend">My attendance record</a>
     </div>
   </div>
 </main>

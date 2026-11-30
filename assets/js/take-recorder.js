@@ -106,7 +106,13 @@
 
     var rec = null, chunks = [], stream = null, blob = null, t0 = 0, tick = null, objUrl = null;
 
-    function say(msg) { stateEl.textContent = msg || ''; }
+    /* A failure is an ALERT (announced at once, and it stays); progress is a
+       polite status. One element, its role switched — the student portal's rule. */
+    function say(msg, bad) {
+      stateEl.setAttribute('role', bad ? 'alert' : 'status');
+      stateEl.setAttribute('aria-live', bad ? 'assertive' : 'polite');
+      stateEl.textContent = msg || '';
+    }
 
     function cleanupStream() {
       // Release the microphone the moment we stop needing it. Leaving the track
@@ -145,7 +151,7 @@
           cleanupStream();
           if (backing) { try { backing.pause(); backing.currentTime = 0; } catch (e) {} }
           blob = new Blob(chunks, { type: (rec && rec.mimeType) || 'audio/webm' });
-          if (!blob.size) { say('That recording came out empty — please try again.'); reset(); return; }
+          if (!blob.size) { say('That recording came out empty — please try again.', true); reset(); return; }
           if (objUrl) { try { URL.revokeObjectURL(objUrl); } catch (e) {} }
           objUrl = URL.createObjectURL(blob);
           player.src = objUrl;
@@ -165,7 +171,7 @@
         var name = err && err.name;
         say(name === 'NotAllowedError'
           ? 'Microphone permission was declined — allow it in your browser to record.'
-          : (name === 'NotFoundError' ? 'No microphone was found.' : 'Could not start recording.'));
+          : (name === 'NotFoundError' ? 'No microphone was found.' : 'Could not start recording.'), true);
       });
     }
 
@@ -176,7 +182,7 @@
 
     function submit() {
       if (!blob) { return; }
-      if (!assignmentId) { say('This take is not attached to an assignment.'); return; }
+      if (!assignmentId) { say('This take is not attached to an assignment.', true); return; }
       subBtn.disabled = true;
       say('Uploading your take…');
       blobToDataUrl(blob).then(function (dataUrl) {
@@ -197,7 +203,7 @@
       }).catch(function (e) {
         subBtn.disabled = false;
         var d = e && e.data;
-        say((d && d.detail) || 'Could not submit that take — please try again.');
+        say((d && d.detail) || 'Could not submit that take — please try again.', true);
       });
     }
 

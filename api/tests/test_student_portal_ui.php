@@ -116,15 +116,15 @@ t_ok((bool) preg_match("/'open', 'readiness_passed', 'in_progress'/", $js)
      || (bool) preg_match("/st === 'open'/", $js),
     'the check-in control follows the window STATE, which is five-way, not a boolean');
 
-/* ── The legacy dashboard is not retired, and both link to each other ────── */
+/* ── The legacy dashboard is RETIRED (2026-11-30) and only redirects ────────── */
 
-// Same arrangement as portal/instructor/classic.html and admin/index.php beside
-// admin/console.php. The redesign covers five destinations; the legacy
-// dashboard serves far more, and dropping them silently is not a redesign.
-t_ok(is_file($ROOT . '/portal/student/classic.html'), 'the legacy dashboard is still served');
-t_ok(strpos($html, '/portal/student/classic.html') !== false, 'the redesign links to it');
+// Every capability it served now has a v2 screen; the page forwards its hash and
+// the redesign no longer links to it. test_student_classic_retired.php holds the
+// inventory, the redirect map and the absence of links.
+t_ok(is_file($ROOT . '/portal/student/classic.html'), 'the old address still answers (old bookmarks and emails)');
+t_ok(strpos($html, '/portal/student/classic') === false, 'the redesign no longer links to it');
 $classic = (string) @file_get_contents($ROOT . '/portal/student/classic.html');
-t_ok(strpos($classic, '/portal/student/') !== false, 'and it links back');
+t_ok(strpos($classic, "location.replace('/portal/student/'") !== false, 'and it forwards to the redesign');
 
 /* ── Accessibility preferences are one person's, not one portal's ───────── */
 
@@ -193,7 +193,11 @@ t_ok((bool) preg_match('/\.p-bar > span \{ width: 0; \}/', $css),
    rewritten. What must not happen is a NEW one, so the strip each of them
    wears back to its redesigned portal — the one thing this stream added to
    either file — is a class. */
-foreach (['student', 'instructor'] as $who) {
+/* The student dashboard is retired (it now redirects and carries no strip and
+   no style attribute at all — asserted below); the instructor's still wears one. */
+$SC_redirect = (string) @file_get_contents($ROOT . '/portal/student/classic.html');
+t_eq(preg_match_all('/\sstyle="/', $SC_redirect), 0, 'the retired student page carries no style attribute');
+foreach (['instructor'] as $who) {
     $classic = (string) @file_get_contents($ROOT . "/portal/$who/classic.html");
     t_ok(strpos($classic, 'class="portal-classic-back"') !== false,
         "the $who back-strip is a class, not a style attribute");

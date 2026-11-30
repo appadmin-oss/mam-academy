@@ -16,7 +16,7 @@
      and portal.css are the warm dark set, and the legacy dashboard at
      classic.html loads all three. Loading both palettes on one page is the
      theme-on-theme bug this rebuild removes. -->
-<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261128u">
+<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261130cr">
 <script>
 /* Pre-paint, so a student who has chosen larger text or dark never sees one
    frame of the other. Attributes on the root; portal-v2.css does the rest.
@@ -129,7 +129,11 @@
       <span class="p-row-main"><span class="p-title">Repertoire</span></span>
       <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
     </button>
-
+    <button type="button" class="p-row" data-screen="recitals">
+      <i class="fa-solid fa-masks-theater p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Recitals</span><span class="p-caption">Put a polished piece forward</span></span>
+      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
     <button type="button" class="p-row" data-screen="space">
       <i class="fa-solid fa-people-group p-row-ico" aria-hidden="true"></i>
       <span class="p-row-main"><span class="p-title">Class</span><span class="p-caption">Hand in work, see your class</span></span>
@@ -142,6 +146,11 @@
     </button>
 
     <div class="p-label p-sheet-head">Account</div>
+    <button type="button" class="p-row" data-screen="account">
+      <i class="fa-solid fa-user p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Your account</span><span class="p-caption">Details, password, sharing</span></span>
+      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
     <button type="button" class="p-row" data-screen="card">
       <i class="fa-solid fa-id-card p-row-ico" aria-hidden="true"></i>
       <span class="p-row-main"><span class="p-title">My ID card</span><span class="p-caption">Show it at the door and in class</span></span>
@@ -149,24 +158,41 @@
     </button>
     <button type="button" class="p-row" data-screen="money">
       <i class="fa-solid fa-receipt p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Fees &amp; charges</span></span>
+      <span class="p-row-main"><span class="p-title">Fees &amp; payments</span></span>
       <span class="p-count" id="sheetOwed" hidden></span>
       <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
     </button>
-    <div class="p-sheet-rule" aria-hidden="true"></div>
-    <!-- The redesign covers five destinations; the legacy dashboard serves
-         twenty-three tabs (courses, curriculum, assignments, grades, payments,
-         orders, recitals, support, applications, handbook …) and is NOT
-         retired until each has been rebuilt here. Same arrangement as
-         portal/instructor/classic.html and admin/index.php beside
-         admin/console.php: both reachable, each linking to the other. -->
-    <a class="p-row" href="/portal/student/classic.html">
-      <i class="fa-solid fa-table-columns p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main">
-        <span class="p-title">Everything else</span>
-        <span class="p-caption">Courses, curriculum, assignments, grades, payments, orders, recitals, support</span>
-      </span>
+    <button type="button" class="p-row" data-screen="orders">
+      <i class="fa-solid fa-bag-shopping p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Store orders</span></span>
       <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="p-row" data-screen="applications">
+      <i class="fa-solid fa-file-pen p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Applications</span><span class="p-caption">And your Auditer placement</span></span>
+      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
+    <div class="p-sheet-rule" aria-hidden="true"></div>
+    <div class="p-label p-sheet-head">Help</div>
+    <button type="button" class="p-row" data-screen="support">
+      <i class="fa-solid fa-headset p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Help &amp; feedback</span><span class="p-caption">Ask the academy, surveys</span></span>
+      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="p-row" data-screen="notices">
+      <i class="fa-solid fa-bullhorn p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Notices</span><span class="p-caption">Announcements and resources</span></span>
+      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="p-row" data-screen="handbook">
+      <i class="fa-solid fa-book-bookmark p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Student handbook</span></span>
+      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
+    </button>
+    <a class="p-row" href="/studio" target="_blank" rel="noopener">
+      <i class="fa-solid fa-wand-magic-sparkles p-row-ico" aria-hidden="true"></i>
+      <span class="p-row-main"><span class="p-title">Practice Studio</span><span class="p-caption">Opens in a new tab</span></span>
+      <i class="fa-solid fa-arrow-up-right-from-square p-row-go" aria-hidden="true"></i>
     </a>
     <div class="p-sheet-rule" aria-hidden="true"></div>
     <!-- Calendar subscriptions (calendar-subscribe.js): Google / Apple / Outlook. -->
@@ -195,12 +221,72 @@
   </button>
 </div>
 
+<!-- The student handbook, the academy's own wording, carried over verbatim
+     from the retired classic dashboard (classes only, no style). Painted by
+     renderHandbook(); a <template> is inert until then. -->
+<template id="handbookTpl">
+<p class="p-caption">Effective 28 August 2025 · By enrolling, you agreed to comply with every provision in this Handbook.</p>
+<details class="s-hb" open>
+<summary><span><span class="s-hb-part">Part I</span> Learning Model &amp; Contact Sessions</span><i class="fa-solid fa-chevron-right s-hb-chev" aria-hidden="true"></i></summary>
+<div class="s-hb-body"><p>MAM Academy uses a <strong>Student-Led Guided Learning Model</strong>. Instructors serve as facilitators, coaches and mentors — not primary lecturers. Your active participation is the core of every session.</p>
+<div class="s-hb-stats"><div class="s-hb-stat"><span class="s-hb-n">70%</span><span class="s-hb-l">Student-led<br>time per session</span></div><div class="s-hb-stat"><span class="s-hb-n">30%</span><span class="s-hb-l">Instructor guidance,<br>coaching &amp; feedback</span></div></div><ul class="s-hb-list"><li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Each course begins with an <strong>orientation session</strong> delivered by your instructor — covering learning objectives, course structure, assessments and expectations.</span></li>
+<li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>After orientation, you are expected to study each prescribed module <strong>independently, before</strong> every scheduled session.</span></li>
+<li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>In sessions you take <strong>primary responsibility</strong> for presenting, explaining, demonstrating, discussing or performing the assigned module. You lead ~70%; the instructor guides, corrects and coaches.</span></li>
+<li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Sessions are designed to: assess your understanding, encourage peer learning, provide supervised practice, identify gaps, give instructor critique and strengthen communication, confidence and creativity.</span></li>
+<li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Use all available resources — portal, books, YouTube, AI tools — as <em>learning aids</em>. All submitted work and performances must reflect <strong>your own</strong> understanding and competence. Academic dishonesty may result in disciplinary action.</span></li>
+<li><i class="fa-solid fa-circle-dot" aria-hidden="true"></i><span>Seek clarification whenever needed. You may request brief follow-up Q&amp;A sessions of approximately <strong>20–30 minutes</strong>, subject to instructor availability.</span></li>
+</ul>
+<div class="s-hb-note is-warn"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>Failure to prepare adequately may affect participation, academic progress, eligibility for assessments, public performances, exhibitions or certification.</div><div class="s-hb-note"><i class="fa-solid fa-file-lines" aria-hidden="true"></i><strong>Theory-based courses:</strong> Written summaries or reflections must be submitted at least <strong>48 hours before</strong> class to <em>academy@mamcentre.org</em> or through the Student Portal.</div></div></details>
+<details class="s-hb" open>
+<summary><span><span class="s-hb-part">Part II</span> Your Responsibilities</span><i class="fa-solid fa-chevron-right s-hb-chev" aria-hidden="true"></i></summary>
+<div class="s-hb-body"><ul class="s-hb-list"><li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Attend classes punctually</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Maintain a minimum attendance of <strong>75%</strong></span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Study assigned modules before each session</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Complete all assignments within stipulated deadlines</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Regularly use the Student Portal</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Monitor Academy announcements — not checking is not an excuse</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Respect instructors and fellow students</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Maintain honesty and academic integrity</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Protect Academy property</span></li>
+<li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Comply with all Academy rules and official communications</span></li>
+</ul>
+</div></details>
+<details class="s-hb">
+<summary><span><span class="s-hb-part">Part III</span> Attendance</span><i class="fa-solid fa-chevron-right s-hb-chev" aria-hidden="true"></i></summary>
+<div class="s-hb-body"><div class="s-hb-stats"><div class="s-hb-stat"><span class="s-hb-n">75%</span><span class="s-hb-l">Minimum attendance<br>required</span></div><div>Tracked for contact sessions, practical classes, rehearsals, mentoring sessions, workshops, performances, assessments and every compulsory Academy activity.</div></div><p>Falling below 75% may result in:</p>
+<ul class="s-hb-list"><li><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i><span>Ineligibility for examinations</span></li>
+<li><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i><span>Exclusion from concerts, exhibitions, recitals or showcases</span></li>
+<li><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i><span>Loss of eligibility for certification</span></li>
+<li><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i><span>Required to repeat modules before progression</span></li>
+</ul>
+<p>Approved medical or emergency absences should be communicated promptly and may require supporting evidence.</p>
+</div></details>
+<details class="s-hb">
+<summary><span><span class="s-hb-part">Part IV</span> Assignments &amp; Instruction Compliance</span><i class="fa-solid fa-chevron-right s-hb-chev" aria-hidden="true"></i></summary>
+<div class="s-hb-body"><p>Assignments are compulsory. Failure to complete them without an approved reason is academic non-compliance and attracts the same corrective measures as other violations.</p>
+<p>Repeated non-compliance may affect: <strong>promotion, certification, scholarship consideration, exhibitions, public performances, graduation</strong> and Academy representation.</p>
+<div class="s-hb-note"><i class="fa-solid fa-quote-left" aria-hidden="true"></i><em>"Obedience to instruction is the foundation of excellence in public performance. Talent without discipline cannot produce professional excellence."</em></div></div></details>
+<details class="s-hb">
+<summary><span><span class="s-hb-part">Part V</span> Corrective Measures</span><i class="fa-solid fa-chevron-right s-hb-chev" aria-hidden="true"></i></summary>
+<div class="s-hb-body"><p>The Academy believes correction should precede punishment. Where a student repeatedly fails to comply, graduated measures apply:</p>
+<div class="s-hb-ladder"><div class="s-hb-rung is-s1"><span class="s-hb-step">1st</span><span>Verbal advisory &amp; written warning</span></div><div class="s-hb-rung is-s2"><span class="s-hb-step">2nd</span><span>Administrative fine — <strong>₦500</strong></span></div><div class="s-hb-rung is-s3"><span class="s-hb-step">3rd</span><span>Administrative fine — <strong>₦1,000</strong></span></div><div class="s-hb-rung is-s4"><span class="s-hb-step">4th</span><span>One-week suspension &nbsp;·&nbsp; Fine of <strong>₦3,000</strong> &nbsp;·&nbsp; All outstanding assignments completed before resumption</span></div></div><p>During suspension: no classes, Academy activities, rehearsals or performances. Portal access may be suspended until all outstanding work is completed and formally approved by the Academy.</p>
+</div></details>
+<details class="s-hb">
+<summary><span><span class="s-hb-part">Part VI</span> Payments &amp; Refunds</span><i class="fa-solid fa-chevron-right s-hb-chev" aria-hidden="true"></i></summary>
+<div class="s-hb-body"><p>Students shall pay all required fees according to the published payment schedule. Outstanding obligations may restrict access to services, assessments or certifications.</p>
+<div class="s-hb-note is-warn"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><strong>Non-refundable once commenced.</strong> All payments — including registration, tuition, studio and administrative fees — are final and non-refundable once your programme or onboarding has commenced. Exceptions apply only where law expressly grants a right of cancellation. Refer to the Academy's Terms of Service for the complete refund policy.</div></div></details>
+</template>
+
 <script src="/assets/js/config.js?v=20261128v"></script>
 <script src="/assets/js/portal.js?v=20261128u"></script>
 <script src="/assets/js/media-upload.js?v=20261120a"></script>
 <script src="/assets/js/portal-spaces.js?v=20261129le"></script>
 <script src="/assets/js/portal-growth.js?v=20261120a"></script>
-<script src="/assets/js/portal-student.js?v=20261128id"></script>
+<!-- The take recorder (Your work → Record a take) and the headshot store
+     (Your account → photo) came with the classic dashboard's retirement. -->
+<script src="/assets/js/take-recorder.js?v=20261130a"></script>
+<script src="/assets/js/headshot.js?v=20260817a" defer></script>
+<script src="/assets/js/portal-student.js?v=20261130cr"></script>
 <script src="/assets/js/calendar-subscribe.js?v=20261123a"></script>
 </body>
 </html>

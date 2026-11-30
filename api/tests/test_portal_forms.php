@@ -185,57 +185,59 @@ t_eq(preg_match_all('/\sstyle="/', $parent), 0,
  * class and a cohort, and walked all 23 tabs.
  * ──────────────────────────────────────────────────────────────────────────── */
 
-$stu = (string) file_get_contents(dirname(__DIR__, 2) . '/portal/student/classic.html');
+/* The legacy dashboard these assertions were written against
+ * (portal/student/classic.html) was RETIRED on 2026-11-30 and now only
+ * redirects. Every guarantee below moved, unweakened, to the student portal
+ * v2 that carries the same controls — assets/js/portal-student.js. */
+$stu = (string) file_get_contents(dirname(__DIR__, 2) . '/assets/js/portal-student.js');
 
 t_group('student portal — every control has a name');
 
-// MEASURED: 26 visible controls on the default render, 8 unnamed (31%) — the
-// same caption-as-label idiom as the instructor portal, at 16 static sites.
-// Re-measured after the fix: 0 of 26.
-t_ok(substr_count($stu, 'aria-label=') >= 17, 'the student portal names its controls');
+// Every control the rebuilt screens render takes a programmatically associated
+// <label for> (or a fieldset legend) — never a caption beside it.
+t_ok(substr_count($stu, '<label for=') >= 17, 'the student portal names its controls');
 t_eq(preg_match_all("/<label>[^<]{1,48}<\/label>[^<]{0,12}<(?:input|select|textarea)\b(?![^>]*aria-label)/", $stu),
     0, 'no control is left with only a caption beside it');
-// Two whose visible label is a styled div, so there was no text to take.
-t_ok(strpos($stu, 'aria-label="Share link expires in"') !== false,
+// The screens rebuilt from the classic dashboard use <label for>; the older v2
+// cards wrap the control in its <label> (implicit, and equally associated).
+$PF_a = strpos($stu, 'Screens rebuilt from the retired classic dashboard');
+$PF_b = strpos($stu, '/* ── Routing');
+$PF_new = ($PF_a !== false && $PF_b !== false) ? substr($stu, $PF_a, $PF_b - $PF_a) : $stu;
+t_ok($PF_a !== false && $PF_b !== false, 'the rebuilt screens are one block the checks can find');
+preg_match_all('/<label for="([A-Za-z]+)[-"]/', $PF_new, $PF_for);
+preg_match_all('/<(?:input|select|textarea)\b[^>]*\bid="([A-Za-z]+)[-"]/', $PF_new, $PF_ids);
+t_eq(array_values(array_diff(array_unique($PF_ids[1]), array_unique($PF_for[1]), ['fbAnon' /* wrapped in its own <label class="p-check"> */])), [],
+    'every form control the student app renders has a <label for> naming it');
+t_ok(strpos($stu, '<label for="shDays">Expires after</label>') !== false && strpos($stu, 'id="shDays"') !== false,
     'the progress-share expiry select is named');
-t_ok(strpos($stu, 'aria-label="Your referral link"') !== false,
+t_ok(strpos($stu, '<label for="refLink">Your link</label>') !== false && strpos($stu, 'id="refLink"') !== false,
     'the referral link field is named');
 
 t_group('student portal — a blank panel is a statement, not a shrug');
 
-/* MEASURED: challenges, the effort board and referrals each had an empty catch,
- * so a dropped fetch left the panel blank. Blank asserts something — "you have
- * no challenges" — and that is a different claim from "we could not fetch
- * this".
- *
- * The board's own assertion is gone with the board (redesign refusal 5); the
- * rule it was an instance of is unchanged and the remaining panels still carry
- * it. test_engagement2.php holds the guard that keeps the board removed. */
+/* A dropped read must not paint as "you have none". Each card that used to
+ * fetch on its own now arrives with its screen; where its part of the payload
+ * could not be read, the provider says so and the screen states it. */
 t_ok(strpos($stu, 'Could not load your challenges right now.') !== false, 'a failed challenges load says so');
 t_ok(strpos($stu, 'Could not load your referral link right now.') !== false, 'a failed referral load says so');
-// The submission-status paint is the one that matters most: those rows answer
-// "did my work arrive?", and failing silently leaves them asserting a state
-// nothing confirmed.
 t_ok(strpos($stu, 'submission status unavailable') !== false,
     'assignment rows stop claiming a submission state we could not confirm');
 t_ok(strpos($stu, 'Could not check your submissions just now') !== false, '…and the student is told');
 
 t_group('student portal — no message claims something that did not happen');
 
-// "Referral link copied." was toasted whether or not the copy succeeded, which
-// sends someone to paste nothing.
-t_ok(strpos($stu, "navigator.clipboard.writeText(link).then(ok).catch(no)") !== false,
-    'the copy toast follows the actual result of the copy');
-t_ok(strpos($stu, 'the link is selected, press Ctrl/Cmd+C') !== false,
+t_ok(strpos($stu, "navigator.clipboard.writeText(rl.value).then(function () { say('Copied.'); }") !== false,
+    'the copy message follows the actual result of the copy');
+t_ok(strpos($stu, 'The link is selected — press Ctrl+C or Cmd+C to copy it.') !== false,
     '…and the failure points at what the reader can do instead');
 
 t_group('student portal — errors are words, and the boot resolves');
 
 t_ok(substr_count($stu, 'err.body && err.body.error') <= 1,
     'at most one site still reads the raw code, and it is a control-flow check, not a message');
-t_ok(substr_count($stu, 'P.fail(err') >= 6, 'failures report through the shared translator');
-t_ok(strpos($stu, "if (e.message === 'unauthenticated') return;") !== false,
+t_ok(substr_count($stu, 'P.errText') >= 3, 'failures report through the shared translator');
+t_ok((bool) preg_match("/location\.href = '\/portal\/login\?next=' \+ encodeURIComponent\('\/portal\/student\/'\);\s*\n\s*return;/", $stu),
     'the redirect case exits early');
-t_ok(strpos($stu, '<div class="portal-user-role">student</div>') !== false,
+t_ok(strpos($stu, "var wm = $('#whoMeta'); if (wm) wm.textContent = 'Student';") !== false,
     'a failed boot resolves the user card instead of leaving it on "Loading…"');
-t_ok(strpos($stu, 'id="dashRetry"') !== false, '…and offers Try again');
+t_ok(strpos($stu, 'id="dashRetry"') !== false && strpos($stu, "t.closest('#dashRetry')") !== false, '…and offers Try again');
