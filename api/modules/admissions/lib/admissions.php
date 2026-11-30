@@ -721,3 +721,18 @@ function mam_summer_enrol(int $summerAppId, ?int $actorId = null, array $opts = 
     $out['enrollment_id'] = $enrId;
     return $out;
 }
+
+/**
+ * Every application a student's customer record holds, newest first — the
+ * reader behind the old dashboard and the student portal's Applications screen.
+ * Keyed on `users.customer_id` only: never join a customer to a user on email
+ * (identity module rule).
+ */
+function mam_student_applications(?int $customerId): array {
+    if (!$customerId) return [];
+    return mam_db_all(
+        'SELECT id, reference, pathway, mode, discipline, total_usd, status, program_track, created_at
+           FROM applications WHERE customer_id = ? ORDER BY created_at DESC',
+        [$customerId]
+    );
+}

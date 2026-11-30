@@ -44,26 +44,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         mam_ok(['quote' => mam_reschedule_quote($uid, $cohortId, $count)]);
     }
     // Default: the student's own requests (with items) + resolved config.
-    $reqs = mam_reschedule_list_for_student($uid);
-    foreach ($reqs as &$rq) {
-        $rq['items'] = mam_db_all('SELECT * FROM reschedule_items WHERE request_id = ? ORDER BY id', [(int) $rq['id']]);
-    }
-    unset($rq);
-    $cfg = mam_reschedule_config();
-    mam_ok([
-        'enabled'  => true,
-        'config'   => [
-            'fee_usd'       => $cfg['fee_usd'],
-            'fee_mode'      => $cfg['fee_mode'],
-            'free_per_term' => $cfg['free_per_term'],
-            'max_per_term'  => $cfg['max_per_term'],
-            'window_hours'  => $cfg['window_hours'],
-        ],
-        'requests' => $reqs,
-    ]);
+    mam_ok(mam_reschedule_student_view($uid));
 }
 
-// ── POST ─────────────────────────────────────────────────────────────────
 $in     = mam_json_input();
 $action = (string) ($in['action'] ?? '');
 

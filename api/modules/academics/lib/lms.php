@@ -1146,6 +1146,49 @@ function mam_lms_assignment_submissions(int $assignmentId): array {
 
 /** A student's submissions (optionally for one assignment), newest first, with
  *  feedback + the assignment title. */
+/**
+ * The assignments an instructor set for one student — open first, then by due
+ * date. ONE reader for both the old dashboard route and the student portal's
+ * "Your work" screen (student-portal.php), so the two cannot disagree about
+ * what is due. `class_title` carries the cohort's name (one model, gotcha #2).
+ */
+function mam_student_assignments(int $studentId): array {
+    return mam_db_all(
+        "SELECT a.id, a.title, a.instructions, a.due_on, a.status, a.completed_at, a.created_at, a.cohort_id,
+                a.reference_url, a.reference_kind,
+                co.title AS class_title, usr.name AS author
+           FROM assignments a
+           LEFT JOIN cohorts co ON co.id = a.cohort_id
+           LEFT JOIN users usr ON usr.id = a.author_id
+          WHERE a.student_id = ?
+          ORDER BY (a.status = 'done'), COALESCE(a.due_on, a.created_at) ASC",
+        [$studentId]
+    );
+}
+
+/**
+ * The student's next scheduled sessions across the cohorts they are actively
+ * enrolled in. `scheduled_at` is Lagos wall-clock, so "from now" is
+ * `mam_session_now()`, never the engine's UTC CURRENT_TIMESTAMP.
+ */
+function mam_student_upcoming_sessions(int $studentId, int $limit = 20): array {
+    $limit = max(1, min(60, $limit));
+    return mam_db_all(
+        "SELECT cs.id, cs.title AS session_title, cs.scheduled_at, cs.duration_min, cs.kind, cs.location, cs.notes,
+                coh.title AS cohort_title, coh.id AS cohort_id,
+                c.name AS course_name
+           FROM class_sessions cs
+           JOIN cohorts coh ON coh.id = cs.cohort_id
+           JOIN course_enrollments ce ON ce.cohort_id = coh.id
+           LEFT JOIN courses c ON c.id = coh.course_id
+          WHERE ce.student_id = ? AND ce.status = 'active'
+            AND cs.scheduled_at >= ?
+          ORDER BY cs.scheduled_at ASC
+          LIMIT " . $limit,
+        [$studentId, mam_session_now()]
+    );
+}
+
 function mam_lms_student_submissions(int $studentId, ?int $assignmentId = null): array {
     $sql = "SELECT s.*, a.title AS assignment_title, f.comments AS feedback_comments,
                    f.outcome AS feedback_outcome, f.rubric_json, fu.name AS feedback_by

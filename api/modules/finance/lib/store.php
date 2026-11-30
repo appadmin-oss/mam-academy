@@ -103,3 +103,23 @@ function mam_store_compute_totals(array $cart, string $country): array {
 function mam_store_new_reference(): string {
     return 'MAM-STORE-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 7));
 }
+
+/**
+ * Store orders placed by a student. The public store does not require an
+ * account, so the address is the only stable link: BOTH the linked customer's
+ * email and the login email are matched, so an admin-created student (no
+ * customer row) still sees their orders. One reader for the old dashboard and
+ * the student portal's Orders screen.
+ */
+function mam_store_orders_for_student(array $user, ?array $customer): array {
+    $emails = array_values(array_unique(array_filter([
+        isset($customer['email']) ? strtolower((string) $customer['email']) : null,
+        isset($user['email']) ? strtolower((string) $user['email']) : null,
+    ])));
+    if (!$emails) return [];
+    return mam_db_all(
+        'SELECT id, reference, status, items_json, subtotal_usd, tax_usd, shipping_usd, total_usd, delivered_at, created_at
+           FROM store_orders WHERE LOWER(customer_email) IN (' . implode(',', array_fill(0, count($emails), '?')) . ') ORDER BY id DESC',
+        $emails
+    );
+}

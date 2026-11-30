@@ -20,10 +20,7 @@ $soft = function (callable $fn, $default) {
 
 $customer = $u['customer_id'] ? $soft(fn () => mam_db_row('SELECT * FROM customers WHERE id = ?', [(int)$u['customer_id']]), null) : null;
 
-$apps = $customer ? $soft(fn () => mam_db_all(
-    'SELECT id, reference, pathway, mode, discipline, total_usd, status, program_track, created_at FROM applications WHERE customer_id = ? ORDER BY created_at DESC',
-    [(int)$customer['id']]
-), []) : [];
+$apps = $customer ? $soft(fn () => mam_student_applications((int)$customer['id']), []) : [];
 
 // Program track drives the child-friendly KTAMS portal variant. KTAMS = the
 // under-16 "Kids @ MAM" track; default to MAM (adult) when unknown.
@@ -34,31 +31,13 @@ foreach ($apps as $a) { if (($a['program_track'] ?? 'MAM') === 'KTAMS') { $progr
 // store orders (joined by the customer's email — store orders aren't tied to
 // the academy customer record). A LEFT JOIN keeps the row even when neither
 // match (e.g. an admin-attached manual payment), so nothing disappears.
-$payments = $customer ? $soft(fn () => mam_db_all(
-    "SELECT DISTINCT p.id, p.reference, p.provider, p.status, p.amount, p.currency, p.verified_at, p.created_at,
-            COALESCE(p.purpose, 'tuition') AS purpose,
-            a.id AS application_id
-       FROM payments p
-       LEFT JOIN applications a  ON a.id = p.application_id
-       LEFT JOIN store_orders so ON so.reference = p.reference
-      WHERE (a.customer_id = ?) OR (so.customer_email = ?)
-      ORDER BY p.created_at DESC",
-    [(int)$customer['id'], (string)$customer['email']]
-), []) : [];
+$payments = $soft(fn () => mam_student_payments($customer), []);
 
 // Store orders placed by this student (matched on email — the public store
 // doesn't require an account, so email is the only stable link). Match BOTH the
 // linked customer email AND the login email, so admin-created students (no
 // customer row) still see — and can redeem credit against — their orders.
-$orderEmails = array_values(array_unique(array_filter([
-    isset($customer['email']) ? strtolower((string)$customer['email']) : null,
-    strtolower((string)$u['email']),
-])));
-$storeOrders = $orderEmails ? $soft(fn () => mam_db_all(
-    'SELECT id, reference, status, items_json, subtotal_usd, tax_usd, shipping_usd, total_usd, delivered_at, created_at
-       FROM store_orders WHERE LOWER(customer_email) IN (' . implode(',', array_fill(0, count($orderEmails), '?')) . ') ORDER BY id DESC',
-    $orderEmails
-), []) : [];
+$storeOrders = $soft(fn () => mam_store_orders_for_student($u, $customer), []);
 
 // One enrolment model: the old classes (and their enrolments and marks) were
 // carried into cohorts by mam_legacy_carry(), and the old tables are not read.
@@ -78,17 +57,7 @@ $announcements = $soft(fn () => mam_student_announcements((int)$u['id']), []);
 $resources = $soft(fn () => mam_student_resources((int)$u['id']), []);
 
 // Assignments set by instructors (open first, then by due date).
-$assignments = $soft(fn () => mam_db_all(
-    "SELECT a.id, a.title, a.instructions, a.due_on, a.status, a.completed_at, a.created_at, a.cohort_id,
-            a.reference_url, a.reference_kind,
-            co.title AS class_title, usr.name AS author
-       FROM assignments a
-       LEFT JOIN cohorts co ON co.id = a.cohort_id
-       LEFT JOIN users usr ON usr.id = a.author_id
-      WHERE a.student_id = ?
-      ORDER BY (a.status = 'done'), COALESCE(a.due_on, a.created_at) ASC",
-    [(int)$u['id']]
-), []);
+$assignments = $soft(fn () => mam_student_assignments((int)$u['id']), []);
 
 // Course enrolments — the student's one enrolment model. Drives "My Courses",
 // "Classes" and the "Add a course" flow.

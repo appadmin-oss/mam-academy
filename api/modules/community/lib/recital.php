@@ -833,3 +833,29 @@ function mam_recital_email_programme(int $recitalId, bool $force = false, ?int $
     }
     return $out;
 }
+
+/**
+ * The student's side of the Recital Hall in one read: the calls open for
+ * submissions, what they have put forward, and the pieces they may offer.
+ * Shared by GET /api/student/recitals and the student portal's Recitals screen.
+ *
+ * Only POLISHED or PERFORMED pieces may be offered — a recital is not the place
+ * to debut something still being learned, and Repertoire is where a student
+ * marks that transition. The public call card carries no row id (a logged-out
+ * visitor has no use for one); a signed-in student proposes against it, so it
+ * is added back here rather than widening the public shape.
+ */
+function mam_recital_student_view(int $studentId): array {
+    $eligible = array_values(array_filter(
+        mam_repertoire_list($studentId),
+        fn($p) => in_array((string) $p['status'], ['polished', 'performed'], true)
+    ));
+    $calls = array_map(function (array $r) {
+        return ['id' => (int) $r['id'], 'submissions_close_at' => $r['submissions_close_at']] + mam_recital_public_card($r);
+    }, mam_recital_open_calls());
+    return [
+        'open_calls'  => $calls,
+        'submissions' => mam_recital_for_student($studentId),
+        'eligible'    => $eligible,
+    ];
+}

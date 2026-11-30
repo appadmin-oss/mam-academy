@@ -8,13 +8,7 @@ $u = mam_require_role('student');
 $track = (string)($_GET['track'] ?? 'MAM');
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    $surveys = mam_surveys_active($track);
-    foreach ($surveys as &$s) {
-        $s['questions']  = json_decode((string)$s['questions_json'], true) ?: [];
-        $s['responded']  = mam_survey_responded((int)$s['id'], (int)$u['id']);
-        unset($s['questions_json']);
-    }
-    unset($s);
+    $surveys = mam_surveys_for_student((int)$u['id'], $track);
     mam_ok(['surveys' => $surveys]);
     exit;
 }

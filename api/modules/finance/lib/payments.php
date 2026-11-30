@@ -613,3 +613,25 @@ function mam_payment_refund_fee_credit(array $p, string $reason, ?int $actorId =
     }
     return $reversed;
 }
+
+/**
+ * The payments a student may see: academy charges joined through their
+ * application, and store orders joined by the customer's email (the public store
+ * needs no account). A LEFT JOIN keeps an admin-attached manual payment that
+ * matches neither, so nothing disappears. One reader for the old dashboard and
+ * the student portal's Fees screen.
+ */
+function mam_student_payments(?array $customer): array {
+    if (!$customer || empty($customer['id'])) return [];
+    return mam_db_all(
+        "SELECT DISTINCT p.id, p.reference, p.provider, p.status, p.amount, p.currency, p.verified_at, p.created_at,
+                COALESCE(p.purpose, 'tuition') AS purpose,
+                a.id AS application_id, a.reference AS application_ref
+           FROM payments p
+           LEFT JOIN applications a  ON a.id = p.application_id
+           LEFT JOIN store_orders so ON so.reference = p.reference
+          WHERE (a.customer_id = ?) OR (so.customer_email = ?)
+          ORDER BY p.created_at DESC",
+        [(int) $customer['id'], (string) ($customer['email'] ?? '')]
+    );
+}

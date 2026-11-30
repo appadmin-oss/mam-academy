@@ -115,9 +115,23 @@ function mam_referral_reward(int $referralId, ?int $rewardCents = null, ?int $by
             'referral.rewarded',
             'Referral reward: $' . number_format($cents / 100, 2),
             'Thank you for introducing ' . $who . ' to MAM. Your reward has been credited and will be applied to your tuition by the academy office.',
-            '/portal/student/#payments'
+            '/portal/student/#account'
         );
     }
     if (function_exists('mam_audit')) mam_audit('referral_reward', 'user', (int) $r['referrer_id'], ['referral' => $referralId, 'cents' => $cents, 'by' => $by]);
     return true;
+}
+
+/**
+ * One person's referral code, the link that carries it, and who used it.
+ * Shared by GET /api/referrals and the student portal's Account screen.
+ */
+function mam_referral_view(int $userId): array {
+    $code = mam_referral_code($userId);
+    $base = rtrim((string) mam_env('APP_URL', ''), '/');
+    return [
+        'code'      => $code,
+        'link'      => $base . '/apply?ref=' . rawurlencode($code),
+        'referrals' => mam_referral_list_for($userId),
+    ];
 }

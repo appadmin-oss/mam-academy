@@ -250,3 +250,19 @@ function mam_tickets_admin(string $status = '', int $limit = 100): array {
         $params
     );
 }
+
+/**
+ * The surveys a student can see, each with its questions decoded and whether
+ * they have answered it. Shared by GET /api/student/surveys and the student
+ * portal (Support screen, and Home's "a survey is waiting" line).
+ */
+function mam_surveys_for_student(int $studentId, string $programTrack = 'MAM'): array {
+    $surveys = mam_surveys_active($programTrack);
+    foreach ($surveys as &$s) {
+        $s['questions'] = json_decode((string) ($s['questions_json'] ?? ''), true) ?: [];
+        $s['responded'] = mam_survey_responded((int) $s['id'], $studentId);
+        unset($s['questions_json']);
+    }
+    unset($s);
+    return $surveys;
+}

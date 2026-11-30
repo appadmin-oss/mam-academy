@@ -538,3 +538,28 @@ function mam_reschedule_notify_instructor(int $requestId, string $title, string 
         mam_notify((int) $row['instructor_id'], 'reschedule', $title, $body, null);
     }
 }
+
+/**
+ * A student's reschedule requests, each with its items, and the published part
+ * of the configuration (fees, free allowance, notice window). Shared by
+ * GET /api/student/reschedule and the student portal's Reschedule screen.
+ */
+function mam_reschedule_student_view(int $studentId): array {
+    $reqs = mam_reschedule_list_for_student($studentId);
+    foreach ($reqs as &$rq) {
+        $rq['items'] = mam_db_all('SELECT * FROM reschedule_items WHERE request_id = ? ORDER BY id', [(int) $rq['id']]);
+    }
+    unset($rq);
+    $cfg = mam_reschedule_config();
+    return [
+        'enabled'  => true,
+        'config'   => [
+            'fee_usd'       => $cfg['fee_usd'],
+            'fee_mode'      => $cfg['fee_mode'],
+            'free_per_term' => $cfg['free_per_term'],
+            'max_per_term'  => $cfg['max_per_term'],
+            'window_hours'  => $cfg['window_hours'],
+        ],
+        'requests' => $reqs,
+    ];
+}
