@@ -410,7 +410,7 @@
   /* MUST be --text-on-chip: this sits on --sunken, where --text-3 is 4.44:1. */
   color: var(--text-on-chip);
 }
-[data-portal="v2"] .p-seg button[aria-selected="true"] {
+[data-portal="v2"] .p-seg button:is([aria-selected="true"], [aria-pressed="true"]) {
   background: var(--raised); box-shadow: var(--elev-2);
   font-weight: 700; color: var(--text);
 }
@@ -427,6 +427,10 @@
 }
 [data-portal="v2"] button.p-row, [data-portal="v2"] a.p-row { cursor: pointer; }
 [data-portal="v2"] .p-rows > .p-row:first-child { border-top: 0; }
+/* Rows inside a PADDED card already sit in the card's 20px gutter; their own
+   20px doubled it, so a list under a card-foot heading started 40px in,
+   out of line with the heading above it (MEASURED on the invoice card). */
+[data-portal="v2"] .p-card:not(.is-flush) .p-rows > .p-row { padding-left: 0; padding-right: 0; }
 /* The dashboard's "this week" rows are taller — 64px in the frame. */
 [data-portal="v2"] .p-row.is-tall { min-height: 64px; }
 /* Below ~360 a 100px chip beside a 52px avatar leaves the name 56px and the
@@ -876,6 +880,14 @@
    automatic-minimum-size rule, and a text input's min-content is ~20 characters,
    so it overflows its row and gets clipped. Hit twice in the design. */
 [data-portal="v2"] .p-row input, [data-portal="v2"] .p-split input { min-width: 0; }
+/* The file input's button is browser chrome the page never drew: it takes
+   the outlined-button look so it reads as the control it is (2026-11). */
+[data-portal="v2"] .p-field input[type="file"] { padding: 8px 10px; font-size: var(--fs-body); }
+[data-portal="v2"] .p-field input[type="file"]::file-selector-button {
+  margin-right: var(--sp-3); min-height: 32px; padding: 0 var(--sp-3);
+  border: 1px solid var(--border-btn); border-radius: var(--radius-control);
+  background: var(--raised); color: var(--text); font: 600 var(--fs-meta) var(--font-ui); cursor: pointer;
+}
 
 /* Screen-reader-only: the text half of anything that also has a colour. */
 [data-portal="v2"] .p-sr {
@@ -951,17 +963,27 @@
   font: 600 13px var(--font-ui); color: var(--warn);
 }
 
-/* ── Child switcher, pinned above the rail on desktop ─────────────────────── */
-/* The design pins it there because a multi-child household is the DEFAULT case,
-   not an edge case. On mobile it is a segmented control at the top of a screen. */
-[data-portal="v2"] .p-switcher { margin-bottom: 14px; }
+/* ── Child switcher, in the top bar (2026-11) ────────────────────────────────
+   A multi-child household is the DEFAULT case, not an edge case. It used to
+   be pinned above the desktop rail and absent on the phone — where most
+   guardians are — so changing child meant going back to Children. It is in
+   the header now, at every width, on the screens that show ONE child; the
+   bar wraps it onto its own line under the screen's name. (It cannot live in
+   the bottom bar: a sixth grid column squashed the five tabs — measured.) */
+[data-portal="v2"] .p-top { flex-wrap: wrap; }
+[data-portal="v2"] .p-top .p-switcher { flex: 1 0 100%; order: 3; margin-top: var(--sp-1); }
+[data-portal="v2"] .p-top .p-switcher .p-seg button { min-height: 40px; }
 [data-portal="v2"] .p-switcher[hidden] { display: none; }
-/* Inside the nav it is a DESKTOP control. The nav is a five-column grid at mobile
-   width, so a switcher in it became a sixth column and squashed the tabs —
-   measured. The design has no global switcher on the phone either: there, a child
-   is chosen from the Children screen and the child-scoped screens carry a
-   "My Children" back button, which is how the mock's own frames work. */
-@media (max-width: 899.98px) { [data-portal="v2"] .p-nav .p-switcher { display: none; } }
+
+/* ── The family Fees screen (guardian, 2026-11) ───────────────────────────── */
+[data-portal="v2"] .p-fees-total { padding: var(--sp-5) var(--sp-5) var(--sp-4); }
+[data-portal="v2"] .p-fees-total .p-money { margin-top: var(--sp-2); }
+[data-portal="v2"] .p-fees-total + .p-rows { border-top: 1px solid var(--rule); }
+/* Each child's block: its name is a section title, its invoices the cards
+   under it; the block is separated from the next by the page's wider step. */
+[data-portal="v2"] .p-fees-child { margin-top: var(--sp-4); scroll-margin-top: 88px; }
+[data-portal="v2"] .p-fees-child > .p-h2:focus { outline: none; }
+[data-portal="v2"] .p-avatar.is-sm { width: 36px; height: 36px; font-size: 15px; }
 
 /* ── Definition rows, for "what we hold" style panels ─────────────────────── */
 [data-portal="v2"] .p-def { display: grid; gap: 3px; padding: 11px 0; border-top: 1px solid var(--hairline); }
@@ -1682,16 +1704,16 @@
   }
   [data-portal="v2"] .p-nav button i { font-size: 13px; width: 15px; text-align: center; }
   [data-portal="v2"] .p-nav button[aria-current="page"] { background: var(--sunken); }
-  /* The child switcher is PINNED ABOVE the rail — the design is explicit, and the
-     reason is that a multi-child household is the default case, so "which child"
-     must not be a decision buried inside one destination. */
-  [data-portal="v2"] .p-nav .p-switcher { order: -1; margin: 0 0 12px; }
-  [data-portal="v2"] .p-nav .p-seg button { min-height: 36px; font-size: 13px; justify-content: center; padding: 0 8px; }
-  /* ⚠️ `.p-nav button` (--text-3) out-ranks `.p-seg button` (--text-on-chip),
-     so the unselected child's name sat on --sunken at 4.44:1. MEASURED on the
-     guardian rail, 2026-11. The segment's own colours, restated here. */
-  [data-portal="v2"] .p-nav .p-seg button { color: var(--text-on-chip); font-weight: 600; }
-  [data-portal="v2"] .p-nav .p-seg button[aria-selected="true"] { color: var(--text); font-weight: 700; }
+  /* The header's child switcher at desktop width: a compact segment under
+     the screen's name, not a bar across the column. (It sat on the rail,
+     where `.p-nav button`'s --text-3 out-ranked the segment's own colour and
+     the unselected name measured 4.44:1 on --sunken — 2026-11.) */
+  [data-portal="v2"] .p-top .p-switcher { max-width: 360px; margin-top: var(--sp-3); }
+  [data-portal="v2"] .p-top .p-switcher .p-seg button { min-height: 34px; }
+  /* Label-and-figure lines and form fields at a readable width: a reference
+     number does not need a 976px box, and a total 900px from its label is
+     not read as belonging to it. The card head's own line is exempt. */
+  [data-portal="v2"] .p-line:not(.p-card-head), [data-portal="v2"] .p-field { max-width: 560px; }
   /* ⛔ On the rail the active item is NOT marked with a bar down its left
      edge — that is a side-tab on a rounded box (impeccable's ban, 2026-11).
      It still carries three signals without it (WCAG 1.4.1): the filled

@@ -22,7 +22,7 @@
      complete design system in its own right; main.css and portal.css are the
      warm dark set the student and instructor portals still use, and loading both
      palettes on one page is the theme-on-theme bug this rebuild removes. -->
-<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261130ds">
+<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261130df">
 <script>
 /* Pre-paint, so a guardian who has chosen larger text or dark never sees one
    frame of the other. Attributes on the root; portal-v2.css does the rest. */
@@ -49,10 +49,6 @@
        order is irrelevant; on desktop .p-app becomes a flex row and source order
        is what puts the rail on the left, where the design has it. -->
   <nav class="p-nav" id="nav" aria-label="Guardian portal">
-    <div class="p-switcher" id="switcher" hidden>
-      <div class="p-seg" role="group" aria-labelledby="switcherLabel" id="switcherSeg"></div>
-      <span class="p-sr" id="switcherLabel">Which child</span>
-    </div>
     <button type="button" data-screen="dashboard" aria-current="page">
       <i class="fa-solid fa-house" aria-hidden="true"></i>Home
     </button>
@@ -63,7 +59,7 @@
       <i class="fa-solid fa-file-lines" aria-hidden="true"></i>Reports
     </button>
     <button type="button" data-screen="finance">
-      <i class="fa-solid fa-credit-card" aria-hidden="true"></i>Finance
+      <i class="fa-solid fa-credit-card" aria-hidden="true"></i>Fees
       <span class="p-badge" id="financeBadge" hidden></span>
     </button>
     <button type="button" data-sheet-open>
@@ -82,6 +78,14 @@
         <i class="fa-regular fa-bell" aria-hidden="true"></i>
         <span class="p-badge" id="msgBadge" hidden></span>
       </button>
+      <!-- The child switcher lives in the header (2026-11): on every screen that
+           shows ONE child (a report, consents, the timetable…) the bar says
+           whose it is and changes it in one tap, on a phone as on a desktop.
+           Home, Children, Fees and Messages are the household's and hide it. -->
+      <div class="p-switcher" id="switcher" hidden>
+        <div class="p-seg" role="group" aria-labelledby="switcherLabel" id="switcherSeg"></div>
+        <span class="p-sr" id="switcherLabel">Which child</span>
+      </div>
     </header>
 
     <main class="p-scroll" id="main">
@@ -179,7 +183,7 @@
 <script src="/assets/js/portal.js?v=20261128u"></script>
 <script src="/assets/js/portal-spaces.js?v=20261129le"></script>
 <script src="/assets/js/portal-growth.js?v=20261120a"></script>
-<script src="/assets/js/portal-guardian.js?v=20261129le"></script>
+<script src="/assets/js/portal-guardian.js?v=20261130ds"></script>
 <script src="/assets/js/calendar-subscribe.js?v=20261123a"></script>
 </body>
 </html>

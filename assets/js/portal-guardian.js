@@ -169,7 +169,10 @@
        does: a household needs to know the figure AND what it is made of. */
     if (d.owed && d.owed.length) {
       d.owed.forEach(function (o) {
-        var parts = (d.needs_you || []).filter(function (n) { return n.kind === 'money'; });
+        /* The invoice lines only when ONE child owes: with several, the rows
+           below name each child and their balance, and the lines repeated
+           them as a paragraph of references. */
+        var parts = o.pay_child ? (d.needs_you || []).filter(function (n) { return n.kind === 'money'; }) : [];
         out.push('<section class="p-card is-urgent">'
           + '<h2 class="p-label is-bad">Action required</h2>'
           + '<div class="p-fig p-money">' + esc(o.display) + '</div>'
@@ -182,7 +185,7 @@
           + (o.pay_child
               ? '<button type="button" class="p-action is-pay" data-screen="finance" data-child="' + esc(o.pay_child) + '">'
                 + '<i class="fa-solid fa-lock" aria-hidden="true"></i>'
-                + (S.children.length > 1 ? 'Pay for ' + esc((o.children && o.children[0] && o.children[0].name) || 'your child') : 'Go to Finance') + '</button>'
+                + (S.children.length > 1 ? 'Pay for ' + esc((o.children && o.children[0] && o.children[0].name) || 'your child') : 'Pay fees') + '</button>'
               : '<h3 class="p-label p-gap-t">Pay for each child</h3><div class="p-rows">'
                 + (o.children || []).map(function (c) {
                     return '<button type="button" class="p-row" data-screen="finance" data-child="' + esc(c.student_id) + '">'
@@ -203,11 +206,18 @@
         + '<span class="p-caption">' + esc(w.detail) + '</span></span>'
         + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>');
     });
+    /* Each consent names its child: two "Media and newsletter consent" rows
+       with nothing to tell them apart was MEASURED on a two-child Home. */
+    var nameOf = function (id) {
+      var k = S.children.filter(function (c) { return Number(c.student_id) === Number(id); })[0];
+      return k ? firstName(k.student_name) : '';
+    };
     (d.needs_you || []).filter(function (n) { return n.kind === 'consent'; }).forEach(function (n) {
+      var who = S.children.length > 1 ? nameOf(n.student_id) : '';
       week.push('<button type="button" class="p-row is-tall" data-screen="consents"'
         + ' data-child="' + esc(n.student_id) + '">'
         + '<i class="fa-solid fa-file-signature p-row-ico is-warn" aria-hidden="true"></i>'
-        + '<span class="p-row-main"><span class="p-title">' + esc(n.title) + '</span>'
+        + '<span class="p-row-main"><span class="p-title">' + esc(n.title) + (who ? ' · ' + esc(who) : '') + '</span>'
         + '<span class="p-caption">' + esc(n.detail) + '</span></span>'
         + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>');
     });
@@ -491,75 +501,179 @@
       + '</section>';
   }
 
-  /* ── 4 · Finance ───────────────────────────────────────────────────────── */
+  /* ── 4 · Fees — ONE screen for the family (2026-11) ──────────────────────
+
+     It used to be "Finance" for ONE child at a time: Home summed what the
+     family owed, then the Pay button landed on one child and the other
+     balance, plan, receipts and the transfer being checked were a switch
+     away. A two-child household is the DEFAULT here, so the screen is the
+     household's: the family total, then each child's invoices in turn (every
+     control the invoice card already had — pay online, the plan and its next
+     instalment, report a bank transfer, question it, a code), then every
+     receipt across the children, then the help and the rules.
+
+     Nothing new on the server: one `GET /api/parent/fees?student_id=` per
+     child (the same statement, the same scope check — a child whose fees
+     another guardian handles says so in a sentence), fetched together. The
+     total is the server's own (`mam_fee_owed_headline`, on the dashboard
+     payload), never summed here across currencies. */
+
+  var FEES_FAIL = 'Could not load the statement.';
+
+  function failed(msg) {
+    /* A failure is not an absence: it says what went wrong, it is an alert,
+       and it carries the way back. */
+    return '<div class="p-empty is-error" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>'
+      + '<p>' + msg + '</p><button type="button" class="p-outline" data-retry>Try again</button></div>';
+  }
+
+  function firstName(n) { return String(n || '').split(/\s+/)[0] || 'your child'; }
+
+  /* Where a child's fees stand, in words, for the family list. */
+  function feeState(r) {
+    if (!r) return 'Could not load';
+    if (r.scope_denied) return 'Handled by another guardian';
+    var live = (r.invoices || []).filter(function (i) { return i.status === 'issued' || i.status === 'part_paid'; });
+    if (!live.length) return 'Nothing outstanding';
+    var over = live.filter(function (i) { return i.overdue_days != null; })[0];
+    var checking = live.some(function (i) { return (i.claims || []).some(function (k) { return k.status === 'pending'; }); });
+    var parts = [];
+    if (over) parts.push('Overdue ' + over.overdue_days + ' ' + plural(over.overdue_days, 'day', 'days'));
+    else if (live[0].due_on) parts.push('Due ' + fmtDate(live[0].due_on));
+    if (checking) parts.push('a transfer is being checked');
+    if (live.length > 1) parts.push(live.length + ' invoices');
+    return parts.join(' · ');
+  }
 
   function renderFinance() {
-    var c = selectedChild();
-    if (!c) { paint(h1('Finance') + empty('credit-card', 'No children are linked to your account yet.')); return; }
-    paint(backTo('children', 'Children') + h1('Finance', 'Statement of account')
-      + loading('Loading the statement…'));
+    if (!S.children.length) { paint(h1('Fees') + empty('credit-card', 'No children are linked to your account yet.')); return; }
+    var kids = S.children.slice();
+    var names = kids.map(function (c) { return firstName(c.student_name); });
+    var sub = kids.length > 1
+      ? 'Every invoice for ' + esc(names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1])
+      : 'Every invoice for ' + esc(kids[0].student_name);
+    paint(h1('Fees', sub) + loading('Loading your fees…'));
 
-    API.request('parent/fees?student_id=' + encodeURIComponent(c.student_id), { method: 'GET' })
-      .then(function (r) {
-        var out = [];
-        S.bank = r.bank || null;
-        S.online = r.online_pay !== false;
+    Promise.all(kids.map(function (c) {
+      return API.request('parent/fees?student_id=' + encodeURIComponent(c.student_id), { method: 'GET' })
+        .then(function (r) { return { c: c, r: r }; }, function (err) { return { c: c, err: err }; });
+    })).then(function (rows) {
+      if (S.screen !== 'finance') return;
+      var ok = rows.filter(function (x) { return x.r && !x.r.scope_denied; });
+      if (!rows.some(function (x) { return x.r; })) {
+        paint(h1('Fees') + failed(esc(P.errText ? P.errText(rows[0].err, FEES_FAIL) : FEES_FAIL)));
+        return;
+      }
+      var any = ok[0] ? ok[0].r : rows.filter(function (x) { return x.r; })[0].r;
+      S.bank = any.bank || null;
+      S.online = any.online_pay !== false;
+      var out = [];
 
-        // Due now — the design's own card, with each stage of the arithmetic.
-        var live = (r.invoices || []).filter(function (i) {
-          return i.status === 'issued' || i.status === 'part_paid';
-        });
-        if (live.length) {
-          live.forEach(function (inv) { out.push(invoiceCard(inv)); });
+      /* 1 · The household's position. The figure is the server's combined
+         total (one per currency); each child is a row that takes the reader
+         to that child's invoices below, with where they stand in words. */
+      var owed = (S.dash && S.dash.owed) || [];
+      out.push('<section class="p-card is-flush" aria-labelledby="feesTotal">'
+        + '<div class="p-fees-total"><h2 class="p-label" id="feesTotal">'
+        + (owed.length ? 'Outstanding' : 'Your fees') + '</h2>'
+        + (owed.length
+            ? owed.map(function (o) { return '<div class="p-fig p-money">' + esc(o.display) + '</div>'; }).join('')
+            : '<p class="p-title p-gap-t">Nothing is outstanding. Thank you.</p>')
+        + '</div>'
+        + (rows.length > 1 || owed.length ? '<div class="p-rows">' + rows.map(function (x) {
+            var r = x.r, due = r && !r.scope_denied && r.owed_minor > 0;
+            return '<button type="button" class="p-row" data-fees-jump="' + esc(x.c.student_id) + '">'
+              + '<div class="p-avatar is-sm" aria-hidden="true">' + esc(initials(x.c.student_name)) + '</div>'
+              + '<span class="p-row-main"><span class="p-title">' + esc(x.c.student_name) + '</span>'
+              + '<span class="p-caption">' + esc(feeState(r)) + '</span></span>'
+              + '<span class="p-num p-strong">' + (due ? esc(r.owed) : '') + '</span>'
+              + '<i class="fa-solid fa-chevron-down p-row-go" aria-hidden="true"></i></button>';
+          }).join('') + '</div>' : '')
+        + '</section>');
+
+      /* 2 · Each child, in turn: their invoices with every control on them. */
+      rows.forEach(function (x) {
+        var c = x.c, r = x.r;
+        var body;
+        if (!r) {
+          body = '<div class="p-notice is-bad" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>'
+            + esc(P.errText ? P.errText(x.err, FEES_FAIL) : FEES_FAIL) + '</span></div>';
+        } else if (r.scope_denied) {
+          body = '<div class="p-notice"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>'
+            + esc(firstName(c.student_name)) + '’s fees are handled by another guardian’s account, so they are not shown here.</span></div>';
         } else {
-          out.push('<div class="p-card is-quiet"><h2 class="p-label">Due now</h2>'
-            + '<div class="p-fig p-money-lg p-gap-t">' + esc(r.owed || '—') + '</div>'
-            + '<p class="p-body">Nothing is outstanding. Thank you.</p></div>');
+          var live = (r.invoices || []).filter(function (i) { return i.status === 'issued' || i.status === 'part_paid'; });
+          body = live.length
+            ? live.map(function (inv) { return invoiceCard(inv); }).join('')
+            : '<div class="p-notice is-good"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Nothing is outstanding for '
+              + esc(firstName(c.student_name)) + '.</span></div>';
         }
-
-        // Receipts.
-        if ((r.receipts || []).length) {
-          out.push('<section class="p-card is-flush"><div class="p-card-head">'
-            + '<h2 class="p-label">Receipts</h2></div><div class="p-rows">'
-            + r.receipts.map(function (p) {
-                return '<div class="p-row"><span class="p-row-main">'
-                  + '<span class="p-title p-num">' + esc(p.amount) + '</span>'
-                  + '<span class="p-caption">' + esc(c.student_name) + ' · ' + esc(p.purpose)
-                  + ' · ' + esc(fmtDate(p.at))
-                  + (p.charged ? ' · charged ' + esc(p.charged) : '')
-                  + (p.unpriced ? ' · not converted' : '') + '</span></span>'
-                  + '<span class="p-chip is-good">Paid</span></div>';
-              }).join('')
-            + '</div></section>');
-        }
-
-        // The refund rule that applies today, and the assurance.
-        if (r.refund_rule) {
-          out.push('<section class="p-card is-quiet"><h2 class="p-title">If you withdraw a child</h2>'
-            + '<p class="p-body p-gap-t">Refunds follow the published week-by-week table. '
-            + (r.refund_rule.percent != null
-                ? 'Today, ' + (r.refund_rule.week ? 'week ' + esc(r.refund_rule.week) + ', ' : '')
-                  + 'a withdrawal would refund <strong>' + esc(r.refund_rule.percent) + '%</strong>. '
-                : '')
-            + 'Lagos time decides the date.</p></section>');
-        }
-        out.push('<div class="p-notice is-good"><i class="fa-solid fa-shield-heart" aria-hidden="true"></i>'
-          + '<span>' + esc(r.assurance || '') + '</span></div>');
-        if (r.dunning) {
-          out.push('<p class="p-caption">Reminders go out on the due date and again after '
-            + esc((r.dunning.reminder_days || []).slice(1).join(' and ')) + ' days, then there is a '
-            + esc(r.dunning.grace_days) + '-day grace window. After that the next step is '
-            + esc(r.dunning.next_step) + ' — never a hold on your child’s lessons.</p>');
-        }
-
-        paint(backTo('children', 'Children')
-          + h1('Finance', 'Statement of account for ' + esc(c.student_name))
-          + '<div class="p-stack">' + out.join('') + '</div>');
-      })
-      .catch(function (err) {
-        paint(h1('Finance')
-          + empty('triangle-exclamation', esc(P.errText ? P.errText(err, 'Could not load the statement.') : 'Could not load the statement.')));
+        out.push('<section class="p-fees-child p-stack" id="fees-' + esc(c.student_id) + '" aria-labelledby="feesH' + esc(c.student_id) + '">'
+          + '<h2 class="p-h2" id="feesH' + esc(c.student_id) + '" tabindex="-1">' + esc(c.student_name) + '</h2>'
+          + body + '</section>');
       });
+
+      /* 3 · Every receipt, across the children, newest first. An office
+         acknowledgement is NOT here — it is not a receipt and says so on the
+         invoice it belongs to. */
+      var receipts = [];
+      ok.forEach(function (x) { (x.r.receipts || []).forEach(function (p) { receipts.push({ p: p, c: x.c }); }); });
+      receipts.sort(function (a, b) { return String(b.p.at || '').localeCompare(String(a.p.at || '')); });
+      if (receipts.length) {
+        out.push('<section class="p-card is-flush"><div class="p-card-head"><h2 class="p-label">Receipts</h2></div><div class="p-rows">'
+          + receipts.map(function (x) {
+              var p = x.p;
+              return '<div class="p-row"><span class="p-row-main">'
+                + '<span class="p-title p-num">' + esc(p.amount) + '</span>'
+                + '<span class="p-caption">' + esc(x.c.student_name) + ' · ' + esc(p.purpose)
+                + ' · ' + esc(fmtDate(p.at))
+                + (p.charged ? ' · charged ' + esc(p.charged) : '')
+                + (p.unpriced ? ' · not converted' : '') + '</span></span>'
+                + '<span class="p-chip is-good">Paid</span></div>';
+            }).join('')
+          + '</div></section>');
+      }
+
+      /* 4 · Help and the rules: aid, withdrawal, the assurance, reminders. */
+      var help = ['<button type="button" class="p-row" data-screen="bursary">'
+        + '<i class="fa-solid fa-hand-holding-dollar p-row-ico" aria-hidden="true"></i>'
+        + '<span class="p-row-main"><span class="p-title">Apply for a bursary</span>'
+        + '<span class="p-caption">Assessed on household income; an award shows on the invoice as a credit</span></span>'
+        + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>'];
+      out.push('<section class="p-card is-flush"><div class="p-card-head"><h2 class="p-label">Help with fees</h2></div>'
+        + '<div class="p-rows">' + help.join('') + '</div>'
+        + (any.refund_rule
+            ? '<div class="p-card-foot"><h3 class="p-title">If you withdraw a child</h3>'
+              + '<p class="p-body p-gap-t">Refunds follow the published week-by-week table. '
+              + (any.refund_rule.percent != null
+                  ? 'Today, ' + (any.refund_rule.week ? 'week ' + esc(any.refund_rule.week) + ', ' : '')
+                    + 'a withdrawal would refund <strong>' + esc(any.refund_rule.percent) + '%</strong>. '
+                  : '')
+              + 'Lagos time decides the date.</p></div>'
+            : '')
+        + '</section>');
+      out.push('<div class="p-notice is-good"><i class="fa-solid fa-shield-heart" aria-hidden="true"></i>'
+        + '<span>' + esc(any.assurance || '') + '</span></div>');
+      if (any.dunning) {
+        out.push('<p class="p-caption">Reminders go out on the due date and again after '
+          + esc((any.dunning.reminder_days || []).slice(1).join(' and ')) + ' days, then there is a '
+          + esc(any.dunning.grace_days) + '-day grace window. After that the next step is '
+          + esc(any.dunning.next_step) + ' — never a hold on your child’s lessons.</p>');
+      }
+
+      paint(h1('Fees', sub) + '<div class="p-stack">' + out.join('') + '</div>');
+
+      /* Arriving for one child ("Fees for Ada" on Children, a Pay row on
+         Home): bring that child's invoices into view. The scroll only — the
+         screen's heading keeps the focus it was given on paint. */
+      if (S.feesJump && kids.length > 1) {
+        var sec = document.getElementById('fees-' + S.feesJump);
+        if (sec && sec.scrollIntoView) sec.scrollIntoView({ block: 'start' });
+      }
+      S.feesJump = null;
+    }).catch(function (err) {
+      paint(h1('Fees') + failed(esc(P.errText ? P.errText(err, FEES_FAIL) : FEES_FAIL)));
+    });
   }
 
   function invoiceCard(inv) {
@@ -579,10 +693,11 @@
       : '';
 
     var overdue = inv.overdue_days != null;
+    /* h3: on the family Fees screen each invoice sits under its child's h2. */
     return '<section class="p-card' + (overdue ? ' is-urgent' : '') + '">'
-      + '<h2 class="p-label' + (overdue ? ' is-bad' : '') + '">'
+      + '<h3 class="p-label' + (overdue ? ' is-bad' : '') + '">'
       + (overdue ? 'Overdue ' + esc(inv.overdue_days) + ' ' + plural(inv.overdue_days, 'day', 'days') : 'Due now')
-      + '</h2>'
+      + '</h3>'
       + '<div class="p-fig p-money-lg">' + esc(inv.due) + '</div>'
       + '<p class="p-caption p-lead">' + esc(inv.ref) + ' · ' + esc(P.termName ? P.termName(inv.term_label) : inv.term_label)
       + (inv.due_on ? ' · due ' + esc(fmtDate(inv.due_on)) : '') + '</p>'
@@ -593,7 +708,10 @@
          reconciles against; the LIVE one is what the gateway is about to take, and
          it is labelled an estimate because the rate it settles at is the payment's
          own. Conflating them is how a May statement disagrees with itself. */
-      + (inv.charge
+      /* Only when the card can actually take the money: with online payment
+         off nobody is "charged" a gateway estimate — the family pays the
+         invoice figure by transfer. */
+      + (inv.charge && S.online !== false
           ? '<div class="p-notice p-gap-t"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>'
             + '<span>You will be charged <strong>' + esc(inv.charge.amount) + '</strong>. The '
             + esc(inv.due) + ' is the amount owed; this figure uses today’s rate of '
@@ -699,7 +817,10 @@
   function claimWhat(k) {
     return k.office ? ((METHOD_WORDS[k.method] || 'Payment') + ' paid') : 'Transfer sent';
   }
-  function transferBlock(inv) {
+  /* `noOpener`: the offline block already has the report form open below the
+     bank details, so an "I paid by bank transfer" button there was a second,
+     dead route to the same form — MEASURED, both rendered on one invoice. */
+  function transferBlock(inv, noOpener) {
     var claims = inv.claims || [];
     /* The receipts list's row shape, which wraps: a .p-line put the chip beside
        the sentence and squeezed the sentence into a column one word wide. */
@@ -715,7 +836,7 @@
     }).join('');
     var waiting = claims.some(function (k) { return k.status === 'pending'; });
     return (rows ? '<div class="p-card-foot"><h3 class="p-label">Payments by transfer, deposit or cash</h3><div class="p-rows">' + rows + '</div></div>' : '')
-      + (waiting ? ''
+      + (waiting || noOpener ? ''
          : '<div data-transfer-slot="' + esc(inv.id) + '"><button type="button" class="p-action p-outline" data-transfer-open="'
            + esc(inv.id) + '" data-due="' + esc(inv.due_minor) + '">I paid by bank transfer</button></div>');
   }
@@ -732,7 +853,7 @@
             + '<p class="p-caption">Send ' + esc(inv.due) + ' and put <span class="p-num">' + esc(inv.ref || '') + '</span> as the narration.</p>'
           : '<p class="p-caption p-gap-t">Ask the academy office for the account to pay into.</p>')
       + '</div>'
-      + (claims.length ? transferBlock(inv) : '')
+      + (claims.length ? transferBlock(inv, true) : '')
       + (waiting ? '' : '<div data-transfer-slot="' + esc(inv.id) + '">' + transferForm(inv.id, inv.due_minor) + '</div>');
   }
 
@@ -1164,7 +1285,7 @@
   }
   function renderConcern() { MAM_SPACES.concernForm(main, { toast: toast, paint: paint, back: function () { go('safeguarding'); } }); }
   var TITLES = {
-    dashboard: 'Home', children: 'Children', reports: 'Reports', finance: 'Finance',
+    dashboard: 'Home', children: 'Children', reports: 'Reports', finance: 'Fees',
     consents: 'Consents', messages: 'Messages', makeup: 'Make-up lessons',
     bursary: 'Bursary', timetable: 'Timetable', safeguarding: 'Safeguarding',
     complaints: 'Complaints', a11y: 'Display & access', space: 'Class', concern: 'Tell the safeguarding officer', growth: 'Growth'
@@ -1177,9 +1298,15 @@
     safeguarding: null, complaints: null, a11y: null, space: null, concern: null, growth: 'children'
   };
 
+  /* The screens that show ONE child, and so carry the child switcher in the
+     top bar. Home, Children, Fees and Messages are the household's. */
+  var CHILD_SCOPED = { reports: 1, consents: 1, timetable: 1, makeup: 1, bursary: 1, growth: 1, space: 1 };
+
   function go(screen, childId) {
+    if (screen === 'fees') screen = 'finance';   // the tab's name since 2026-11; the hash keeps both
     if (!SCREENS[screen]) screen = 'dashboard';
     if (childId != null && childId !== '') S.child = Number(childId);
+    S.feesJump = screen === 'finance' && childId != null && childId !== '' ? Number(childId) : null;
     S.screen = screen;
     closeSheet();
     $$('#nav button[data-screen]').forEach(function (b) {
@@ -1223,7 +1350,8 @@
     var t = e.target.closest('[data-screen],[data-sheet-open],[data-sheet-close],[data-child],'
       + '[data-thread],[data-reply],[data-consent],[data-channel],[data-plan],[data-pay],'
       + '[data-appeal],[data-ask],[data-bursary],[data-new-thread],[data-compose-cancel],[data-print],[data-transfer-open],[data-transfer-send],'
-      + '[data-text-size],[data-theme-set],[data-toggle],[data-qsend],[data-qcode],[data-qrespond],[data-child-reset],#signOut');
+      + '[data-text-size],[data-theme-set],[data-toggle],[data-qsend],[data-qcode],[data-qrespond],[data-child-reset],'
+      + '[data-fees-jump],[data-retry],#signOut');
     if (!t) return;
 
     /* Reset my child's password (POST /api/parent/child-reset). The server
@@ -1259,6 +1387,16 @@
     if (t.closest('#toastClose')) { e.preventDefault(); $('#toast').hidden = true; return; }
     if (t.hasAttribute('data-print'))       { e.preventDefault(); window.print(); return; }
 
+    /* A failed screen offers to load itself again. */
+    if (t.hasAttribute('data-retry')) { e.preventDefault(); go(S.screen); return; }
+    /* The family list on Fees: move to that child's invoices. Focus goes to
+       the child's heading so a keyboard reader lands where the eye does. */
+    if (t.hasAttribute('data-fees-jump')) {
+      e.preventDefault();
+      var fj = document.getElementById('feesH' + t.getAttribute('data-fees-jump'));
+      if (fj) { fj.scrollIntoView({ block: 'start' }); fj.focus({ preventScroll: true }); }
+      return;
+    }
     if (t.hasAttribute('data-screen')) {
       e.preventDefault();
       go(t.getAttribute('data-screen'), t.getAttribute('data-child'));
@@ -1541,11 +1679,13 @@
 
   function renderSwitcher() {
     var sw = $('#switcher'), seg = $('#switcherSeg');
-    if (S.children.length < 2) { sw.hidden = true; return; }
+    if (S.children.length < 2 || !CHILD_SCOPED[S.screen]) { sw.hidden = true; return; }
     sw.hidden = false;
+    /* aria-pressed, not aria-selected: a button in a group is a toggle;
+       aria-selected belongs to tabs and options and was not announced. */
     seg.innerHTML = S.children.map(function (c) {
       return '<button type="button" data-child="' + esc(c.student_id) + '" data-screen="' + esc(S.screen)
-        + '" aria-selected="' + (Number(c.student_id) === Number(S.child) ? 'true' : 'false') + '">'
+        + '" aria-pressed="' + (Number(c.student_id) === Number(S.child) ? 'true' : 'false') + '">'
         + esc(String(c.student_name).split(/\s+/)[0]) + '</button>';
     }).join('');
   }
@@ -1608,7 +1748,7 @@
         return;
       }
       var parts = location.hash.replace('#', '').split('/');
-      go(SCREENS[parts[0]] ? parts[0] : 'dashboard', parts[1]);
+      go(SCREENS[parts[0]] || parts[0] === 'fees' ? parts[0] : 'dashboard', parts[1]);
     })
     .catch(function (err) {
       var code = (err && err.body && err.body.error) || '';
