@@ -91,8 +91,8 @@ $tc     = $d['types'] ?? [];
               <td>
                 <div class="ac-strong"><?= ac_h($name) ?></div>
                 <?= ac_meta1([
-                    (string) ($r['program'] ?? ''), (string) ($r['discipline'] ?? ''),
-                    $r['level'] ? 'Level ' . (string) $r['level'] : '', (string) ($r['reference'] ?? '')]) ?>
+                    (string) ($r['reference'] ?? ''), (string) ($r['program'] ?? ''), (string) ($r['discipline'] ?? ''),
+                    $r['level'] ? 'Level ' . (string) $r['level'] : '']) ?>
               </td>
               <td><?= ac_tag(['standard' => 'Standard', 'certified-musician' => 'Certified', 'grand-musician' => 'Grand',
                                  'crash' => 'Crash', 'meta-order' => 'MetaMusic'][(string) ($r['pathway'] ?? '')] ?? 'Year-round') ?>
