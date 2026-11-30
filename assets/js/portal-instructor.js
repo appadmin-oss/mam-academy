@@ -239,10 +239,11 @@
         var meta = [fmtTime(n.scheduled_at), n.room, n.cohort_title,
                     (n.roster != null ? n.roster + ' ' + plural(Number(n.roster), 'student', 'students') : null)]
                    .filter(Boolean).join(' · ');
+        /* The title leads; WHEN is the first words of the meta line, not a
+           kicker label above the title (impeccable's eyebrow ban, 2026-11). */
         html += '<section class="i-next">'
-          + '<div class="p-label">' + esc(startsIn(n.starts_in_min)) + '</div>'
           + '<h2 class="i-next-title">' + esc(n.title || n.cohort_title || 'Your next class') + '</h2>'
-          + '<div class="i-next-meta">' + esc(meta) + '</div>'
+          + '<div class="i-next-meta"><span class="p-when">' + esc(startsIn(n.starts_in_min)) + '</span> · ' + esc(meta) + '</div>'
           + '<div class="i-next-acts">'
           + '<button type="button" class="is-wide" data-screen="register" data-session="' + esc(n.id) + '">'
           + (n.register_taken ? 'Open the register' : 'Take the register') + '</button>'

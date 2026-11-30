@@ -315,10 +315,15 @@
 
       if (imminent) html += nextClassCard(n, false);
       if (ns && !(imminent && ns.kind === 'checkin')) {
+        /* No kicker above the title (impeccable's eyebrow ban, 2026-11).
+           "Nothing outstanding" said what the title already says; "Next" is
+           what being first on the page means. Only "After that" carries
+           information — the order against the class above — and it leads
+           the body line instead. */
+        var when = imminent && ns.kind !== 'clear' ? '<span class="p-when">After that</span>' : '';
         html += '<section class="s-hero' + (ns.kind === 'clear' ? ' is-calm' : '') + '">'
-          + '<div class="p-label">' + esc(ns.kind === 'clear' ? 'Nothing outstanding' : (imminent ? 'After that' : 'Next')) + '</div>'
           + '<h2 class="s-hero-title">' + esc(ns.title) + '</h2>'
-          + (ns.body ? '<p class="s-hero-body">' + esc(ns.body) + '</p>' : '')
+          + (ns.body || when ? '<p class="s-hero-body">' + when + (when && ns.body ? ' · ' : '') + esc(ns.body || '') + '</p>' : '')
           + '<div class="s-hero-acts"><button type="button" class="is-wide" data-screen="' + esc(ns.screen) + '">'
           + esc(ns.cta) + '</button></div></section>';
       }
@@ -417,10 +422,11 @@
     var meta = [n.cohort_title, fmtDay(n.scheduled_at), fmtTime(n.scheduled_at),
                 n.mode === 'online' ? 'Online' : null].filter(Boolean).join(' · ');
     var topic = n.topic && n.topic !== n.title ? n.topic : null;
+    /* The title leads and WHEN opens the meta line — not a kicker above the
+       title, and not an accent bar down the card's edge (2026-11). */
     var html = '<section class="s-next">'
-      + '<div class="p-label">' + esc(startsIn(n.starts_in_min)) + '</div>'
       + '<h2 class="s-next-title">' + esc(n.title || n.cohort_title || 'Your next class') + '</h2>'
-      + '<div class="s-next-meta">' + esc(meta) + '</div>'
+      + '<div class="s-next-meta"><span class="p-when">' + esc(startsIn(n.starts_in_min)) + '</span> · ' + esc(meta) + '</div>'
       + (topic ? '<div class="s-next-meta">' + esc('This week: ' + topic) + '</div>' : '');
 
     /* An online or hybrid class is joined from the class page, which counts the

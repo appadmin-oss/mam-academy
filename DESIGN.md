@@ -1,0 +1,310 @@
+---
+name: MAM Academy portals
+description: The portal-v2 design system — student, guardian and instructor portals on one stylesheet, refined 2026-11.
+colors:
+  bg: "#F1F3F6"
+  raised: "#FFFFFF"
+  sunken: "#EFF1F4"
+  quiet: "#F6F7F9"
+  inset: "#EBEEF2"
+  ink: "#1B2430"
+  on-ink: "#FFFFFF"
+  text: "#1B2430"
+  text-2: "#3B4453"
+  text-3: "#66707E"
+  text-on-chip: "#57616F"
+  accent: "#E2650F"
+  accent-text: "#B34708"
+  accent-ink: "#211A13"
+  accent-on-ink: "#F7C08A"
+  good: "#0F8A5F"
+  good-text: "#0B6E4C"
+  warn: "#8A5A00"
+  warn-bar: "#B0740F"
+  bad: "#B0203C"
+  bad-line: "#C6435C"
+  fill-good: "#0B6E4C"
+  fill-warn: "#9A6200"
+  fill-bad: "#C6435C"
+  on-fill: "#FFFFFF"
+  dark-bg: "#14181E"
+  dark-raised: "#1C222B"
+  dark-ink: "#E8ECF2"
+  dark-text: "#EDF0F5"
+  dark-text-3: "#98A2B0"
+  dark-accent: "#F2851F"
+  dark-accent-text: "#F2A65A"
+typography:
+  h1:
+    fontFamily: "Cormorant Garamond, Georgia, serif"
+    fontSize: "26px"
+    fontWeight: 700
+    lineHeight: 1.15
+    letterSpacing: "-0.015em"
+  h2:
+    fontFamily: "Cormorant Garamond, Georgia, serif"
+    fontSize: "20px"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "-0.01em"
+  name:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "17px"
+    fontWeight: 700
+    lineHeight: 1.25
+  title:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "15px"
+    fontWeight: 700
+    lineHeight: 1.35
+  prose:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.65
+  body:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.6
+  meta:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: 1.5
+  caption:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "12px"
+    fontWeight: 400
+    lineHeight: 1.45
+  label:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "12px"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "0.07em"
+  figure:
+    fontFamily: "Bebas Neue, Impact, sans-serif"
+    fontSize: "40px"
+    fontWeight: 400
+    lineHeight: 1
+rounded:
+  control-sm: "11px"
+  control: "8px"
+  card: "12px"
+  control-lg: "14px"
+  card-lg: "18px"
+  sheet: "22px"
+  pill: "100px"
+spacing:
+  sp-1: "4px"
+  sp-2: "8px"
+  sp-3: "12px"
+  sp-4: "16px"
+  sp-5: "20px"
+  sp-6: "24px"
+  sp-8: "32px"
+  sp-12: "48px"
+components:
+  card:
+    backgroundColor: "{colors.raised}"
+    rounded: "{rounded.card-lg}"
+    padding: "20px"
+  row:
+    textColor: "{colors.text}"
+    padding: "12px 20px"
+    height: "60px"
+  button-primary:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.on-ink}"
+    rounded: "{rounded.control-sm}"
+    height: "44px"
+  button-action:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.on-ink}"
+    rounded: "{rounded.control-lg}"
+    height: "52px"
+  button-pay:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.on-ink}"
+    rounded: "{rounded.control-lg}"
+    height: "56px"
+  chip-good:
+    textColor: "{colors.good-text}"
+    rounded: "{rounded.pill}"
+    typography: "{typography.caption}"
+  field:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.control}"
+    height: "48px"
+---
+
+# MAM Academy portals — design system
+
+The source of truth is `assets/css/portal-v2.css` (scoped under
+`[data-portal="v2"]`); this file records it. Product truth is in
+`PRODUCT.md`; the measured accessibility contract and the traps are in
+`CLAUDE.md`. The research behind the 2026-11 refinement is
+`docs/design/2026-11-design-system/RESEARCH.md`, the before-state
+`CRITIQUE.md` beside it.
+
+## Overview
+
+**Operate mode** on all three portals: the visitor came to finish a task, so
+the interface is a working product of its category first — a bottom bar on a
+phone, a left rail on a desktop, a More sheet, lists, cards, standard form
+controls. The academy's world lends only four things: the cool grey ground
+with ink panels and one warm orange accent; serif page titles (Cormorant
+Garamond) over an Inter interface; Bebas Neue for figures; and one signature
+move — **the ink card**: each home screen leads with ONE dark panel holding
+the one next thing (the instructor's session, the student's next step), and
+nothing else on the screen is dark.
+
+Calm and precise. Brand lives in the details: tabular figures, the serif
+title, the accent used only for "now" and for focus.
+
+**Modes per surface.** Portals: Operate. The admin console: Operate (next
+pass). The public site: Persuade for landing pages, Read for policies and
+guides (next pass). A surface's mode is set by what its visitor needs, not by
+the product.
+
+## Colors
+
+Restrained: neutrals carry the page, one accent carries "now / selected /
+focus", and the semantic trio carries state.
+
+- **Surfaces.** `bg` page, `raised` cards and the rail, `sunken` chips and
+  segmented controls, `quiet` calm panels, `inset` tracks and avatars.
+- **Text.** `text` > `text-2` (body) > `text-3` (meta, 4.52:1 on `bg`).
+  On `sunken`, meta text MUST be `text-on-chip` (`text-3` is 4.44:1 there).
+- **⚠️ Fills vs text.** `accent`, `good`, `warn-bar`, `bad-line` are FILLS
+  (bars, dots, borders). Words use `accent-text`, `good-text`, `warn`, `bad`.
+  A solid state carrying a word uses `fill-good/warn/bad` with `on-fill`.
+- **⚠️ `ink` inverts in dark mode.** Anything painted on it uses `on-ink`,
+  `on-ink-2`, `on-ink-line`, `accent-on-ink` — the pair flips with the theme.
+- **Dark** is its own palette (not a filter), declared with
+  `color-scheme: dark` so native controls follow.
+- **Browser surfaces.** `--selection` (accent at 20% / 30%), `caret-color`
+  and `accent-color` = `accent-text`, `scrollbar-color` = `--scrollbar`.
+
+## Typography
+
+One role scale, fixed px, seven steps (tokens `--fs-*`):
+
+| Role | Size / leading | Face | Use |
+|---|---|---|---|
+| h1 | 26 / 1.15, −0.015em | serif 700 | the page title (also drawn in the top bar at 20) |
+| h2 | 20 / 1.25, −0.01em | serif 700 | card headlines, the ink card's title, section titles |
+| name | 17 / 1.25 | Inter 700 | a person |
+| title | 15 / 1.35 | Inter 700 | row and card titles |
+| prose | 15 / 1.65 | Inter 400 | paragraphs a reader actually reads |
+| body | 14 / 1.6 | Inter 400 | card-supporting copy, controls |
+| meta | 13 / 1.5 | Inter 400 | meta lines, notices |
+| caption | 12 / 1.45 | Inter 400 | the floor for running text |
+| label | 12 / 1.2, +0.07em caps | Inter 700 | a section heading of ≤6 words |
+
+- 16px is the **form-control floor** (iOS zoom), not a role.
+- Figures (money, counts) are Bebas Neue, tabular: 40 (34 desktop), 22 in a KPI.
+- Every number that is the content is `tabular-nums`.
+- Headings `text-wrap: balance`, body `text-wrap: pretty`; prose capped at
+  72ch on desktop.
+- The Display & access settings scale the root (112.5% / 125%), switch to
+  Atkinson Hyperlegible, or drop web fonts ("Less data").
+
+## Layout
+
+- **Spacing scale** (`--sp-*`, 4px base): 4 · 8 · 12 · 16 · 20 · 24 · 32 · 48.
+  Inside a group 4–12; between cards 16; card padding 20; page regions 32+.
+  More space above a heading than below it (card head: 16 top, 8 bottom).
+- **Phone (<900px).** Sticky top bar naming the screen; content in a 16px
+  gutter; fixed bottom bar of five destinations; the More sheet for the rest;
+  `--bar-reserve` keeps the last row clear of the bar plus the safe area.
+- **Desktop (≥900px).** A 248px left rail (brand, destinations, the More list
+  inline, the person at the foot) and ONE content column, 1,040px including
+  32px gutters, shared by the top bar and every screen of all three portals.
+  Cards take the column's full width; it is their action rows that are capped
+  (560px) and their prose (72ch).
+- Rows, not cards, for lists: a `.p-row` is a hairline and a 60px target.
+- Responsive changes are structural (bar → rail, sheet → inline list,
+  `.p-row` wrap below 360px), never fluid type.
+
+## Elevation & Depth
+
+One ladder; each step an offset with a soft blur:
+
+| Token | Light | Use |
+|---|---|---|
+| `--elev-1` | `0 1px 2px / 5%` + `0 1px 1px / 3%` | cards (beside their hairline border) |
+| `--elev-2` | `0 1px 3px / 10%` + `0 2px 6px / 6%` | the selected segment, a switch knob |
+| `--elev-3` | `0 8px 24px / 18%` + `0 2px 6px / 8%` | toasts — anything floating over the page |
+| `--elev-sheet` | `0 −12px 40px / 18%` | the More sheet, casting upward |
+
+Dark mode deepens every step (black at 30–50%). "Less data" removes all
+shadows.
+
+## Shapes
+
+Radii are tokens only (`--radius-*`); the one literal in the stylesheet is the
+4px focus-ring corner. Phone: cards 18, full-width controls 14, small
+controls 11, sheet 22. Desktop: cards 12, controls 8. Pills 100.
+
+## Components
+
+- **Card** `.p-card` — raised, rule border, `elev-1`, 20px padding.
+  Variants: `is-flush` (rows edge to edge), `is-quiet`, `is-urgent` (full
+  bad-line border), `is-thread` (full accent-line border).
+- **Ink card** `.i-next` / `.s-hero` — the one dark panel; title first, then
+  the meta line opening with the *when* (`.p-when`), then a capped action row.
+- **Row** `.p-row` — icon gutter, main column (`flex: 1 1 0`), trailing chip
+  or figure, chevron for navigation.
+- **Buttons** — `.p-primary` (one per view), `.p-outline`, `.p-ghost`,
+  `.p-action` (52px full-width card action; `is-pay` 56px; `is-alt` outlined),
+  `.p-icon` (44px target), `.p-back` (names its destination).
+- **Chip** `.p-chip` (+ `is-good/warn/bad/accent`) — 12px, pill, words.
+- **Notice** `.p-notice` — icon + words, never colour alone.
+- **Field** `.p-field` — persistent `<label for>`, 16px input, error as icon +
+  words beside the control (`role="alert"`).
+- **States** — empty `.p-empty` (teaches the next step); loading = the same
+  shape with a spinner, deferred 300ms; error `.p-empty.is-error` with the way
+  back; stale `.p-stale`; write feedback `.p-toast` (errors are alerts and do
+  not time out).
+- **Child switcher** (guardian) `.p-switcher` — a segmented control in the
+  top bar, on every child-scoped screen.
+
+### Motion
+
+Purposeful only: a press, a surface arriving, a state flipping. Never on load,
+tab change or a list painting.
+
+| What | Property | Duration | Easing |
+|---|---|---|---|
+| Press | `transform: scale(0.97)` | 120ms | `--ease-out` `cubic-bezier(0.23,1,0.32,1)` |
+| Hover (pointer devices only) | background / border colour | 160ms | ease-out |
+| Switch | knob transform, track colour | 160ms | ease-out |
+| Toast in | opacity + 8px rise, origin bottom | 200ms | ease-out |
+| Sheet in | `translateY(100%)` → 0, origin bottom; scrim fade | 280ms | `--ease-drawer` `cubic-bezier(0.32,0.72,0,1)` |
+| Sheet / toast out | — | instant | exit faster than enter |
+
+Reduced motion: no movement (no scale, rise or slide); opacity and colour
+changes stay; the loading spinner keeps turning, slowed.
+
+## Do's and Don'ts
+
+Do:
+- Put the *when* in the meta line under a title.
+- Use a full border, a tint, or a leading icon to mark a special card.
+- Measure every new text/background pair in both themes (≥4.5:1, 3:1 large).
+- State a refusal as a sentence; name the action on every control.
+- Bump `portal-v2.css?v=` on all three portal pages.
+
+Don't (bans):
+- ⛔ A kicker/eyebrow label above a heading.
+- ⛔ A bar down one side of a rounded box (border, inset shadow or pseudo-element).
+- ⛔ A card inside a card (an empty state inside a card loses its card).
+- ⛔ Gradient text; glass as decoration; emoji or Unicode glyphs as icons.
+- ⛔ Inline styles, from markup or from JavaScript.
+- ⛔ A fill token for words; white hardcoded on `ink`.
+- ⛔ `transition: all`, `ease-in`, animation on frequent or keyboard actions,
+  ungated hover motion.
+- ⛔ Text below 12px; a form control below 16px.
