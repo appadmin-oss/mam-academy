@@ -73,59 +73,61 @@ $shown = array_values(array_filter($rows, $filters[$f][1]));
   <?php endforeach; ?>
 </div>
 
-<div class="ac-kpis">
-  <?php foreach ($shown as $r):
-    $cap = $r['capacity'] === null ? null : (int) $r['capacity'];
-    $tone = !empty($r['is_full']) ? 'bad' : ((string) $r['status'] === 'active' ? 'accent' : ''); ?>
-    <div class="ac-card">
-      <div class="ac-cardhead">
-        <div class="ac-grow">
-          <div class="ac-cardtitle"><?= ac_h((string) $r['title']) ?></div>
-          <div class="ac-sub"><?= ac_h(ac_join([
-              (string) ($r['course_code'] ?? ''), (string) ($r['level_code'] ?? ''),
-              (string) ($r['mode'] ?? ''),
-              (string) ($r['schedule_days'] ?? '') . ' ' . (string) ($r['schedule_time'] ?? ''),
-              (string) ($r['instructor'] ?? '') ?: 'unassigned'])) ?></div>
-          <div class="ac-row ac-mt-sm">
-            <?php if ((string) ($r['programme_label'] ?? '') !== ''): ?><?= ac_pill((string) $r['programme_label'], 'accent') ?><?php endif; ?>
-            <?= ac_pill((string) ($r['term_label'] ?? 'Year-round')) ?>
-          </div>
-        </div>
-        <?= !empty($r['is_full']) ? ac_pill('Full', 'bad')
-            : ($r['uncapped'] ? ac_pill('Uncapped') : ac_status((string) $r['status'])) ?>
-      </div>
-      <div class="ac-cardbody">
-        <div class="ac-row ac-baseline">
-          <span class="ac-figure"><?= (int) $r['fill'] ?></span>
-          <span class="ac-sub"><?= $cap === null ? 'enrolled · uncapped' : 'of ' . $cap . ' seats' ?>
-            <?php if ((int) $r['waiting'] > 0): ?> · <?= (int) $r['waiting'] ?> waiting<?php endif; ?>
-          </span>
-        </div>
-        <?php if ($cap !== null): ?>
-          <div class="ac-mt-sm"><?= ac_meter((int) $r['pct'], !empty($r['is_full']) ? 'bad' : 'accent') ?></div>
-        <?php endif; ?>
-      </div>
-      <div class="ac-cardfoot">
-        <div class="ac-row">
-          <a class="ac-btn ac-btn--sm" href="<?= ac_h(ac_url('roster', ['cohort' => (int) $r['id']])) ?>">Roster</a>
-          <?php if ((int) $r['waiting'] > 0): ?>
-            <?php ac_action_btn('waitlist_promote', 'cohorts', ['cohort_id' => (int) $r['id']],
-                'Promote next', 'ac-btn ac-btn--sm ac-btn--primary'); ?>
-          <?php endif; ?>
-        </div>
-      </div>
-    </div>
-  <?php endforeach; ?>
-  <?php if ($rows && !$shown): ?>
-    <div class="ac-card"><div class="ac-cardbody">
-      <?php ac_empty('None here', 'No cohort matches this filter.', '<a class="ac-btn" href="' . ac_h(ac_url('cohorts')) . '">Show all</a>'); ?>
-    </div></div>
-  <?php endif; ?>
-  <?php if (!$rows): ?>
-    <div class="ac-card"><div class="ac-cardbody">
-      <?php ac_empty('No cohorts yet', 'A cohort is created from Enrol & staffing, or resolved automatically when a payment settles.',
-        '<a class="ac-btn" href="' . ac_h(ac_url('roster')) . '">Enrol & staffing</a>'); ?>
-    </div></div>
+<?php /* The board is a TABLE, one class a row. It was a grid of equal cards
+         (`.ac-kpis > .ac-card`) — two classes read as two dashboard tiles and
+         twenty as a wall, and a card grid used as a page's structure is one of
+         the design system's refusals. A table also stacks on a phone like every
+         other console table, with its column names derived. */ ?>
+<div class="ac-card">
+  <?php if ($shown): ?>
+  <div class="ac-tablewrap">
+    <table class="ac-table">
+      <thead><tr><th>Cohort</th><th>Term</th><th class="ac-num">Seats</th><th>Fill</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      <?php foreach ($shown as $r):
+        $cap = $r['capacity'] === null ? null : (int) $r['capacity']; ?>
+        <tr>
+          <td>
+            <div class="ac-strong"><?= ac_h((string) $r['title']) ?></div>
+            <div class="ac-sub"><?= ac_h(ac_join([
+                (string) ($r['course_code'] ?? ''), (string) ($r['level_code'] ?? ''),
+                (string) ($r['mode'] ?? ''),
+                (string) ($r['schedule_days'] ?? '') . ' ' . (string) ($r['schedule_time'] ?? ''),
+                (string) ($r['instructor'] ?? '') ?: 'unassigned'])) ?></div>
+          </td>
+          <td>
+            <div class="ac-row">
+              <?php if ((string) ($r['programme_label'] ?? '') !== ''): ?><?= ac_pill((string) $r['programme_label'], 'accent') ?><?php endif; ?>
+              <?= ac_pill((string) ($r['term_label'] ?? 'Year-round')) ?>
+            </div>
+          </td>
+          <td class="ac-num">
+            <span class="ac-strong"><?= (int) $r['fill'] ?></span>
+            <span class="ac-subi"><?= $cap === null ? 'uncapped' : 'of ' . $cap ?></span>
+            <?php if ((int) $r['waiting'] > 0): ?><div class="ac-sub"><?= (int) $r['waiting'] ?> waiting</div><?php endif; ?>
+          </td>
+          <td class="ac-col-meter"><?= $cap !== null ? ac_meter((int) $r['pct'], !empty($r['is_full']) ? 'bad' : 'accent') : '<span class="ac-subi">No limit</span>' ?></td>
+          <td><?= !empty($r['is_full']) ? ac_pill('Full', 'bad')
+              : ($r['uncapped'] ? ac_pill('Uncapped') : ac_status((string) $r['status'])) ?></td>
+          <td>
+            <div class="ac-acts">
+              <a class="ac-btn ac-btn--sm" href="<?= ac_h(ac_url('roster', ['cohort' => (int) $r['id']])) ?>">Open the roster</a>
+              <?php if ((int) $r['waiting'] > 0): ?>
+                <?php ac_action_btn('waitlist_promote', 'cohorts', ['cohort_id' => (int) $r['id']],
+                    'Promote the next family', 'ac-btn ac-btn--sm ac-btn--primary'); ?>
+              <?php endif; ?>
+            </div>
+          </td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+  </div>
+  <?php elseif ($rows): ?>
+    <?php ac_empty('None here', 'No cohort matches this filter.', '<a class="ac-btn" href="' . ac_h(ac_url('cohorts')) . '">Show all</a>'); ?>
+  <?php else: ?>
+    <?php ac_empty('No cohorts yet', 'A cohort is created from Enrol & staffing, or resolved automatically when a payment settles.',
+      '<a class="ac-btn" href="' . ac_h(ac_url('roster')) . '">Enrol & staffing</a>'); ?>
   <?php endif; ?>
 </div>
 

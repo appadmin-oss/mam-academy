@@ -150,7 +150,7 @@ foreach ($nav as $g) {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&amp;family=Cormorant+Garamond:wght@600;700&amp;family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" referrerpolicy="no-referrer">
-<link rel="stylesheet" href="/assets/css/admin-v2.css?v=2026.11.28w">
+<link rel="stylesheet" href="/assets/css/admin-v2.css?v=2026.11.30c">
 </head>
 <body>
 <a class="ac-skip" href="#ac-main">Skip to the screen</a>
@@ -200,7 +200,6 @@ foreach ($nav as $g) {
         <a class="ac-nav" href="<?= ac_h(ac_url($home)) ?>" data-area="<?= ac_h($area['key']) ?>"
            <?= $on ? 'aria-current="page"' : '' ?>
            title="<?= ac_h($area['label']) ?>" aria-label="<?= ac_h($aria) ?>">
-          <span class="ac-navbar"></span>
           <i class="fa-solid <?= ac_h($area['icon']) ?>"></i>
           <span class="ac-navlabel"><?= ac_h($area['label']) ?></span>
           <?php if ($n > 0): ?><span class="ac-navcount"><?= $n ?></span><?php endif; ?>
@@ -211,7 +210,7 @@ foreach ($nav as $g) {
                nobody ever discovers it — an admin bookmarks it from here and
                then reaches it directly. It links back. */ ?>
       <a class="ac-nav" href="/admin/phone.php" title="Four panels for a phone: decide, today, assign, look up">
-        <span class="ac-navbar"></span><i class="fa-solid fa-mobile-screen-button"></i>
+        <i class="fa-solid fa-mobile-screen-button"></i>
         <span class="ac-navlabel">Phone view</span>
       </a>
     </div>
@@ -266,7 +265,6 @@ foreach ($nav as $g) {
         }
         if (count($stripSections) > 1): ?>
         <nav class="ac-strip" aria-label="<?= ac_h($activeArea['label']) ?> sections">
-          <span class="ac-strip-eyebrow"><?= ac_h($activeArea['label']) ?></span>
           <div class="ac-strip-tabs">
             <?php foreach ($stripSections as $sec):
               $sn = (int) ($badges[$sec['key']] ?? 0); ?>
@@ -319,7 +317,7 @@ foreach ($nav as $g) {
               <div class="ac-note">Nothing was changed. Each line names the read and the database's own words;
               the same text is in <span class="ac-mono">api/logs/app-*.log</span> against
               <span class="ac-mono">console_read_failed</span>.</div>
-              <div class="ac-tablewrap" style="margin-top:12px">
+              <div class="ac-tablewrap ac-mt">
                 <table class="ac-table">
                   <thead><tr><th>Read</th><th>Error</th></tr></thead>
                   <tbody>
@@ -432,6 +430,6 @@ window.MAM_CONSOLE = {
   csrf: <?= json_encode($MAM_CONSOLE_CSRF) ?>
 };
 </script>
-<script src="/assets/js/admin-console.js?v=2026.11.25b"></script>
+<script src="/assets/js/admin-console.js?v=2026.11.30c"></script>
 </body>
 </html>
