@@ -139,3 +139,58 @@ draw a bordered card for every row inside a card that is already there.
 - One primary per panel, a note at the foot of each, and actions named by
   verb ("Verify and issue the receipt", "Open a draft", "Save the decision").
 - Measured contrast on every rendered pair.
+
+## After the pass (re-measured on the same 72 captures)
+
+Captures in `/home/user/ux/console/after/`, same seed, same probe and Tab
+walk.
+
+| Finding | Before | After |
+|---|---|---|
+| Side bar on a rounded box | 76 renders, 3 rules | 0 |
+| Eyebrow above a heading | 27 screens (`.ac-strip-eyebrow`) | 0 (the probe's one remaining hit is the timetable's weekday header over a time cell — a grid, not a kicker) |
+| Card nested in a card (stacked rows, 390) | 249 rows on 33 screens | 0 |
+| Card grid as page structure | 1 screen | 0 (Cohorts is a table) |
+| Glass as decoration | 1 rule | 0 |
+| Unicode glyph as an icon | 1 rule | 0 (drawn chevron) |
+| Form controls under 16px at 390 | 261 | 0 |
+| Focus stops with no visible ring | 12 + every field (9% wash) | 0 |
+| Text sizes | 7 (24 and 28 off-scale) | 8, all on the scale: 12 13 14 15 17 20 26 + 16 on phone controls only |
+| Spacing off the 4px grid | 131 declarations | 0 |
+| Distinct shadows | 9 | 4 ladder steps (+ the KPI strip's hairline dividers) |
+| Press states | 0 | buttons, pills, segmented control, facet chips |
+| Hover rules outside a pointer gate | 15 | 0 |
+| Themed browser surfaces | 0 | color-scheme, selection, caret, accent-color, scrollbar |
+| Current part pill drawn | no | yes |
+| Inline style in the shell | 1 | 0 |
+| Tabular figures missed | 1 | 0 |
+| Contrast < 4.5:1 / overflow at 390 / JS errors | 0 / 0 / 0 | 0 / 0 / 0 |
+| impeccable `detect` | 9 (side-tab 1, radius 1, colour 6, font 1) | 2 (`#000` in the strip's mask gradient; `overused-font`, rejected) |
+
+Priority issues: 1 (phone fields, focus) — done; 2 (cards in cards) —
+done; 3 (banned decoration) — done; 4 (depth, spacing, motion) — tokens
+and one motion block; 5 (type) — done; 6 (cohort board) — a table.
+
+**Left for the owner.** Sticky table headers: every console table sits in
+a horizontally scrolling `.ac-tablewrap`, and a sticky `th` sticks to that
+wrapper, not the page — doing it means giving up sideways scroll on the
+widest desktop tables. A dark palette: the console has none and the brief
+was refinement, so `color-scheme` is `light` only. Per-field server errors:
+the writes live in `admin/index.php` and answer with the flash; fields now
+mark themselves `:user-invalid` on the browser's own checks only. The 21
+KPI strips are kept as data (each tile links to its rows) and set smaller,
+not removed.
+
+### Contrast, every pair this pass changed or introduced (light; the console has no dark palette)
+
+| Pair | Ratio | Need |
+|---|---|---|
+| Focus ring `#B34708` on white / page `#FAFAF9` / rail tint `#EBEBE9` / ink | 5.50 / 5.26 / 4.60 / 3.58 | 3:1 |
+| (rejected) fill accent `#E2650F` ring on the rail tint | 2.88 | 3:1 |
+| `--ac-ink` on the rail tint `--ac-active` | 16.48 | 4.5 |
+| `--ac-ink-3` on `--ac-active` (hovered current area) | 7.37 | 4.5 |
+| `--ac-on-ink` white on `--ac-ink` / on `--ac-ink-hover` | 19.67 / 15.06 | 4.5 |
+| ink on `--ac-selection` (accent 20% over white) | 15.54 | 4.5 |
+| `--ac-bad` invalid-field border on white | 6.74 | 3:1 |
+| KPI figures, 20px bold: bad / warn / good on white | 6.74 / 5.93 / 7.29 | 3:1 (large) |
+| Scrollbar thumb `#8E8E94` on the rail / white | 3.12 / 3.26 | — (UA control; set at 3:1 so the affordance shows) |

@@ -34,6 +34,21 @@ colors:
   dark-text-3: "#98A2B0"
   dark-accent: "#F2851F"
   dark-accent-text: "#F2A65A"
+  console-page: "#FAFAF9"
+  console-surface: "#FFFFFF"
+  console-chip: "#F0F0EF"
+  console-active: "#EBEBE9"
+  console-ink: "#0B0B0C"
+  console-ink-hover: "#26262B"
+  console-ink-3: "#4A4A50"
+  console-ink-4: "#5D5D63"
+  console-accent: "#E2650F"
+  console-accent-text: "#B34708"
+  console-good: "#0A6344"
+  console-warn: "#8A5A00"
+  console-bad: "#B0203C"
+  console-scrollbar: "#8E8E94"
+  console-scrim: "rgba(11, 11, 12, 0.48)"
 typography:
   h1:
     fontFamily: "Cormorant Garamond, Georgia, serif"
@@ -164,8 +179,8 @@ nothing else on the screen is dark.
 Calm and precise. Brand lives in the details: tabular figures, the serif
 title, the accent used only for "now" and for focus.
 
-**Modes per surface.** Portals: Operate. The admin console: Operate (next
-pass). The public site: Persuade for landing pages, Read for policies and
+**Modes per surface.** Portals: Operate. The admin console: Operate (done
+2026-11-30, see "The admin console" below). The public site: Persuade for landing pages, Read for policies and
 guides (next pass). A surface's mode is set by what its visitor needs, not by
 the product.
 
@@ -288,6 +303,51 @@ tab change or a list painting.
 
 Reduced motion: no movement (no scale, rise or slide); opacity and colour
 changes stay; the loading spinner keeps turning, slowed.
+
+## The admin console (`assets/css/admin-v2.css`, 2026-11-30)
+
+The second pass. The console keeps its OWN palette — the light warm-neutral
+one (`--ac-page #FAFAF9`, `--ac-ink #0B0B0C`, the orange `--ac-accent`),
+not the portals' cool grey and not the warm dark `main.css` palette the
+retired `admin/index.php` used — and takes everything else from this
+system as `--ac-` tokens. Before-state, ranked findings and counts:
+`docs/design/2026-11-design-system/CRITIQUE-console.md`; pinned by
+`test_console_design_system.php`. The phone subset (`admin/phone.php`,
+the `.ap-*` block) shares the sheet and its tokens but keeps its own 52px
+control scale and was not part of the pass.
+
+- **Type.** `--ac-fs-caption/meta/body/title/name/h2/h1` = the same
+  12 · 13 · 14 · 15 · 17 · 20 · 26. The page title is Cormorant Garamond at
+  26 (it was Inter 28); KPI figures are Inter 700 at 20, tabular (they were
+  24 — data beside the title, not a hero number). Density comes from most
+  text sitting on body and meta, never from going under 12. Tracked caps
+  (column heads, the rail's group label, tags) use one tracking,
+  `--ac-track-label` (0.07em). Every `.ac-table` is `tabular-nums`.
+- **Spacing.** `--ac-sp-1…12`, the same 4px scale; table rows read
+  `--ac-row-y` (12 comfortable, 8 compact).
+- **Depth.** `--ac-elev-1` (cards and the KPI strip, beside their hairline),
+  `-2` (the switch knob, the lifted rail head), `-3` (a filter menu),
+  `-overlay` (⌘K and the phone rail over `--ac-scrim`). Nothing else casts.
+- **Focus.** One ring everywhere: 2px `--ac-accent-d`, offset 2. The TEXT
+  accent, because the fill accent is 2.88:1 against the selected rail tint;
+  `--ac-accent-d` is 5.50 on white, 4.60 on the tint, 3.58 against ink.
+  Fields ring on `:focus` and `:focus-within` (Chrome's date-picker stop).
+- **Phone.** Every table stacks below 720px (CLAUDE.md) and a stacked row
+  is a hairline, not a card inside its card. Controls are 16px and 44px
+  tall there; notes 15px.
+- **Browser surfaces.** `color-scheme: light`, `::selection`,
+  `caret-color` and `accent-color` = `--ac-accent-d`, a thin
+  `scrollbar-color` (the rail's bar is no longer hidden).
+- **Motion.** Press `scale(0.97)` 120ms ease-out on buttons, pills and the
+  segmented control; hover only under `(hover: hover) and (pointer: fine)`;
+  the switch knob moves by transform; the phone rail slides in on the
+  drawer curve and closes instantly. ⌘K, filter menus, screen changes and
+  lists do not animate. Reduced motion keeps colour and drops movement.
+- **Bans held.** No side bar (the rail's current area is a tint and a
+  weight; a timetable event is a tint with a full border); no area eyebrow
+  above the strip (the `<nav>`'s accessible name carries it); no card grid as
+  page structure (the cohort board is a table); no glass; no Unicode glyph
+  as an icon (the settings chevron is drawn).
 
 ## Do's and Don'ts
 

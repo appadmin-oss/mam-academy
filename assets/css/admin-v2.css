@@ -104,7 +104,7 @@
 
   /* ── Browser surfaces, themed from the palette rather than left to the UA. */
   --ac-selection: rgba(226, 101, 15, 0.20);
-  --ac-scrollbar: #C4C4C0;
+  --ac-scrollbar: #8E8E94;   /* 3.12:1 on the rail: the affordance is the point */
   --ac-topbar-h: 56px;
 
   /* ── Type ─────────────────────────────────────────────────────────────── */
@@ -145,6 +145,8 @@
 
   --ac-on-ink: #FFFFFF;   /* words on an ink fill (the primary button, the selected segment) */
   --ac-active: #EBEBE9;   /* the selected rail area: a tint, never a side bar */
+  --ac-ink-hover: #26262B; /* the primary button under a pointer */
+  --ac-scrim: rgba(11, 11, 12, 0.48); /* behind the palette and the phone rail */
 
   color: var(--ac-ink);
   font-family: var(--ac-sans);
@@ -272,7 +274,6 @@
 /* The rail foot is the way to My account, so it is a link and reads as one on
    hover and focus — but keeps the rail's own colours rather than a link blue. */
 [data-admin="v2"] a.ac-railfoot { color: inherit; text-decoration: none; }
-[data-admin="v2"] a.ac-railfoot:hover,
 [data-admin="v2"] a.ac-railfoot[aria-current="page"] { background: rgba(11, 11, 12, 0.04); }
 [data-admin="v2"] .ac-railwho { font-size: var(--ac-fs-body); font-weight: 700; color: var(--ac-ink); }
 [data-admin="v2"] .ac-railrole { font-size: var(--ac-fs-caption); color: var(--ac-ink-4); margin-top: var(--ac-sp-1); }
@@ -364,9 +365,7 @@
   background: var(--ac-surface); color: var(--ac-ink);
   font-family: inherit; font-size: var(--ac-fs-body); font-weight: 700; white-space: nowrap;
 }
-[data-admin="v2"] .ac-btn:hover { background: var(--ac-sunken); color: var(--ac-ink); }
 [data-admin="v2"] .ac-btn--primary { background: var(--ac-ink); border-color: var(--ac-ink); color: var(--ac-on-ink); }
-[data-admin="v2"] .ac-btn--primary:hover { background: #26262B; color: var(--ac-on-ink); }
 [data-admin="v2"] .ac-btn--accent { background: var(--ac-accent); border-color: var(--ac-accent); color: var(--ac-ink); }
 [data-admin="v2"] .ac-btn--danger { border-color: rgba(176, 32, 60, 0.34); color: var(--ac-bad); }
 [data-admin="v2"] .ac-btn--ghost { border-color: transparent; background: none; color: var(--ac-ink-4); }
@@ -385,7 +384,6 @@
   border-radius: var(--ac-r-2xl); padding: var(--ac-sp-4) var(--ac-sp-4); text-decoration: none; color: inherit;
   display: block;
 }
-[data-admin="v2"] a.ac-kpi:hover { border-color: var(--ac-line-3); }
 [data-admin="v2"] .ac-kpi-l { font-size: var(--ac-fs-meta); font-weight: 500; color: var(--ac-ink-3); }
 [data-admin="v2"] .ac-kpi-v {
   /* 20px, not 24: the strip is data beside the page title, not a hero
@@ -403,7 +401,6 @@
   border: 0; border-radius: 0; padding: var(--ac-sp-4) var(--ac-sp-5);
   box-shadow: -1px 0 0 var(--ac-line), 0 -1px 0 var(--ac-line);
 }
-[data-admin="v2"] .ac-kpis--tiles > a.ac-kpi:hover { background: var(--ac-sunken); }
 [data-admin="v2"] .ac-kpi-n { font-size: var(--ac-fs-meta); color: var(--ac-ink-4); margin-top: var(--ac-sp-1); line-height: 1.5; }
 [data-admin="v2"] .ac-kpi-v.is-bad { color: var(--ac-bad); }
 [data-admin="v2"] .ac-kpi-v.is-warn { color: var(--ac-warn); }
@@ -504,7 +501,6 @@
   vertical-align: middle;
 }
 [data-admin="v2"] .ac-table tbody tr:last-child td { border-bottom: 0; }
-[data-admin="v2"] .ac-table tbody tr:hover td { background: var(--ac-sunken); }
 [data-admin="v2"] .ac-table tbody tr.is-selected td { background: var(--ac-accent-w); }
 [data-admin="v2"] .ac-num, [data-admin="v2"] .ac-table .ac-num { text-align: right; font-variant-numeric: tabular-nums; }
 
@@ -596,7 +592,6 @@
   [data-admin="v2"] .ac-table td[data-label=""]::before { display: none; }
   /* A figure right-aligned in a column reads as centred nonsense in a card. */
   [data-admin="v2"] .ac-table .ac-num { text-align: left; }
-  [data-admin="v2"] .ac-table tbody tr:hover td { background: transparent; }
   [data-admin="v2"] .ac-table tbody tr.is-selected { background: var(--ac-accent-w); }
   [data-admin="v2"] .ac-table tbody tr.is-selected td { background: transparent; }
 }
@@ -642,7 +637,6 @@
   color: inherit; font-family: inherit;
 }
 [data-admin="v2"] .ac-qitem:last-child { border-bottom: 0; }
-[data-admin="v2"] .ac-qitem:hover { background: var(--ac-sunken); }
 [data-admin="v2"] .ac-qitem > div { flex: 1; min-width: 0; }
 [data-admin="v2"] .ac-qtitle { font-size: var(--ac-fs-meta); font-weight: 700; }
 [data-admin="v2"] .ac-qwhy { font-size: var(--ac-fs-meta); color: var(--ac-ink-4); margin-top: var(--ac-sp-1); line-height: 1.5; }
@@ -662,7 +656,6 @@
   border-radius: var(--ac-r); background: var(--ac-sunken); color: var(--ac-ink-2);
   font-family: inherit; font-size: var(--ac-fs-body); font-weight: 600; white-space: nowrap;
 }
-[data-admin="v2"] .ac-tab:hover { border-color: var(--ac-line-3); color: var(--ac-ink); }
 /* Filters mark the chosen one with aria-current="true", ac_parts() with
    "page" (a part is a URL). The rule named only "true", so the current part
    of a parted screen was never drawn as current. */
@@ -683,17 +676,21 @@
 /* A focused field keeps the ring every other control has, and its border
    turns to the accent as well. It used to drop the outline for a 3px wash of
    the accent at 9% — about 1.1:1 against white, so a keyboard user could not
-   see which field they were in. Inline errors: a field the server refused is
-   marked aria-invalid and painted in the bad tone, with its words beside it. */
+   see which field they were in. */
 /* `:focus`, not `:focus-visible`, on a field: a text field matches both on a
-   click anyway, and in a date field Chrome moves focus to the picker button
-   inside it, where the host never matches :focus-visible and the ring
-   vanished on that one stop. */
-[data-admin="v2"] .ac-input:focus, [data-admin="v2"] .ac-select:focus, [data-admin="v2"] .ac-textarea:focus {
+   click anyway. And `:focus-within` as well, because MEASURED: Tab in a date
+   field stops on Chrome's own calendar button inside it, where the host
+   matches neither :focus nor :focus-visible and the ring vanished on that
+   stop (12 such stops at 390). */
+[data-admin="v2"] .ac-input:focus, [data-admin="v2"] .ac-input:focus-within, [data-admin="v2"] .ac-select:focus, [data-admin="v2"] .ac-textarea:focus {
   border-color: var(--ac-accent-d); outline: 2px solid var(--ac-accent-d); outline-offset: 1px;
 }
+/* A field the browser has judged invalid (required and empty, a bad number)
+   says so in the bad tone once the person has touched it — `:user-invalid`,
+   so an untouched form does not open in red. The browser's own message names
+   the problem; the server's refusal still arrives as the flash. */
+[data-admin="v2"] :is(.ac-input, .ac-select, .ac-textarea):user-invalid,
 [data-admin="v2"] [aria-invalid="true"] { border-color: var(--ac-bad); }
-[data-admin="v2"] .ac-error { margin-top: var(--ac-sp-2); font-size: var(--ac-fs-meta); color: var(--ac-bad); line-height: 1.5; }
 [data-admin="v2"] .ac-hint { margin-top: var(--ac-sp-2); font-size: var(--ac-fs-meta); color: var(--ac-ink-4); line-height: 1.55; }
 [data-admin="v2"] .ac-grid { display: grid; gap: var(--ac-sp-3); }
 [data-admin="v2"] .ac-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -811,7 +808,7 @@
 /* ══ OVERLAYS ═══════════════════════════════════════════════════════════════ */
 [data-admin="v2"] .ac-overlay { position: fixed; inset: 0; z-index: 60; }
 [data-admin="v2"] .ac-overlay[hidden] { display: none; }
-[data-admin="v2"] .ac-scrim { position: absolute; inset: 0; background: rgba(11, 11, 12, 0.48); border: 0; width: 100%; cursor: default; }
+[data-admin="v2"] .ac-scrim { position: absolute; inset: 0; background: var(--ac-scrim); border: 0; width: 100%; cursor: default; }
 
 [data-admin="v2"] .ac-palette {
   position: absolute; left: 50%; top: 76px; transform: translateX(-50%);
@@ -889,7 +886,7 @@
     transform: none; box-shadow: var(--ac-elev-overlay);
     transition: transform var(--ac-dur-sheet) var(--ac-ease-drawer);
   }
-  [data-admin="v2"] .ac-navscrim { position: fixed; inset: 0; z-index: 65; background: rgba(11, 11, 12, 0.48); border: 0; width: 100%; }
+  [data-admin="v2"] .ac-navscrim { position: fixed; inset: 0; z-index: 65; background: var(--ac-scrim); border: 0; width: 100%; }
   [data-admin="v2"] .ac-navscrim[hidden] { display: none; }
   [data-admin="v2"] .ac-hamburger { display: inline-flex; }
   [data-admin="v2"] .ac-search { min-width: 0; }
@@ -899,9 +896,6 @@
 }
 @media (min-width: 901px) { [data-admin="v2"] .ac-hamburger { display: none; } }
 
-@media (prefers-reduced-motion: reduce) {
-  [data-admin="v2"] .ac-rail, [data-admin="v2"] .ac-switch::after { transition: none; }
-}
 
 @media print {
   [data-admin="v2"] .ac-rail, [data-admin="v2"] .ac-topbar, [data-admin="v2"] .ac-overlay,
@@ -959,7 +953,6 @@
   color: var(--ac-ink-3); font-size: var(--ac-fs-meta); font-weight: 500; text-decoration: none;
   white-space: nowrap; min-height: 34px;
 }
-[data-admin="v2"] .ac-strip-tab:hover { color: var(--ac-ink); }
 [data-admin="v2"] .ac-strip-tab[aria-current="page"] {
   border-bottom-color: var(--ac-ink); color: var(--ac-ink); font-weight: 700;
 }
@@ -1354,7 +1347,6 @@
 [data-admin="v2"] .ac-w-long { width: 100%; max-width: 38rem; }
 [data-admin="v2"] .ac-w-fit { width: auto; min-width: 9rem; max-width: 100%; }
 [data-admin="v2"] .ac-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { [data-admin="v2"] .ac-cfg-group > summary::before { transition: none; } }
 
 /* On a phone, the sentences a person reads (notes, hints, card footers) are at least 15px. */
 @media (max-width: 720px) {
@@ -1401,7 +1393,6 @@
   font-size: var(--ac-fs-meta); color: var(--ac-ink-3); background: var(--ac-surface); white-space: nowrap;
 }
 [data-admin="v2"] .ac-facet-chip::-webkit-details-marker { display: none; }
-[data-admin="v2"] .ac-facet-chip:hover { border-color: var(--ac-ink-5); color: var(--ac-ink); }
 [data-admin="v2"] .ac-facet.is-on .ac-facet-chip { border-style: solid; border-color: var(--ac-line-4); color: var(--ac-ink); background: var(--ac-sunken); }
 [data-admin="v2"] .ac-facet-chip:focus-visible { outline: 2px solid var(--ac-accent-d); outline-offset: 2px; }
 [data-admin="v2"] .ac-facet-menu {
@@ -1413,6 +1404,62 @@
   display: flex; justify-content: space-between; gap: var(--ac-sp-4); padding: var(--ac-sp-2) var(--ac-sp-2); border-radius: var(--ac-r);
   font-size: var(--ac-fs-meta); color: var(--ac-ink-2); text-decoration: none;
 }
-[data-admin="v2"] .ac-facet-opt:hover, [data-admin="v2"] .ac-facet-opt:focus-visible { background: var(--ac-sunken); color: var(--ac-ink); }
+[data-admin="v2"] .ac-facet-opt:focus-visible { background: var(--ac-sunken); color: var(--ac-ink); }
 [data-admin="v2"] .ac-facet-opt[aria-current="true"] { font-weight: 700; color: var(--ac-ink); }
 [data-admin="v2"] .ac-facet-clear { border-top: 1px solid var(--ac-line); border-radius: 0 0 var(--ac-r) var(--ac-r); margin-top: var(--ac-sp-1); color: var(--ac-ink-4); }
+
+/* ══ MOTION (2026-11 design-system pass) ═════════════════════════════════════
+   Emil Kowalski's rules, as the portals adopted them (DESIGN.md, "Motion"):
+   motion answers a press and nothing else that happens a hundred times a day.
+   • A press scales to 0.97 on the ease-out curve in 120ms — buttons, pills,
+     the segmented control. Rows and links tint instead of moving.
+   • Hover exists only where there is a pointer that hovers; on a touch screen
+     a "hover" sticks after the tap and lies about state.
+   • Named properties only, never `transition: all`; transform and opacity
+     carry movement, colours carry state.
+   • Nothing animates on load, on a screen change, on a list painting, or on
+     ⌘K: the palette is a keyboard action used constantly, and an entrance on
+     it is a delay on every search. The phone rail slides in on the drawer
+     curve (above) and closes instantly — exit faster than enter. ────────── */
+[data-admin="v2"] :is(.ac-btn, .ac-tab, .ac-seg > *, .ac-facet-chip, .ac-railtoggle) {
+  transition: transform var(--ac-dur-press) var(--ac-ease-out),
+              background-color var(--ac-dur-fast) var(--ac-ease-out),
+              border-color var(--ac-dur-fast) var(--ac-ease-out),
+              color var(--ac-dur-fast) var(--ac-ease-out);
+}
+[data-admin="v2"] :is(.ac-btn, .ac-tab, .ac-seg > *, .ac-facet-chip, .ac-railtoggle):active:not(:disabled) {
+  transform: scale(0.97);
+}
+[data-admin="v2"] :is(.ac-btn, .ac-tab)[aria-disabled="true"]:active { transform: none; }
+
+@media (hover: hover) and (pointer: fine) {
+  [data-admin="v2"] .ac-nav:hover { background: rgba(11, 11, 12, 0.04); color: var(--ac-ink); }
+  [data-admin="v2"] .ac-nav[aria-current="page"]:hover { background: var(--ac-active); }
+  [data-admin="v2"] a.ac-railfoot:hover { background: rgba(11, 11, 12, 0.04); }
+  [data-admin="v2"] .ac-btn:hover { background: var(--ac-sunken); color: var(--ac-ink); }
+  [data-admin="v2"] .ac-btn--primary:hover { background: var(--ac-ink-hover); border-color: var(--ac-ink-hover); color: var(--ac-on-ink); }
+  [data-admin="v2"] .ac-btn--ghost:hover { background: var(--ac-sunken); }
+  [data-admin="v2"] a.ac-kpi:hover { border-color: var(--ac-line-3); }
+  [data-admin="v2"] .ac-kpis--tiles > a.ac-kpi:hover { background: var(--ac-sunken); }
+  [data-admin="v2"] .ac-table tbody tr:hover td { background: var(--ac-sunken); }
+  [data-admin="v2"] .ac-qitem:hover { background: var(--ac-sunken); }
+  [data-admin="v2"] .ac-tab:not([aria-current]):hover { border-color: var(--ac-line-3); color: var(--ac-ink); }
+  [data-admin="v2"] .ac-strip-tab:hover { color: var(--ac-ink); }
+  [data-admin="v2"] .ac-facet-chip:hover { border-color: var(--ac-ink-5); color: var(--ac-ink); }
+  [data-admin="v2"] .ac-facet-opt:hover { background: var(--ac-sunken); color: var(--ac-ink); }
+}
+/* The stacked phone table keeps no row hover (a row is not a target). */
+@media (max-width: 720px) and (hover: hover) and (pointer: fine) {
+  [data-admin="v2"] .ac-table tbody tr:hover td { background: transparent; }
+}
+
+/* Reduced motion: no movement — no press scale, no rail slide, no turning
+   chevron. Colour and opacity changes, which carry state, stay. */
+@media (prefers-reduced-motion: reduce) {
+  [data-admin="v2"] :is(.ac-btn, .ac-tab, .ac-seg > *, .ac-facet-chip, .ac-railtoggle) {
+    transition-property: background-color, border-color, color;
+  }
+  [data-admin="v2"] :is(.ac-btn, .ac-tab, .ac-seg > *, .ac-facet-chip, .ac-railtoggle):active:not(:disabled) { transform: none; }
+  [data-admin="v2"][data-nav="open"] .ac-rail { transition: none; }
+  [data-admin="v2"] .ac-switch::after, [data-admin="v2"] .ac-cfg-group > summary::before { transition: none; }
+}

@@ -68,7 +68,7 @@ checked it. The portals make those refusals visible as sentences.
   12px floor for running text.
 - Display & access: larger text, an easier typeface, less data, dark mode —
   one preference shared by all three portals.
-- Undecided: a console and public-site pass onto this design system.
+- The console took this design system on 2026-11-30 (its own palette kept); a public-site pass is next.
 
 ## Brand Commitments
 

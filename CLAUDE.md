@@ -1914,8 +1914,33 @@ with every rule's source and where it meets this file, is
   invoices on one screen, one `parent/fees` call per child, the total from
   `S.dash.owed`); the hash keeps `#finance` and accepts `#fees`. The child
   switcher is in the top bar on child-scoped screens (`CHILD_SCOPED`).
-- **Next passes:** the admin console (`admin-v2.css`, Operate) and the public
-  site (Persuade/Read) adopt the same rules; neither has been touched yet.
+- **The admin console (2026-11-30, `test_console_design_system.php`)** took
+  the same scales as `--ac-` tokens and keeps its OWN light warm-neutral
+  palette (`--ac-page #FAFAF9`, `--ac-ink`, orange `--ac-accent`; the warm
+  dark `#1B140D`/`#E8961F` palette is `main.css`'s, the retired admin's).
+  `--ac-fs-*` 12·13·14·15·17·20·26 (title in the serif at 26, KPI figures
+  20); `--ac-sp-*`; `--ac-elev-1/2/3/overlay`; `--ac-ease-out`/`-drawer`,
+  `--ac-dur-*`. Before-state and counts in `CRITIQUE-console.md`.
+  - ⚠️ **The focus ring is `--ac-accent-d`, not `--ac-accent`.** MEASURED:
+    the fill accent is 2.88:1 on the selected rail tint, under 1.4.11's 3:1.
+    Fields ring on `:focus` AND `:focus-within`: Tab in a date field stops on
+    Chrome's calendar button inside it, where the host matches neither.
+  - ⚠️ **A stacked phone row is a hairline, never a bordered card** — the
+    table already sits in an `.ac-card` (249 nested boxes on 33 screens).
+  - **16px and 44px controls below 720px** (261 were 14px: iOS zoom).
+  - **Hover lives only in the `(hover: hover) and (pointer: fine)` block at
+    the foot of the sheet**; the test fails on a `:hover` outside it.
+  - No `.ac-navbar` side bar, no `.ac-strip-eyebrow`, no card grid (the
+    cohort board is a table), no `font-size` that is not an `--ac-fs-*`
+    token, no spacing off the 4px grid — each pinned.
+  - ⌘K does not animate (a keyboard action used constantly); the phone rail
+    slides in on the drawer curve and closes instantly.
+  - Not done, owner's call: sticky table headers (every table sits in a
+    horizontally scrolling `.ac-tablewrap`, which a sticky `th` sticks to
+    instead of the page); a dark palette for the console; per-field server
+    errors (writes live in `admin/index.php` and answer with the flash).
+- **Next pass:** the public site (Persuade/Read) adopts the same rules; it
+  has not been touched yet.
 
 ## The instructor application v2 (`/instructor-apply`) — the 2026-09 rework
 
