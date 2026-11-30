@@ -1145,6 +1145,9 @@ function mam_mail_route_placeholder(string $to): ?string {
     return null;
 }
 
+/** The mail_log row the last mam_send() in this request wrote (0 when none) — an admission letter records which email carried it. */
+function mam_mail_last_log_id(): int { return (int) ($GLOBALS['MAM_MAIL_LAST_LOG_ID'] ?? 0); }
+
 function mam_send(string $to, string $subject, string $body, string $context, bool $html = true, array $opts = []): bool {
   try {
     // A learner with no email of their own: their mail goes to their guardian.
@@ -1172,7 +1175,7 @@ function mam_send(string $to, string $subject, string $body, string $context, bo
     // rendered body so it can be re-sent once the SMTP config is fixed. This is
     // why a failed transactional email is no longer lost. Uses the final body +
     // opts (post-{{UNSUB_URL}}) so a retry reproduces the message faithfully.
-    mam_mail_log_record($to, $subject, $context, $body, $html, $opts, $result);
+    $GLOBALS['MAM_MAIL_LAST_LOG_ID'] = mam_mail_log_record($to, $subject, $context, $body, $html, $opts, $result);
     if (!$result['ok']) {
         mam_log('warn', 'mail_delivery_failed', [
             'context'   => $context,

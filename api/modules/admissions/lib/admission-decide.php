@@ -1062,7 +1062,10 @@ function mam_adm_family_respond(string $reference, string $token, string $respon
     // "We would rather wait for our first choice" is an answer only to an alternative offer.
     if ($response === 'wait' && (string) (mam_adm_decision((int) $h['id'])['reason_code'] ?? '') !== 'alternative') throw new RuntimeException('bad_response');
     mam_adm_record_response((int) $h['id'], $response, $via, $note, null);
-    return ['ok' => true, 'status' => mam_adm_status_view(mam_adm_get((int) $h['id']))];
+    $view = mam_adm_status_view(mam_adm_get((int) $h['id']));
+    // The token proved the family; their letters (and the new place-confirmed one) come back with the answer.
+    if (function_exists('mam_letters_family')) $view['letters'] = mam_letters_family((int) $h['id']);
+    return ['ok' => true, 'status' => $view];
 }
 
 /**
@@ -1103,6 +1106,9 @@ function mam_adm_record_response(int $id, string $response, string $via, string 
     mam_audit('admission_offer_' . $response, 'admission', $id, ['via' => $via, 'decision' => (int) $d['id'], 'by' => $by]);
     if ($response === 'declined') mam_adm_notify($id, 'closed_withdrawn');
     if ($response === 'wait') mam_adm_notify($id, 'decision_waitlist');
+    // The admission letters (admission-letters.php): the answer stamped on the
+    // offer letter, and on a yes the place-confirmed letter sent. Never throws.
+    if (function_exists('mam_letters_on_response')) mam_letters_on_response($id, $response);
 }
 
 /**

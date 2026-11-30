@@ -1,0 +1,150 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   MAM Academy — the admission letter on the letterhead (schema v118)
+   One renderer, partials/admission-letter.php; this is its only stylesheet.
+
+   The page is A4 and every position is in POINTS, taken from the owner's
+   letterhead (docs/design/letterhead/Letterhead-A4.pdf) and shared with the
+   PDF (api/modules/admissions/lib/letter-pdf.php, MAM_LETTER_GEO). A line's
+   top here is its baseline there minus the font's ascent at line-height 1
+   (Inter 0.864 em, Cormorant 0.8185 em), so the two put text in the same
+   place. Change a number in one, change it in the other.
+
+   The fonts are the site's own, self-hosted (assets/fonts, OFL) — the same
+   files the PDF embeds.
+   ═══════════════════════════════════════════════════════════════════════════ */
+@font-face { font-family: 'MAM Letter Inter'; font-weight: 400; font-style: normal; font-display: block; src: url('/assets/fonts/Inter-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'MAM Letter Inter'; font-weight: 600; font-style: normal; font-display: block; src: url('/assets/fonts/Inter-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'MAM Letter Serif'; font-weight: 700; font-style: normal; font-display: block; src: url('/assets/fonts/CormorantGaramond-Bold.ttf') format('truetype'); }
+
+:root {
+  --lt-navy: #1B2430;
+  --lt-orange: #E2650F;
+  --lt-orange-text: #B34708;
+  --lt-ink: #1B2430;
+  --lt-ink-2: #3B4453;
+  --lt-grey: #66707E;
+  --lt-rule: #E3E6EA;
+  --lt-paper: #FFFFFF;
+  --lt-desk: #E9ECF0;
+  --lt-bad: #B0203C;
+  --lt-sans: 'MAM Letter Inter', Inter, system-ui, sans-serif;
+  --lt-serif: 'MAM Letter Serif', 'Cormorant Garamond', Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --lt-desk: #14181E; }
+}
+:root[data-theme="dark"] { --lt-desk: #14181E; }
+
+@page { size: A4; margin: 0; }
+
+html, body { margin: 0; padding: 0; background: var(--lt-desk); }
+body { font-family: var(--lt-sans); color: var(--lt-ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+/* ── The page ─────────────────────────────────────────────────────────────── */
+.lt-page {
+  position: relative; box-sizing: border-box; overflow: hidden;
+  width: 595.28pt; height: 841.89pt; margin: 0 auto;
+  background: var(--lt-paper); color: var(--lt-ink);
+  font-family: var(--lt-sans); font-size: 10.1pt; line-height: 16.5pt;
+  /* No kerning, no ligatures: the PDF sets each glyph at its advance width
+     (FPDF does not kern), so the page does the same and lines break alike. */
+  font-kerning: none; font-variant-ligatures: none; font-feature-settings: 'kern' 0, 'liga' 0, 'calt' 0;
+}
+.lt-page p, .lt-page dl, .lt-page dd, .lt-page h1, .lt-page address { margin: 0; }
+.lt-page a { color: inherit; text-decoration: none; }
+
+.lt-bar { position: absolute; left: 0; right: 0; height: 6pt; display: flex; }
+.lt-bar--top { top: 0; }
+.lt-bar--foot { bottom: 0; }
+.lt-bar-navy { background: var(--lt-navy); }
+.lt-bar-orange { background: var(--lt-orange); }
+.lt-bar--top .lt-bar-navy { flex: 0 0 75%; }
+.lt-bar--top .lt-bar-orange { flex: 0 0 25%; }
+.lt-bar--foot .lt-bar-orange { flex: 0 0 25%; }
+.lt-bar--foot .lt-bar-navy { flex: 0 0 75%; }
+
+/* ── The letterhead ───────────────────────────────────────────────────────── */
+.lt-logo { position: absolute; left: 48pt; top: 36pt; width: 62.5pt; height: 62.5pt; border-radius: 10pt; display: block; }
+.lt-name { position: absolute; left: 126pt; top: 46.83pt; font-family: var(--lt-serif); font-weight: 700; font-size: 27.7pt; line-height: 1; color: var(--lt-navy); white-space: nowrap; }
+.lt-motto { position: absolute; left: 126pt; top: 80.27pt; font-weight: 600; font-size: 7.5pt; line-height: 1; letter-spacing: 2.08pt; text-transform: uppercase; color: var(--lt-orange-text); white-space: nowrap; }
+.lt-contact { position: absolute; right: 47.98pt; top: 47.16pt; display: flex; flex-direction: column; align-items: flex-end; gap: 7.25pt; font-size: 8.5pt; line-height: 1; white-space: nowrap; }
+.lt-page .lt-email { color: var(--lt-orange-text); }
+.lt-page .lt-phone { color: var(--lt-ink-2); }
+.lt-page .lt-web { font-weight: 600; color: var(--lt-ink); }
+.lt-rule { position: absolute; left: 48pt; right: 47.98pt; margin: 0; border: 0; height: 0.75pt; background: var(--lt-rule); }
+.lt-rule--top { top: 120.25pt; }
+
+.lt-meta { position: absolute; left: 48pt; right: 47.98pt; top: 150.02pt; display: flex; justify-content: space-between; }
+.lt-meta dt { font-weight: 600; font-size: 7.5pt; line-height: 1; letter-spacing: 0.64pt; text-transform: uppercase; color: var(--lt-grey); }
+.lt-page .lt-meta dd { margin-top: 7.31pt; font-size: 9.45pt; line-height: 1; color: var(--lt-ink); }
+.lt-meta-date { text-align: right; }
+
+/* ── The letter ───────────────────────────────────────────────────────────── */
+.lt-body { position: absolute; left: 48pt; right: 47.98pt; top: 199.45pt; }
+.lt-to { display: flex; flex-direction: column; font-style: normal; line-height: 16.25pt; }
+.lt-to-name { font-weight: 600; }
+.lt-page .lt-dear { margin-top: 22pt; line-height: 16.25pt; }
+.lt-page .lt-subject { margin-top: 21.28pt; font-family: var(--lt-serif); font-weight: 700; font-size: 15.75pt; line-height: 20pt; color: var(--lt-navy); }
+.lt-p { line-height: 16.5pt; }
+.lt-page .lt-subject + .lt-p { margin-top: 21.84pt; }
+.lt-page .lt-p + .lt-p { margin-top: 11.3pt; }
+.lt-page .lt-yours { margin-top: 27.6pt; }
+.lt-sign { height: 42.75pt; padding-top: 4.43pt; box-sizing: border-box; }
+.lt-sign-img { display: block; max-height: 38pt; max-width: 150pt; }
+.lt-signatory { font-weight: 600; }
+.lt-page .lt-position { margin-top: 3.58pt; font-size: 9.2pt; line-height: 13pt; color: var(--lt-grey); }
+
+/* ── Verify, and the footer ───────────────────────────────────────────────── */
+.lt-verify { position: absolute; left: 48pt; top: 716pt; width: 499.3pt; height: 50pt; }
+.lt-qr { position: absolute; left: 0; top: 0; width: 50pt; height: 50pt; }
+.lt-verify-label, .lt-verify-how, .lt-verify-url { position: absolute; left: 60pt; line-height: 1; white-space: nowrap; }
+.lt-verify-label { top: 5.52pt; font-weight: 600; font-size: 7.5pt; letter-spacing: 0.64pt; text-transform: uppercase; color: var(--lt-grey); }
+.lt-verify-how { top: 19.87pt; font-size: 7.1pt; color: var(--lt-grey); }
+.lt-verify-url { top: 31.87pt; font-size: 7.1pt; color: var(--lt-ink); }
+
+.lt-rule--foot { top: 781pt; }
+.lt-office, .lt-offer { position: absolute; top: 791.79pt; font-size: 7.1pt; line-height: 11.25pt; color: var(--lt-grey); }
+.lt-office { left: 48pt; }
+.lt-office strong { font-weight: 600; color: var(--lt-ink-2); }
+.lt-offer { right: 47.98pt; text-align: right; }
+
+/* A letter no longer in force says so across the page. */
+.lt-stamp { position: absolute; left: 0; right: 0; top: 380pt; text-align: center; font-family: var(--lt-serif); font-weight: 700; font-size: 64pt; line-height: 1; color: var(--lt-bad); opacity: 0.18; transform: rotate(-24deg); pointer-events: none; }
+
+/* ── The hosted page around it (screen only) ─────────────────────────────── */
+.lt-desk { padding: 24px 16px 48px; box-sizing: border-box; }
+.lt-tools { max-width: 595.28pt; margin: 0 auto 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-family: var(--lt-sans); }
+.lt-tools-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--lt-ink); }
+.lt-tools-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.lt-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 11px; border: 1px solid var(--lt-navy); background: var(--lt-navy); color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; box-sizing: border-box; }
+.lt-btn--ghost { background: var(--lt-paper); color: var(--lt-navy); }
+.lt-btn:focus-visible { outline: 3px solid #2563EB; outline-offset: 2px; }
+.lt-note { max-width: 595.28pt; margin: 0 auto 16px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--lt-rule); background: var(--lt-paper); font-size: 15px; line-height: 1.55; color: var(--lt-ink); box-sizing: border-box; }
+.lt-note.is-bad { border-color: var(--lt-bad); }
+.lt-note small { display: block; margin-top: 4px; font-size: 13px; color: var(--lt-grey); }
+.lt-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.lt-scroll .lt-page { box-shadow: 0 2px 12px rgba(11, 11, 12, 0.12); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lt-tools-title { color: #EDF0F5; }
+}
+
+/* ── The public verify page ──────────────────────────────────────────────── */
+.lt-check { max-width: 560px; margin: 0 auto; padding: 32px 16px 64px; box-sizing: border-box; font-family: var(--lt-sans); }
+.lt-check h1 { margin: 0 0 16px; font-family: var(--lt-serif); font-weight: 700; font-size: 34px; line-height: 1.1; color: var(--lt-ink); }
+.lt-check-card { padding: 20px; border-radius: 18px; border: 1px solid var(--lt-rule); background: var(--lt-paper); color: var(--lt-ink); }
+.lt-check-state { margin: 0 0 12px; font-size: 20px; font-weight: 600; }
+.lt-check-state.is-valid { color: #0B6E4C; }
+.lt-check-state.is-superseded { color: #8A5A00; }
+.lt-check-state.is-revoked, .lt-check-state.is-unknown { color: var(--lt-bad); }
+.lt-check dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+.lt-check dt { color: var(--lt-grey); }
+.lt-check dd { margin: 0; }
+.lt-check p { font-size: 15px; line-height: 1.6; }
+
+@media print {
+  html, body { background: #FFFFFF; }
+  .lt-desk { padding: 0; }
+  .lt-tools, .lt-note, .site-only { display: none !important; }
+  .lt-scroll { overflow: visible; }
+  .lt-scroll .lt-page { box-shadow: none; margin: 0; }
+}

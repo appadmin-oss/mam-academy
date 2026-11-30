@@ -273,6 +273,13 @@ function mam_settings_schema(): array {
         ['ID Cards', 'card_found_email', 'Email printed on the back of ID cards', 'mailmamcentre@gmail.com', ''],
         ['ID Cards', 'card_found_url',   'Website printed on the back of ID cards', 'https://academy.mamcentre.org', ''],
 
+        // Admission letters (admission-letters.php): who signs them. A letter
+        // freezes the signatory it was issued with; changing these changes the
+        // NEXT letter only. Unset, a letter is signed "The Admissions Office".
+        // The signature image is uploaded on the Letters screen.
+        ['Admission letters', 'letters_signatory_name',     'Signatory name printed on admission letters', '', ''],
+        ['Admission letters', 'letters_signatory_position', 'Signatory position (printed as “[Position], MAM Academy”)', '', ''],
+        ['Admission letters', 'letters_scholarship_awards', 'Send a letter with a scholarship award (1=on, 0=off)', 0, ''],
         ['Summer Programme', 'summer_prog_name',          'Programme name shown on all pages', 'MAM Summer Music Camp', ''],
         ['Summer Programme', 'summer_tagline',             'Short tagline (one sentence)', '', ''],
         ['Summer Programme', 'summer_description',         'Full description paragraph shown on /summer', '', ''],

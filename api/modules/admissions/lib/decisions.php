@@ -112,7 +112,7 @@ function mam_admissions_child_copy(array $contact, string $subject, string $html
  * The message for a decision on a year-round application. Returns
  * ['subject','html'] — pure, so it can be tested without a mailer.
  */
-function mam_admissions_decision_message(array $app, string $status, ?string $reason, array $contact): array {
+function mam_admissions_decision_message(array $app, string $status, ?string $reason, array $contact, string $letterHtml = ''): array {
     $h = static fn($s) => htmlspecialchars((string) $s, ENT_QUOTES);
     $ref = (string) ($app['reference'] ?? '');
     $prog = mam_admissions_programme_label($app['pathway'] ?? null);
@@ -154,6 +154,7 @@ function mam_admissions_decision_message(array $app, string $status, ?string $re
     }
     // Where it stands, in the same steps as /status (the admissions model); the
     // plain link and reference when there is no header to draw it from.
+    $body .= $letterHtml;   // the admission letter, when this email carries one (admission-letters.php)
     $block = !empty($app['id']) && function_exists('mam_adm_email_status_block_for') ? mam_adm_email_status_block_for('applications', (int) $app['id']) : '';
     $body .= $block !== '' ? $block
         : $p("<a href='" . $h($statusUrl) . "' style='color:#B8721B;font-weight:600'>See " . $h($whose) . ' application status</a> — reference <strong>' . $h($ref) . '</strong>.');
@@ -165,15 +166,17 @@ function mam_admissions_decision_message(array $app, string $status, ?string $re
 }
 
 /** Email the family about a decision. True when the mailer accepted it. */
-function mam_admissions_decision_email(int $appId, string $status, ?string $reason = null): bool {
+function mam_admissions_decision_email(int $appId, string $status, ?string $reason = null, array $letter = []): bool {
     if (!in_array($status, MAM_ADMISSIONS_DECISIONS_MAILED, true)) return false;
     $app = mam_db_row('SELECT * FROM applications WHERE id = ?', [$appId]);
     if (!$app) return false;
     $c = mam_application_contact($app);
     if ($c['email'] === null) { mam_log('warn', 'decision_no_recipient', ['app' => $appId, 'status' => $status]); return false; }
-    $m = mam_admissions_decision_message($app, $status, $reason, $c);
-    $sent = mam_send($c['email'], $m['subject'], $m['html'], 'application_decision_' . $status, true);
+    $m = mam_admissions_decision_message($app, $status, $reason, $c, (string) ($letter['html'] ?? ''));
+    $sent = mam_send($c['email'], $m['subject'], $m['html'], 'application_decision_' . $status, true, !empty($letter['attachments']) ? ['attachments' => $letter['attachments']] : []);
+    $mailId = function_exists('mam_mail_last_log_id') ? mam_mail_last_log_id() : 0;
     mam_admissions_child_copy($c, $m['subject'], $m['html'], 'application_decision_' . $status);
+    $GLOBALS['MAM_MAIL_LAST_LOG_ID'] = $mailId;   // the family's email, not the child's copy, is the one a letter records
     return $sent;
 }
 
@@ -247,7 +250,7 @@ function mam_summer_contact(array $s): array {
 }
 
 /** The message for a summer decision. Pure: returns ['subject','html']. */
-function mam_summer_decision_message(array $s, string $status, ?string $reason, array $c): array {
+function mam_summer_decision_message(array $s, string $status, ?string $reason, array $c, string $letterHtml = ''): array {
     $h = static fn($x) => htmlspecialchars((string) $x, ENT_QUOTES);
     $ref = (string) ($s['reference'] ?? '');
     $prog = (string) mam_setting('summer_prog_name', 'MAM Summer Music Camp');
@@ -280,6 +283,7 @@ function mam_summer_decision_message(array $s, string $status, ?string $reason, 
             }
             $body .= $p('If you have a question about this decision, reply to this email.');
     }
+    $body .= $letterHtml;   // the admission letter, when this email carries one (admission-letters.php)
     $block = !empty($s['id']) && function_exists('mam_adm_email_status_block_for') ? mam_adm_email_status_block_for('summer_applications', (int) $s['id']) : '';
     $body .= $block !== '' ? $block
         : $p("<a href='" . $h(mam_admissions_url('/status?ref=' . rawurlencode($ref))) . "' style='color:#B8721B;font-weight:600'>See the application status</a> — reference <strong>" . $h($ref) . '</strong>.');
@@ -288,15 +292,17 @@ function mam_summer_decision_message(array $s, string $status, ?string $reason, 
 }
 
 /** Email a summer family about a decision. True when the mailer accepted it. */
-function mam_summer_decision_email(int $id, string $status, ?string $reason = null): bool {
+function mam_summer_decision_email(int $id, string $status, ?string $reason = null, array $letter = []): bool {
     if (!in_array($status, MAM_SUMMER_STATUSES_MAILED, true)) return false;
     $s = mam_db_row('SELECT * FROM summer_applications WHERE id = ?', [$id]);
     if (!$s) return false;
     $c = mam_summer_contact($s);
     if ($c['email'] === null) return false;
-    $m = mam_summer_decision_message($s, $status, $reason, $c);
-    $sent = mam_send($c['email'], $m['subject'], $m['html'], 'summer_decision_' . $status, true);
+    $m = mam_summer_decision_message($s, $status, $reason, $c, (string) ($letter['html'] ?? ''));
+    $sent = mam_send($c['email'], $m['subject'], $m['html'], 'summer_decision_' . $status, true, !empty($letter['attachments']) ? ['attachments' => $letter['attachments']] : []);
+    $mailId = function_exists('mam_mail_last_log_id') ? mam_mail_last_log_id() : 0;
     mam_admissions_child_copy($c, $m['subject'], $m['html'], 'summer_decision_' . $status);
+    $GLOBALS['MAM_MAIL_LAST_LOG_ID'] = $mailId;
     return $sent;
 }
 

@@ -218,6 +218,9 @@ function mam_console_nav(): array {
             ['key' => 'auditions',  'label' => 'Auditions',            'cap' => 'admissions'],
             ['key' => 'funnel',     'label' => 'Intake funnel',        'cap' => null],
             ['key' => 'bursaries',  'label' => 'Bursaries & awards',   'cap' => null],
+            /* The register of admission letters (admission-letters.php, v118):
+               every letter issued, its state, and the signatory. */
+            ['key' => 'letters',    'label' => 'Letters',              'cap' => 'admissions'],
             /* Who wants to teach: teaching requests and instructor applications.
                The handlers always existed; their only screen was the retired
                legacy dashboard, so a candidate's application went nowhere a

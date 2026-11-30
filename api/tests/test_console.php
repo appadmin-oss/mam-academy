@@ -150,6 +150,7 @@ $CN_providers = [
     'admissions' => fn() => mam_console_admissions([]),
     'auditions' => fn() => mam_console_auditions(),
     'bursaries' => fn() => mam_console_bursaries(),
+    'letters' => fn() => mam_letters_register([]),
     'funnel' => fn() => mam_console_funnel(),
     'faculty' => fn() => mam_console_faculty([]),
     'students' => fn() => mam_console_students([]),

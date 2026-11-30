@@ -47,6 +47,11 @@ DirectoryIndex index.php index.html index.htm
   # The legacy application wizard was retired (2026-11-22); its address goes to the live form.
   RewriteRule ^apply-classic(\.php)?/?$ /apply [R=301,L,QSA]
 
+  # Admission letters (letter.php): the public check, the PDF, the hosted letter.
+  RewriteRule ^letter/verify/?$ letter.php?verify=1 [L,QSA]
+  RewriteRule ^letter/([A-Za-z0-9-]+)\.pdf$ letter.php?ref=$1&pdf=1 [L,QSA]
+  RewriteRule ^letter/([A-Za-z0-9-]+)/?$ letter.php?ref=$1 [L,QSA]
+
   # ID card pages: /card/{serial} → card.php?serial={serial}
   RewriteRule ^card/([A-Za-z0-9-]+)/?$ card.php?serial=$1 [L,QSA]
 

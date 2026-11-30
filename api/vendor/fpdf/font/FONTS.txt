@@ -1,0 +1,8 @@
+Font definitions for the admission letter's PDF (api/modules/admissions/lib/letter-pdf.php).
+
+Generated with FPDF 1.86's makefont (cp1252, embedded, subset) from:
+  Inter-Regular.ttf, Inter-SemiBold.ttf  — Inter, by Rasmus Andersson. SIL Open Font License 1.1.
+  CormorantGaramond-Bold.ttf             — Cormorant Garamond, by Christian Thalmann. SIL Open Font License 1.1.
+The same TTF files are in assets/fonts/ and are served to the hosted letter (assets/css/letter.css).
+
+To regenerate: php makefont.php <font>.ttf cp1252 true true  (makefont/ ships in the FPDF 1.86 zip from fpdf.org).

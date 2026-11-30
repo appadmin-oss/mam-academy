@@ -13,7 +13,8 @@ declare(strict_types=1);
 
 $u = mam_require_role('parent');
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
-    mam_ok(['offers' => mam_adm_guardian_offers((int) $u['id'])]);
+    // The admission letters of every application this guardian may see (admission-letters.php), with their tokened links.
+    mam_ok(['offers' => mam_adm_guardian_offers((int) $u['id']), 'letters' => mam_letters_for_guardian((int) $u['id'])]);
 }
 $in = mam_json_input();
 $ref = (string) ($in['ref'] ?? '');

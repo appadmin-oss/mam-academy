@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 117;
+const MAM_SCHEMA_TARGET = 118;
 
 /**
  * Open (and cache) the PDO connection.
@@ -4788,6 +4788,60 @@ function mam_db_migrate(PDO $db): void {
             ALTER TABLE admission_decisions ADD COLUMN response_note TEXT;
             ALTER TABLE admission_decisions ADD COLUMN held_at TEXT;
             ALTER TABLE admission_decisions ADD COLUMN released_at TEXT;
+        ",
+        // v118 — admission letters (admission-letters.php): one row per letter
+        // issued on the letterhead. The reference MAM/ADM/<year>/<NNNN> is minted
+        // by compare-and-set from admission_letter_series and never reused; the
+        // text issued is frozen in content_json; a re-issue is a new row and the
+        // old one is superseded, never deleted. The application link is SET NULL
+        // so the register outlives a deleted header.
+        118 => "
+            CREATE TABLE IF NOT EXISTS admission_letter_series (
+              series   TEXT PRIMARY KEY,
+              last_no  INTEGER NOT NULL DEFAULT 0 CHECK (last_no >= 0)
+            );
+            CREATE TABLE IF NOT EXISTS admission_letters (
+              id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+              ref                TEXT NOT NULL UNIQUE,
+              series             TEXT NOT NULL,
+              seq                INTEGER NOT NULL,
+              admission_id       INTEGER REFERENCES admission_applications(id) ON DELETE SET NULL,
+              decision_id        INTEGER REFERENCES admission_decisions(id) ON DELETE SET NULL,
+              source_table       TEXT,
+              source_id          INTEGER,
+              person_id          INTEGER REFERENCES people(id) ON DELETE SET NULL,
+              kind               TEXT NOT NULL CHECK (kind IN ('offer','place_confirmed','award')),
+              version            INTEGER NOT NULL DEFAULT 1,
+              supersedes_id      INTEGER REFERENCES admission_letters(id) ON DELETE SET NULL,
+              superseded_at      TEXT,
+              superseded_by      INTEGER,
+              content_json       TEXT NOT NULL,
+              content_sha        TEXT NOT NULL,
+              signatory_name     TEXT,
+              signatory_position TEXT,
+              signature_file     TEXT,
+              issued_at          TEXT NOT NULL,
+              issued_by          INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              issued_via         TEXT,
+              notice_id          INTEGER,
+              mail_log_id        INTEGER,
+              email_status       TEXT,
+              emailed_at         TEXT,
+              first_viewed_at    TEXT,
+              last_viewed_at     TEXT,
+              view_count         INTEGER NOT NULL DEFAULT 0,
+              downloaded_at      TEXT,
+              download_count     INTEGER NOT NULL DEFAULT 0,
+              answered_at        TEXT,
+              answer             TEXT,
+              revoked_at         TEXT,
+              revoked_by         INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              revoke_reason      TEXT,
+              created_at         TEXT DEFAULT CURRENT_TIMESTAMP,
+              UNIQUE (series, seq)
+            );
+            CREATE INDEX IF NOT EXISTS idx_letters_adm ON admission_letters(admission_id, kind);
+            CREATE INDEX IF NOT EXISTS idx_letters_issued ON admission_letters(issued_at);
         ",
     ];
 

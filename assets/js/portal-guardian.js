@@ -221,6 +221,19 @@
         + '</section>');
     });
 
+    /* "Your admission letter" (admission-letters.php): every letter of an
+       application this guardian may see, with its own tokened links. */
+    (S.letters || []).forEach(function (l) {
+      var href = l.view_url && /^\/letter\//.test(l.view_url) ? l.view_url : '';
+      var pdf = l.pdf_url && /^\/letter\//.test(l.pdf_url) ? l.pdf_url : '';
+      out.push('<section class="p-card" data-letter="' + esc(l.ref) + '">'
+        + '<h2 class="p-label">Your admission letter</h2>'
+        + '<p class="p-title">' + esc(l.learner ? l.learner + ' · ' : '') + esc(l.kind_label) + '</p>'
+        + '<div class="p-body">' + esc(l.ref) + ' · ' + esc(l.date) + (l.state === 'revoked' ? ' · withdrawn by the academy' : '') + '</div>'
+        + (href ? '<span class="p-actions"><a class="p-action" href="' + esc(href) + '">View</a><a class="p-action p-outline" href="' + esc(pdf) + '">Download PDF</a></span>' : '')
+        + '</section>');
+    });
+
     /* "This week" — a report released, a consent to decide, the next class. */
     var week = [];
     (d.this_week || []).forEach(function (w) {
@@ -1772,7 +1785,8 @@
          failure here must not stop the portal loading. */
       API.request('parent/offers', { method: 'GET' }).then(function (o) {
         S.offers = (o && o.offers) || [];
-        if (S.offers.length && S.screen === 'dashboard') renderDashboard();
+        S.letters = (o && o.letters) || [];
+        if ((S.offers.length || S.letters.length) && S.screen === 'dashboard') renderDashboard();
       }).catch(function () { S.offers = []; });
       /* Back from the gateway. Ask the academy — never the address bar — whether
          it went through: `?paid=` only says which charge to ask about. The query

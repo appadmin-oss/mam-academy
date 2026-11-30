@@ -215,6 +215,8 @@ function ac_adm_decide(int $admId, string $screen, string $back, array $self = [
       <?php endif; ?>
 
       <?php if (($all || $part === 'readiness') && mam_adm_ai_available($h)): ac_adm_suggestion($h, $self); endif; ?>
+
+      <?php if (($all || $part === 'readiness') && function_exists('ac_letters_line')) ac_letters_line($admId, $screen); ?>
     </div>
   <?php if ($all && !$bare) ac_card_close();
 }

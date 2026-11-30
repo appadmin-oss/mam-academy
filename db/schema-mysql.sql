@@ -4433,3 +4433,64 @@ ALTER TABLE admission_decisions ADD COLUMN response_note TEXT NULL;
 ALTER TABLE admission_decisions ADD COLUMN held_at DATETIME NULL;
 ALTER TABLE admission_decisions ADD COLUMN released_at DATETIME NULL;
 INSERT INTO schema_version (version) VALUES (117) ON DUPLICATE KEY UPDATE version = version;
+
+-- v118 — admission letters (admission-letters.php): the register of letters
+-- issued on the letterhead. References are minted from admission_letter_series
+-- by compare-and-set and never reused; the issued text is frozen; a re-issue is
+-- a new row and the old one is superseded, never deleted.
+CREATE TABLE IF NOT EXISTS admission_letter_series (
+  series   VARCHAR(32) NOT NULL PRIMARY KEY,
+  last_no  INT NOT NULL DEFAULT 0,
+  CONSTRAINT chk_letterseries_last CHECK (last_no >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS admission_letters (
+  id                 INT AUTO_INCREMENT PRIMARY KEY,
+  ref                VARCHAR(32) NOT NULL,
+  series             VARCHAR(32) NOT NULL,
+  seq                INT NOT NULL,
+  admission_id       INT NULL,
+  decision_id        INT NULL,
+  source_table       VARCHAR(40) NULL,
+  source_id          INT NULL,
+  person_id          INT NULL,
+  kind               VARCHAR(16) NOT NULL,
+  version            INT NOT NULL DEFAULT 1,
+  supersedes_id      INT NULL,
+  superseded_at      DATETIME NULL,
+  superseded_by      INT NULL,
+  content_json       MEDIUMTEXT NOT NULL,
+  content_sha        CHAR(64) NOT NULL,
+  signatory_name     VARCHAR(200) NULL,
+  signatory_position VARCHAR(200) NULL,
+  signature_file     VARCHAR(80) NULL,
+  issued_at          DATETIME NOT NULL,
+  issued_by          INT NULL,
+  issued_via         VARCHAR(16) NULL,
+  notice_id          INT NULL,
+  mail_log_id        INT NULL,
+  email_status       VARCHAR(12) NULL,
+  emailed_at         DATETIME NULL,
+  first_viewed_at    DATETIME NULL,
+  last_viewed_at     DATETIME NULL,
+  view_count         INT NOT NULL DEFAULT 0,
+  downloaded_at      DATETIME NULL,
+  download_count     INT NOT NULL DEFAULT 0,
+  answered_at        DATETIME NULL,
+  answer             VARCHAR(12) NULL,
+  revoked_at         DATETIME NULL,
+  revoked_by         INT NULL,
+  revoke_reason      TEXT NULL,
+  created_at         DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_letter_ref (ref),
+  UNIQUE KEY uq_letter_seq (series, seq),
+  KEY idx_letters_adm (admission_id, kind),
+  KEY idx_letters_issued (issued_at),
+  CONSTRAINT fk_letter_adm FOREIGN KEY (admission_id) REFERENCES admission_applications(id) ON DELETE SET NULL,
+  CONSTRAINT fk_letter_decision FOREIGN KEY (decision_id) REFERENCES admission_decisions(id) ON DELETE SET NULL,
+  CONSTRAINT fk_letter_person FOREIGN KEY (person_id) REFERENCES people(id) ON DELETE SET NULL,
+  CONSTRAINT fk_letter_supersedes FOREIGN KEY (supersedes_id) REFERENCES admission_letters(id) ON DELETE SET NULL,
+  CONSTRAINT fk_letter_issuer FOREIGN KEY (issued_by) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_letter_revoker FOREIGN KEY (revoked_by) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT chk_letter_kind CHECK (kind IN ('offer','place_confirmed','award'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_version (version) VALUES (118) ON DUPLICATE KEY UPDATE version = version;
