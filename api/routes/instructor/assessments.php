@@ -10,9 +10,10 @@ $u = mam_require_role('instructor', 'admin');
 $eid = (int)($_GET['enrollment_id'] ?? 0);
 if ($eid <= 0) mam_fail('validation', 422, ['fields' => ['enrollment_id']]);
 
-$ce = mam_db_row('SELECT id, instructor_id FROM course_enrollments WHERE id = ?', [$eid]);
+$ce = mam_db_row('SELECT id FROM course_enrollments WHERE id = ?', [$eid]);
 if (!$ce) mam_fail('enrollment_not_found', 404);
-if (!mam_user_has_role($u, 'admin') && (int)$ce['instructor_id'] !== (int)$u['id']) {
+// Read access follows teaching.php ('history': a past teacher keeps sight of the marks).
+if (!mam_user_has_role($u, 'admin') && !mam_teaches_enrolment((int)$u['id'], $eid, 'history')) {
     mam_fail('forbidden', 403);
 }
 

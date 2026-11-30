@@ -57,9 +57,11 @@ if ($eid <= 0 || $type === '' || $score < 0) {
 // a /20 component is a transcription error, not a 100%.
 if ($score > $max) mam_fail('validation', 422, ['fields' => ['score'], 'detail' => 'Score cannot exceed the maximum.']);
 
-$ce = mam_db_row('SELECT id, instructor_id FROM course_enrollments WHERE id = ?', [$eid]);
+$ce = mam_db_row('SELECT id FROM course_enrollments WHERE id = ?', [$eid]);
 if (!$ce) mam_fail('enrollment_not_found', 404);
-if (!$isAdmin && (int)$ce['instructor_id'] !== (int)$u['id']) {
+// The enrolment names them, or its class is one they teach (teaching.php) —
+// the same rule the gradebook lists by, so a listed student can be marked.
+if (!$isAdmin && !mam_teaches_enrolment((int)$u['id'], $eid)) {
     mam_fail('forbidden', 403);
 }
 

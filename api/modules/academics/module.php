@@ -13,7 +13,7 @@ declare(strict_types=1);
 
 return [
     'name'    => 'academics',
-    'depends' => ['comms', 'finance', 'identity', 'integrations', 'kernel', 'learning', 'live', 'safeguarding'],
+    'depends' => ['comms', 'community', 'finance', 'identity', 'integrations', 'kernel', 'learning', 'live', 'safeguarding'],
     'libs'    => [
         'session-time',
         'teaching',

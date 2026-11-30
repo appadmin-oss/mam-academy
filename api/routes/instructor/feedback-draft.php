@@ -16,7 +16,7 @@ if ($sid <= 0) mam_fail('validation', 422, ['fields' => ['submission_id']]);
 
 $sub = mam_lms_submission($sid);
 if (!$sub) mam_fail('submission_not_found', 404);
-if (!$isAdmin && (int)($sub['assignment_author_id'] ?? 0) !== (int)$u['id']) mam_fail('forbidden', 403);
+if (!$isAdmin && !mam_iportal_may_mark((int)$u['id'], $sid)) mam_fail('forbidden', 403);
 
 if (!mam_ai_enabled('grading_feedback')) mam_ok(['enabled' => false, 'draft' => null]);
 

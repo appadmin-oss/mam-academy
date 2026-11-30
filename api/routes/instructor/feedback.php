@@ -15,7 +15,8 @@ if ($sid <= 0) mam_fail('validation', 422, ['fields' => ['submission_id']]);
 
 $sub = mam_lms_submission($sid);
 if (!$sub) mam_fail('submission_not_found', 404);
-if (!$isAdmin && (int)($sub['assignment_author_id'] ?? 0) !== (int)$u['id']) mam_fail('forbidden', 403);
+// Whoever may open the marking sheet may save it (mam_iportal_may_mark, teaching.php).
+if (!$isAdmin && !mam_iportal_may_mark((int)$u['id'], $sid)) mam_fail('forbidden', 403);
 
 // The marking sheet sends its rubric as {criterion: mark|null}. A save with a
 // criterion left unmarked is refused here, BEFORE anything is written, so the

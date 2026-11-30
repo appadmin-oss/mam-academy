@@ -16,7 +16,8 @@ $isAdmin = function_exists('mam_user_has_role') ? mam_user_has_role($u, 'admin')
 $guard = function (int $sid) use ($u, $isAdmin) {
     $sub = mam_lms_submission($sid);
     if (!$sub) mam_fail('submission_not_found', 404);
-    if (!$isAdmin && (int)($sub['assignment_author_id'] ?? 0) !== (int)$u['id']) mam_fail('forbidden', 403);
+    // The same rule as the marking sheet (mam_iportal_may_mark, teaching.php).
+    if (!$isAdmin && !mam_iportal_may_mark((int)$u['id'], $sid)) mam_fail('forbidden', 403);
     return $sub;
 };
 

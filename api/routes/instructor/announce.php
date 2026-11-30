@@ -23,11 +23,12 @@ if ($body === '') mam_fail('validation', 422, ['fields' => ['body']]);
 if (!$isAdmin && !mam_lms_instructor_owns_cohort((int)$u['id'], $cohortId)) mam_fail('forbidden', 403);
 if ($isAdmin && !mam_db_row('SELECT 1 FROM cohorts WHERE id = ?', [$cohortId])) mam_fail('cohort_not_found', 404);
 
-$id = mam_db_insert('announcements', [
-    'cohort_id' => $cohortId,
-    'author_id' => (int)$u['id'],
-    'title' => $title,
-    'body' => $body,
-]);
-mam_audit('announce', 'cohort', $cohortId, ['announcement_id' => $id]);
+// Screened before anybody sees it, as a class-space post is (lms.php → spaces.php).
+try {
+    $id = mam_lms_announce($cohortId, (int)$u['id'], $title, $body);
+} catch (InvalidArgumentException $e) {
+    $why = substr($e->getMessage(), 0, 5) === 'held:' ? substr($e->getMessage(), 5) : $e->getMessage();
+    mam_fail('held', 422, ['message' => 'Not posted — ' . rtrim($why, '.') . '. An announcement goes straight to the class, so say it without '
+        . 'contact details or links (share a link as a resource instead).', 'reason' => $why]);
+}
 mam_ok(['announcement_id' => $id]);

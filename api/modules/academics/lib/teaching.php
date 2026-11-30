@@ -23,6 +23,8 @@
  *   mam_instructor_cohort_ids($instr, $at, $purpose)     every class they teach
  *   mam_teaching_cohort_sql($col, $instr, ...)           the same, as SQL
  *   mam_enrolled_in($student, $cohort)                    a teachable enrolment
+ *   mam_teaches_enrolment($instr, $enrolment)            one course enrolment (gradebook)
+ *   mam_teaching_role / mam_teaches_class($instr, $cohort) the whole class, not one covered session
  *   mam_cohort_set_lead / mam_cohort_staff_add / mam_cohort_staff_end   the only writers
  *
  * $purpose: 'teach' (current access: register, marking, roster) or 'history'
@@ -82,6 +84,32 @@ function mam_teaching_rows(int $instructorId, ?int $at = null, string $purpose =
 function mam_teaches(int $instructorId, int $cohortId, ?int $at = null, string $purpose = 'teach'): bool {
     if ($instructorId <= 0 || $cohortId <= 0) return false;
     return (bool) mam_teaching_rows($instructorId, $at, $purpose, $cohortId);
+}
+
+/**
+ * HOW $instructorId teaches $cohortId at $at: 'lead', 'assistant', 'cover' (a
+ * cover for a date window — the whole class while it runs), 'session' (a cover
+ * booked for named sessions only), or null. The strongest live row wins.
+ *
+ * 'session' is the one that matters: such a cover reaches the sessions they
+ * were booked for (mam_teaches_session) and the class's roster on that day,
+ * but not the class's TIMETABLE — they do not schedule, move or cancel its
+ * other sessions, and the portal lists their session, not the class.
+ */
+function mam_teaching_role(int $instructorId, int $cohortId, ?int $at = null): ?string {
+    $rank = ['session' => 0, 'cover' => 1, 'assistant' => 2, 'lead' => 3];
+    $best = null;
+    foreach (mam_teaching_rows($instructorId, $at, 'teach', $cohortId) as $r) {
+        $role = ($r['role'] === 'cover' && $r['session_id'] !== null) ? 'session' : (string) $r['role'];
+        if (!isset($rank[$role])) continue;
+        if ($best === null || $rank[$role] > $rank[$best]) $best = $role;
+    }
+    return $best;
+}
+
+/** Does $instructorId teach the whole CLASS (lead, assistant, or a date-window cover) — not only a session of it? */
+function mam_teaches_class(int $instructorId, int $cohortId, ?int $at = null): bool {
+    return in_array(mam_teaching_role($instructorId, $cohortId, $at), ['lead', 'assistant', 'cover'], true);
 }
 
 /** Every cohort $instructorId teaches at $at (or ever, for 'history'). */
@@ -150,6 +178,21 @@ function mam_teaches_session(int $instructorId, int $sessionId, ?int $at = null)
     if ((int) ($s['substitute_id'] ?? 0) === $instructorId
         && !mam_db_row("SELECT 1 FROM cohort_staff WHERE session_id = ? AND role = 'cover'", [$sessionId])) return true;
     return $s['cohort_id'] !== null && mam_teaches($instructorId, (int) $s['cohort_id'], $at);
+}
+
+/**
+ * May $instructorId act on this one COURSE ENROLMENT (record a mark on it, read
+ * its marks)? The enrolment names them (that student only), or its class is one
+ * they teach. The gradebook LISTED enrolments by this rule while the routes that
+ * write to them still asked "does the enrolment name me", so the lead of a class
+ * saw a student they could not mark.
+ */
+function mam_teaches_enrolment(int $instructorId, int $enrolmentId, string $purpose = 'teach'): bool {
+    if ($instructorId <= 0 || $enrolmentId <= 0) return false;
+    $e = mam_db_row('SELECT cohort_id, instructor_id FROM course_enrollments WHERE id = ?', [$enrolmentId]);
+    if (!$e) return false;
+    if ((int) ($e['instructor_id'] ?? 0) === $instructorId) return true;
+    return $e['cohort_id'] !== null && mam_teaches($instructorId, (int) $e['cohort_id'], null, $purpose);
 }
 
 /** Is $studentId enrolled in $cohortId on a teachable status? */

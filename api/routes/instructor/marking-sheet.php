@@ -30,14 +30,8 @@ if (!$sheet) mam_fail('not_found', 404);
    mam_iportal_marking() lists by, so a row on the queue always opens. Cohort
    model only: the legacy class roster is retired. */
 if (!mam_user_has_role($user, 'admin')) {
-    $uid = (int) $user['id'];
-    $studentId = (int) (mam_db_row('SELECT student_id FROM submissions WHERE id = ?', [$submissionId])['student_id'] ?? 0);
-    $teaches = mam_teaches_student($uid, $studentId)   // teaching.php
-        ?: mam_db_row(
-        "SELECT 1 AS ok FROM submissions s JOIN assignments a ON a.id = s.assignment_id
-          WHERE s.id = ? AND " . mam_iportal_assignment_mine_sql('a', $uid),
-        array_merge([$submissionId], mam_iportal_assignment_mine_params($uid)));
-    if (!$teaches) mam_fail('forbidden', 403);
+    // One rule for the sheet and the writes after it (instructor-portal.php).
+    if (!mam_iportal_may_mark((int) $user['id'], $submissionId)) mam_fail('forbidden', 403);
 }
 
 /* The artifact travels only with the criteria that may use it. A sheet whose

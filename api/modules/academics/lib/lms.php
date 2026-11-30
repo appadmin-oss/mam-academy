@@ -296,6 +296,41 @@ function mam_student_resources(int $studentId, int $limit = 50): array {
     );
 }
 
+/**
+ * Post an announcement to a cohort. The ONE writer (instructor/announce and the
+ * instructor portal's Notices screen both reach it through that route).
+ *
+ * The words are screened before anybody sees them, by the SAME rule a class
+ * space applies to every post, staff included (`mam_space_screen()`, spaces.php):
+ * a phone number, an email address, a link or an invitation to talk somewhere
+ * else is refused with the reason, so the teacher can say it another way — an
+ * announcement goes straight to children, and there is no held state for it to
+ * wait in. A link belongs on a resource (validated, listed beside it). Words
+ * that read as a child at risk reach the safeguarding officer, never refused
+ * into silence (`mam_sg_auto()`).
+ *
+ * @throws InvalidArgumentException 'held' with the reason in getCode()-free form:
+ *         the message is "held:<reason>".
+ */
+function mam_lms_announce(int $cohortId, int $authorId, ?string $title, string $body): int {
+    $words = trim((string) $title . "\n" . $body);
+    if (function_exists('mam_space_screen')) {
+        $scr = mam_space_screen($words);
+        if ($scr['safeguarding'] && function_exists('mam_sg_auto')) {
+            mam_sg_auto(null, 'announcement_draft', $cohortId, 'wellbeing', 'Words in a teacher\'s announcement to a class were stopped for you to read.');
+        }
+        if ($scr['hold'] !== null) throw new InvalidArgumentException('held:' . $scr['hold']);
+    }
+    $id = (int) mam_db_insert('announcements', [
+        'cohort_id' => $cohortId,
+        'author_id' => $authorId,
+        'title'     => $title !== null && $title !== '' ? $title : null,
+        'body'      => $body,
+    ]);
+    mam_audit('announce', 'cohort', $cohortId, ['announcement_id' => $id]);
+    return $id;
+}
+
 function mam_lms_student_courses(int $studentId): array {
     return mam_db_all(
         "SELECT ce.id, ce.status, ce.created_at, ce.approved_at,
@@ -1403,7 +1438,10 @@ function mam_lms_instructor_gradebook(int $instructorId): array {
 
 /** Every assessment recorded against an enrolment (newest first), with the
  *  grader's name so the student sees who marked each component and when. */
-function mam_lms_enrollment_assessments(int $enrollmentId): array {
+function mam_lms_enrollment_assessments(int $enrollmentId, ?int $byInstructor = null): array {
+    // $byInstructor: only the marks that person gave (the instructor portal's
+    // Gradebook shows a teacher the marks THEY gave, which are also the only
+    // ones instructor/assess lets them correct or void).
     return mam_db_all(
         "SELECT a.id, a.score, a.max_score, a.week, a.notes, a.created_at,
                 t.code AS type_code, t.name AS type_name, t.weight,
@@ -1411,8 +1449,9 @@ function mam_lms_enrollment_assessments(int $enrollmentId): array {
            FROM assessments a
            LEFT JOIN assessment_types t ON t.id = a.type_id
            LEFT JOIN users iu ON iu.id = a.instructor_id
-          WHERE a.enrollment_id = ? ORDER BY a.created_at DESC",
-        [$enrollmentId]
+          WHERE a.enrollment_id = ?" . ($byInstructor !== null ? ' AND a.instructor_id = ?' : '') . "
+          ORDER BY a.created_at DESC, a.id DESC",
+        $byInstructor !== null ? [$enrollmentId, $byInstructor] : [$enrollmentId]
     );
 }
 
@@ -2550,6 +2589,45 @@ function mam_lms_student_waitlists(int $studentId): array {
  *  skipped lists the holiday/break dates and the dates this class already
  *  meets. Slots come from mam_sched_slots(), shared with the admin timetable. */
 function mam_lms_bulk_create_sessions(int $cohortId, array $rule, int $actorId): array {
+    ['plan' => $plan, 'rule' => $norm] = mam_lms_bulk_sessions_plan($cohortId, $rule);
+    ['duration' => $durationMin, 'kind' => $kind, 'title_prefix' => $titlePrefix, 'location' => $location, 'room' => $room] = $norm;
+    $ids = [];
+    $conflicts = [];
+    $skipped = [];
+    $num = 1;
+    foreach ($plan as $slot) {
+        if ($slot['status'] === 'closed' || $slot['status'] === 'exists') {
+            $skipped[] = ['date' => $slot['date'], 'why' => $slot['status'], 'closure' => $slot['closure']];
+            continue;
+        }
+        if ($slot['status'] === 'clash') $conflicts[] = ['date' => $slot['date'], 'scheduled_at' => $slot['at'], 'with' => $slot['with']];
+        $ids[] = mam_lms_create_session($cohortId, [
+            'title'        => $titlePrefix !== '' ? $titlePrefix . ' ' . $num : null,
+            'scheduled_at' => $slot['at'],
+            'duration_min' => $durationMin,
+            'kind'         => $kind,
+            'location'     => $location,
+            'room'         => $room,
+            'mode'         => isset($rule['mode']) ? (string) $rule['mode'] : null,
+            'created_by'   => $actorId,
+        ]);
+        $num++;
+    }
+    // Every online or hybrid session gets its link now, as on the admin path.
+    foreach ($ids as $sid) { try { mam_meeting_ensure($sid); } catch (\Throwable $e) { mam_log('warn', 'meeting_ensure_failed', ['session' => $sid, 'err' => $e->getMessage()]); } }
+    mam_audit('lms_bulk_create_sessions', 'cohort', $cohortId, ['count' => count($ids), 'conflicts' => count($conflicts), 'skipped' => count($skipped), 'by' => $actorId]);
+    return ['session_ids' => $ids, 'conflicts' => $conflicts, 'skipped' => $skipped];
+}
+
+/**
+ * The instructor's series rule, normalised, and the slots it makes — from the
+ * ONE builder (`mam_sched_slots()`, scheduling.php), so "Check the dates" and
+ * "Create them" cannot disagree: the preview shows exactly what the create will
+ * do with each date (ok · clash, created and listed · exists / closed, skipped).
+ *
+ * @return array{plan: array, rule: array}
+ */
+function mam_lms_bulk_sessions_plan(int $cohortId, array $rule): array {
     $co = mam_db_row('SELECT id, instructor_id FROM cohorts WHERE id = ?', [$cohortId]);
     if (!$co) throw new RuntimeException('cohort_not_found');
     try {
@@ -2582,37 +2660,15 @@ function mam_lms_bulk_create_sessions(int $cohortId, array $rule, int $actorId):
     // the admin timetable. The instructor's rule stays warn-only on a clash —
     // a clashing slot is still created and listed in `conflicts` — and a
     // holiday or an existing session is skipped (`skipped`).
+    // Busy/clash checks are about availability, so they read the compatibility
+    // column deliberately (gotcha #16), as the admin timetable does.
     $plan = mam_sched_slots($cohortId, [
         'from' => $start->format('Y-m-d'), 'to' => $end->format('Y-m-d'), 'days' => $days,
         'time' => $timeOfDay, 'duration' => $durationMin, 'room' => (string) $room,
         'instructor_id' => $co['instructor_id'] !== null ? (int)$co['instructor_id'] : 0,
     ], array_keys($skipDates), 104);
-    $ids = [];
-    $conflicts = [];
-    $skipped = [];
-    $num = 1;
-    foreach ($plan as $slot) {
-        if ($slot['status'] === 'closed' || $slot['status'] === 'exists') {
-            $skipped[] = ['date' => $slot['date'], 'why' => $slot['status'], 'closure' => $slot['closure']];
-            continue;
-        }
-        if ($slot['status'] === 'clash') $conflicts[] = ['date' => $slot['date'], 'scheduled_at' => $slot['at'], 'with' => $slot['with']];
-        $ids[] = mam_lms_create_session($cohortId, [
-            'title'        => $titlePrefix !== '' ? $titlePrefix . ' ' . $num : null,
-            'scheduled_at' => $slot['at'],
-            'duration_min' => $durationMin,
-            'kind'         => $kind,
-            'location'     => $location,
-            'room'         => $room,
-            'mode'         => isset($rule['mode']) ? (string) $rule['mode'] : null,
-            'created_by'   => $actorId,
-        ]);
-        $num++;
-    }
-    // Every online or hybrid session gets its link now, as on the admin path.
-    foreach ($ids as $sid) { try { mam_meeting_ensure($sid); } catch (\Throwable $e) { mam_log('warn', 'meeting_ensure_failed', ['session' => $sid, 'err' => $e->getMessage()]); } }
-    mam_audit('lms_bulk_create_sessions', 'cohort', $cohortId, ['count' => count($ids), 'conflicts' => count($conflicts), 'skipped' => count($skipped), 'by' => $actorId]);
-    return ['session_ids' => $ids, 'conflicts' => $conflicts, 'skipped' => $skipped];
+    return ['plan' => $plan, 'rule' => ['duration' => $durationMin, 'kind' => $kind, 'title_prefix' => $titlePrefix,
+                                         'location' => $location, 'room' => $room, 'time' => $timeOfDay, 'days' => $days]];
 }
 
 /** Preview dates (Y-m-d) that a bulk rule would generate — no DB writes. */

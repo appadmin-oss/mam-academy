@@ -23,9 +23,13 @@ $u       = mam_require_role('instructor', 'admin');
 $me      = (int)$u['id'];
 $isAdmin = function_exists('mam_user_has_role') ? mam_user_has_role($u, 'admin') : ($u['role'] === 'admin');
 
+/* The class's TIMETABLE is its teachers' — lead, assistant, or a date-window
+   cover (teaching.php). A cover booked for one session reaches that session
+   (register, clock, notes, reports) and not the class's other sessions, so
+   they do not schedule, move, cancel or remind on its behalf. */
 $ownsCohort = function (int $cohortId) use ($me, $isAdmin): bool {
     return $isAdmin ? (mam_db_row('SELECT 1 FROM cohorts WHERE id = ?', [$cohortId]) !== null)
-                    : mam_lms_instructor_owns_cohort($me, $cohortId);
+                    : mam_teaches_class($me, $cohortId);
 };
 
 $ownsSession = function (int $sessionId) use ($ownsCohort): bool {
@@ -91,13 +95,26 @@ try {
         if (!$ownsCohort($cohortId)) mam_fail('forbidden', 403);
         $rawDays = $in['day_of_week'] ?? [];
         if (!is_array($rawDays)) $rawDays = [$rawDays];
-        $dates = mam_lms_bulk_sessions_preview([
+        /* The SAME slots the create will make (mam_sched_slots via
+           mam_lms_bulk_sessions_plan): each date says whether it will be made
+           (`ok`, or `clash` — made and listed), or skipped (`exists`, `closed`).
+           `dates`/`count` are the dates that will be created. */
+        ['plan' => $slots] = mam_lms_bulk_sessions_plan($cohortId, [
             'start_date'   => (string)($in['start_date'] ?? ''),
             'end_date'     => (string)($in['end_date']   ?? ''),
             'day_of_week'  => $rawDays,
+            'time_of_day'  => (string)($in['time_of_day'] ?? '09:00'),
+            'duration_min' => isset($in['duration_min']) ? (int)$in['duration_min'] : 60,
+            'room'         => (string)($in['room'] ?? ''),
             'skip_dates'   => (array)($in['skip_dates'] ?? []),
         ]);
-        mam_ok(['dates' => $dates, 'count' => count($dates)]);
+        $dates = [];
+        foreach ($slots as $s) if ($s['status'] === 'ok' || $s['status'] === 'clash') $dates[] = $s['date'];
+        mam_ok(['dates' => $dates, 'count' => count($dates), 'slots' => array_map(static fn ($s) => [
+            'date' => $s['date'], 'at' => $s['at'], 'status' => $s['status'],
+            'closure' => is_array($s['closure']) ? ($s['closure']['label'] ?? $s['closure']['title'] ?? 'Closed') : $s['closure'],
+            'clashes' => count($s['with'] ?? []),
+        ], $slots)]);
     }
 
     /* ── bulk_create ── */

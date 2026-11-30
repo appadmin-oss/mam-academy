@@ -162,7 +162,11 @@ t_ok(strpos($gaIdx, "'/session-checkin-all'") !== false, 'the route is registere
 t_ok(preg_match("#'/session-checkin-all'.*mw_csrf\(\).*mw_role\('instructor', 'admin'\)#", $gaIdx) === 1,
     'CSRF-gated and instructor/admin only');
 $gaRoute = (string) file_get_contents(dirname(__DIR__) . '/routes/instructor/session-checkin-all.php');
-t_ok(strpos($gaRoute, 'mam_lms_instructor_owns_cohort') !== false,
-    'and it checks cohort ownership — a bulk endpoint with a weaker gate is the way around the single one');
+/* Both registers ask teaching.php about the SESSION (the class's teachers, or the
+   cover booked for it): a bulk endpoint with a weaker gate than its single
+   sibling is the way around the single one. */
+$gaOne = (string) file_get_contents(dirname(__DIR__) . '/routes/instructor/session-attendance.php');
+t_ok(strpos($gaRoute, 'mam_teaches_session(') !== false && strpos($gaOne, 'mam_teaches_session(') !== false,
+    'and it checks the same teaching rule as the single mark — a bulk endpoint with a weaker gate is the way around the single one');
 t_ok(strpos($gaRoute, "!empty(\$in['overwrite'])") !== false,
     'overwrite is opt-in on the wire too, not just in the library');

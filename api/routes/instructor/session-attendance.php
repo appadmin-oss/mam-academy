@@ -14,7 +14,9 @@ $isAdmin = function_exists('mam_user_has_role') ? mam_user_has_role($u, 'admin')
 $loadOwned = function (int $sessionId) use ($me, $isAdmin) {
     $sess = $sessionId > 0 ? mam_lms_session($sessionId) : null;
     if (!$sess) mam_fail('session_not_found', 404);
-    $owns = $isAdmin ? true : mam_lms_instructor_owns_cohort($me, (int)$sess['cohort_id']);
+    // The class's teachers and the cover booked for THIS session (teaching.php):
+    // a cover is brought in to take exactly this register.
+    $owns = $isAdmin ? true : mam_teaches_session($me, $sessionId);
     if (!$owns) mam_fail('forbidden', 403);
     return $sess;
 };

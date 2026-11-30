@@ -1,6 +1,8 @@
 <?php
 /**
  * GET /api/instructor/portal?screen=home|register|marking|teachbacks|report|students|earnings|more
+ *                                   |classes|cohort|session|assignments|handins|gradebook|grades
+ *                                   |analytics|notices|account|record
  *   → the payload for ONE screen of the instructor portal v2.
  *
  * One request per screen rather than one per panel: the design is mobile-first
@@ -8,7 +10,8 @@
  * a dashboard is the difference between a screen that appears and one that
  * unfolds.
  *
- * `?session=N` selects which register, `?student=N` which termly report.
+ * `?session=N` selects which register, `?student=N` which termly report,
+ * `?id=N` which class / session / enrolment / student, `?set=KEY` which assignment set.
  * Omitted, the register resolves to the next
  * session the caller teaches today, which is what the Home screen's "Take the
  * register" hands over.
@@ -57,6 +60,34 @@ switch ($screen) {
             'marking'    => count(mam_iportal_marking($me)['queue']),
             'teachbacks' => count(mam_iportal_teachbacks($me)['queue']),
         ]);
+
+    /* The screens rebuilt from the retired classic dashboard (2026-11-30). A
+       provider that refuses returns [] — the caller does not teach that class,
+       session, enrolment or student (teaching.php) — and that is a 403, never
+       an empty screen that reads as "nothing here". */
+    case 'classes':     $mamPortalOk(['screen' => 'classes']     + mam_iportal_classes($me));
+    case 'assignments': $mamPortalOk(['screen' => 'assignments'] + mam_iportal_assignments($me));
+    case 'gradebook':   $mamPortalOk(['screen' => 'gradebook']   + mam_iportal_gradebook($me));
+    case 'analytics':   $mamPortalOk(['screen' => 'analytics']   + mam_iportal_analytics($me));
+    case 'notices':     $mamPortalOk(['screen' => 'notices']     + mam_iportal_notices($me));
+    case 'account':     $mamPortalOk(['screen' => 'account']     + mam_iportal_account($me));
+    case 'cohort':
+    case 'session':
+    case 'grades':
+    case 'record':
+        $id = (int) ($_GET['id'] ?? 0);
+        $data = match ($screen) {
+            'cohort'  => mam_iportal_cohort($me, $id),
+            'session' => mam_iportal_session($me, $id),
+            'grades'  => mam_iportal_grades($me, $id),
+            'record'  => mam_iportal_record($me, $id),
+        };
+        if (!$data) mam_fail('forbidden', 403);
+        $mamPortalOk(['screen' => $screen] + $data);
+    case 'handins':
+        $data = mam_iportal_handins($me, strtolower(trim((string) ($_GET['set'] ?? ''))));
+        if (!$data) mam_fail('forbidden', 403);
+        $mamPortalOk(['screen' => 'handins'] + $data);
 
     case 'marking':    $mamPortalOk(['screen' => 'marking']    + mam_iportal_marking($me));
     case 'teachbacks': $mamPortalOk(['screen' => 'teachbacks'] + mam_iportal_teachbacks($me));

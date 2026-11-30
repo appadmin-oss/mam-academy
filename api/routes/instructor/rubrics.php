@@ -50,9 +50,9 @@ if ($action === 'grade') {
     if ($enrollmentId < 1 || $rubricId < 1 || !$scores) mam_fail('validation', 422, ['fields' => ['enrollment_id', 'rubric_id', 'scores']]);
 
     // Ownership: the enrolment must be one this instructor teaches (admins any).
-    $ce = mam_db_row('SELECT instructor_id FROM course_enrollments WHERE id = ?', [$enrollmentId]);
+    $ce = mam_db_row('SELECT id FROM course_enrollments WHERE id = ?', [$enrollmentId]);
     if (!$ce) mam_fail('enrollment_not_found', 404);
-    if (!$isAdmin && (int) ($ce['instructor_id'] ?? 0) !== $me) mam_fail('forbidden', 403);
+    if (!$isAdmin && !mam_teaches_enrolment($me, $enrollmentId)) mam_fail('forbidden', 403);   // teaching.php
 
     // Normalise scores to int keys (JSON object keys arrive as strings).
     $normScores = [];

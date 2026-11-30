@@ -17,7 +17,8 @@ if ($sessionId <= 0) mam_fail('validation', 422, ['fields' => ['session_id']]);
 
 $sess = mam_lms_session($sessionId);
 if (!$sess) mam_fail('session_not_found', 404);
-if (!$isAdmin && !mam_lms_instructor_owns_cohort((int)$u['id'], (int)$sess['cohort_id'])) mam_fail('forbidden', 403);
+// The class's teachers, or the cover booked for this session (teaching.php).
+if (!$isAdmin && !mam_teaches_session((int)$u['id'], $sessionId)) mam_fail('forbidden', 403);
 
 // Scope the QR to the session's scheduled day (fall back to today).
 $date  = !empty($sess['scheduled_at']) ? mam_session_fmt((string) $sess['scheduled_at'], 'Y-m-d') : mam_session_today();

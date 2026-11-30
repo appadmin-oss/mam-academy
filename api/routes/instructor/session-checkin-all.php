@@ -24,7 +24,8 @@ $in   = mam_json_input();
 $sid  = (int) ($in['session_id'] ?? 0);
 $sess = $sid > 0 ? mam_lms_session($sid) : null;
 if (!$sess) mam_fail('session_not_found', 404);
-if (!$isAdmin && !mam_lms_instructor_owns_cohort($me, (int) $sess['cohort_id'])) mam_fail('forbidden', 403);
+// The class's teachers, or the cover booked for this session (teaching.php).
+if (!$isAdmin && !mam_teaches_session($me, $sid)) mam_fail('forbidden', 403);
 
 $status = strtolower(trim((string) ($in['status'] ?? 'present')));
 // `absent` is deliberately allowed: marking a cancelled-at-the-door session is a
