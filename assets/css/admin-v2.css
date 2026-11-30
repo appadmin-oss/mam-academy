@@ -58,19 +58,54 @@
   /* ── Hairlines. The mock uses four opacities of one ink and they are not
         interchangeable: .10 divides rows, .14 draws a nested box, .17 draws a
         button, .20 draws a field a cursor goes into. ────────────────────── */
-  /* The type scale: four steps, closed. Nothing in the console is set off it (Faithful's
-     consistency check found ten sizes between 10px and 12.5px, none of them readable). */
-  --ac-t-xs:   12px;   /* uppercase eyebrows and badges only */
-  --ac-t-sm:   13px;   /* meta lines, labels */
-  --ac-t-base: 14px;   /* tables, notes, hints, buttons */
-  --ac-t-md:   16px;
-  --ac-t-lg:   20px;   /* card and drawer titles */
-  --ac-t-xl:   24px;   /* figures */
-  --ac-t-2xl:  28px;   /* the page title */
   --ac-line:     #ECECEA;
   --ac-line-2:   #E2E2DF;
   --ac-line-3:   #D6D6D3;
   --ac-line-4:   #CFCFCB;
+
+  /* ── Type (2026-11 design-system pass) ─────────────────────────────────
+     The portals' role scale, the same seven steps: no half steps, nothing
+     between them, and the 12px floor held for everything a person reads.
+     The console is a desk surface and dense, so most text sits on body (14)
+     and meta (13) — density comes from fewer, closer steps, not from going
+     under the floor. 16px is the FORM-CONTROL floor on a phone, not a role
+     (Safari on iOS zooms the page in below it and never zooms back out).
+     The older scale here (10px eyebrows, 10.5px headers from the 2026-08
+     package) was already raised to 12 before this pass; 24 and 28 were the
+     two sizes left off this ladder and are gone (DESIGN.md, "The console"). */
+  --ac-fs-caption: 12px;   /* labels, column heads, pills, the floor */
+  --ac-fs-meta:    13px;   /* meta lines, notes, hints, card titles */
+  --ac-fs-body:    14px;   /* tables, buttons, banners, definitions */
+  --ac-fs-title:   15px;   /* a phone's reading floor for notes */
+  --ac-fs-name:    17px;   /* the wordmark */
+  --ac-fs-h2:      20px;   /* KPI figures, the phone panel title */
+  --ac-fs-h1:      26px;   /* the page title */
+  --ac-fs-control: 16px;   /* not a role: the form-control floor on a phone */
+  --ac-track-label: 0.07em; /* every tracked-caps label, one value */
+
+  /* ── Spacing: the portals' 4px scale. Inside a group 4–12, a card's
+        padding 16, between sections 16, page gutters 20–24. ───────────── */
+  --ac-sp-1: 4px;  --ac-sp-2: 8px;  --ac-sp-3: 12px; --ac-sp-4: 16px;
+  --ac-sp-5: 20px; --ac-sp-6: 24px; --ac-sp-8: 32px; --ac-sp-12: 48px;
+
+  /* ── Depth: one ladder, every step an offset with a soft blur. A card is a
+        hairline plus step 1; a menu floats on 3; the palette and the phone
+        rail sit on the overlay step over a scrim. Nothing else casts. ──── */
+  --ac-elev-1: 0 1px 2px rgba(11, 11, 12, 0.05), 0 1px 1px rgba(11, 11, 12, 0.03);
+  --ac-elev-2: 0 1px 3px rgba(11, 11, 12, 0.12), 0 2px 6px rgba(11, 11, 12, 0.06);
+  --ac-elev-3: 0 8px 24px rgba(11, 11, 12, 0.14), 0 2px 6px rgba(11, 11, 12, 0.06);
+  --ac-elev-overlay: 0 24px 64px rgba(11, 11, 12, 0.28), 0 4px 12px rgba(11, 11, 12, 0.10);
+
+  /* ── Motion (Emil Kowalski's rules, as the portals adopted them): two
+        curves, four durations, transform and opacity only. ─────────────── */
+  --ac-ease-out:    cubic-bezier(0.23, 1, 0.32, 1);
+  --ac-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ac-dur-press: 120ms; --ac-dur-fast: 160ms; --ac-dur-base: 200ms; --ac-dur-sheet: 280ms;
+
+  /* ── Browser surfaces, themed from the palette rather than left to the UA. */
+  --ac-selection: rgba(226, 101, 15, 0.20);
+  --ac-scrollbar: #C4C4C0;
+  --ac-topbar-h: 56px;
 
   /* ── Type ─────────────────────────────────────────────────────────────── */
   /* ⚠️ This console does NOT take the portals' 12px floor, and a sweep that
@@ -106,12 +141,22 @@
 
   /* ── Row density. The topbar toggle writes one variable; every table reads
         it, so comfortable/compact is not 40 separate rules. ─────────────── */
-  --ac-row-y: 11px;
+  --ac-row-y: 12px;
+
+  --ac-on-ink: #FFFFFF;   /* words on an ink fill (the primary button, the selected segment) */
+  --ac-active: #EBEBE9;   /* the selected rail area: a tint, never a side bar */
 
   color: var(--ac-ink);
   font-family: var(--ac-sans);
   background: var(--ac-page);
   -webkit-font-smoothing: antialiased;
+  /* Native controls (date pickers, file buttons, scrollbars) follow the
+     palette, and the parts nobody draws — caret, checkbox fill, scrollbar —
+     take it too. The console has one palette, so one scheme. */
+  color-scheme: light;
+  caret-color: var(--ac-accent-d);
+  accent-color: var(--ac-accent-d);
+  scrollbar-color: var(--ac-scrollbar) transparent;
 }
 
 [data-admin="v2"] *,
@@ -120,21 +165,30 @@
 
 [data-admin="v2"] body { margin: 0; background: var(--ac-page); color: var(--ac-ink); font-family: var(--ac-sans); }
 [data-admin="v2"] a { color: var(--ac-accent-d); }
-[data-admin="v2"] a:hover { color: var(--ac-ink); }
-[data-admin="v2"][data-density="compact"] { --ac-row-y: 7px; }
+[data-admin="v2"] a { text-underline-offset: 0.18em; }
+[data-admin="v2"] ::selection { background: var(--ac-selection); color: var(--ac-ink); }
+@media (hover: hover) and (pointer: fine) {
+  [data-admin="v2"] a:hover { color: var(--ac-ink); }
+}
+[data-admin="v2"][data-density="compact"] { --ac-row-y: 8px; }
 
-/* Hide a scrollbar without hiding the scroll. Used on the rail and the main
-   scroller only — a table that scrolls horizontally keeps its bar. */
-[data-admin="v2"] .sc { scrollbar-width: none; }
-[data-admin="v2"] .sc::-webkit-scrollbar { width: 0; height: 0; }
+/* The rail's scrollbar is THIN, not hidden. It was `scrollbar-width: none`,
+   so on a short laptop screen nothing said the rail scrolled at all; the
+   palette's own tint keeps it quiet without hiding the affordance. */
+[data-admin="v2"] .sc { scrollbar-width: thin; }
 
 [data-admin="v2"] .ac-skip {
   position: absolute; left: -9999px; top: 0; z-index: 200;
-  padding: 10px 16px; background: var(--ac-ink); color: #fff;
-  font-size: var(--ac-t-sm); font-weight: 700; border-radius: 0 0 var(--ac-r) 0;
+  padding: var(--ac-sp-2) var(--ac-sp-4); background: var(--ac-ink); color: var(--ac-on-ink);
+  font-size: var(--ac-fs-meta); font-weight: 700; border-radius: 0 0 var(--ac-r) 0;
 }
 [data-admin="v2"] .ac-skip:focus { left: 0; }
-[data-admin="v2"] :focus-visible { outline: 2px solid var(--ac-accent); outline-offset: 2px; }
+/* ONE focus ring for every control, fields included (they used to swap it for
+   a 9%-alpha wash nobody could see). It is the TEXT accent, not the fill:
+   MEASURED, --ac-accent is 3.44:1 on white but 2.88:1 against the selected
+   rail tint, under WCAG 1.4.11's 3:1 for an indicator; --ac-accent-d is
+   5.50 on white, 4.60 on the tint and 3.58 against an ink button. */
+[data-admin="v2"] :focus-visible { outline: 2px solid var(--ac-accent-d); outline-offset: 2px; }
 
 /* ══ SHELL ══════════════════════════════════════════════════════════════════
    The mock is a fixed 1440×900 frame because a design doc has to be. A real
@@ -156,68 +210,62 @@
 [data-admin="v2"] .ac-railstick {
   position: sticky; top: 0; z-index: 2; background: var(--ac-sunken);
   border-bottom: 1px solid var(--ac-line-2);
-  padding: 14px 12px 12px; display: flex; flex-direction: column; gap: 10px;
+  padding: var(--ac-sp-4) var(--ac-sp-3) var(--ac-sp-3); display: flex; flex-direction: column; gap: var(--ac-sp-2);
 }
-/* The mock lifts the rail head on scroll. One class, set by script. */
-[data-admin="v2"] .ac-railstick.is-lifted {
-  background: rgba(27, 36, 48, 0.72);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  box-shadow: 0 8px 22px rgba(9, 13, 19, 0.34);
-  border-bottom-color: var(--ac-line-2);
-}
-[data-admin="v2"] .ac-railhead { display: flex; align-items: center; gap: 10px; }
+/* The rail head lifts when the rail scrolls under it (one class, set by
+   script): a step of the elevation ladder, not glass. The frosted dark blur
+   it had was the dark rail's decoration and painted a smoked band over the
+   light one. */
+[data-admin="v2"] .ac-railstick.is-lifted { box-shadow: var(--ac-elev-2); }
+[data-admin="v2"] .ac-railhead { display: flex; align-items: center; gap: var(--ac-sp-2); }
 [data-admin="v2"] .ac-railhead img { width: 28px; height: 28px; border-radius: var(--ac-r-sm); flex: 0 0 auto; }
 [data-admin="v2"] .ac-railhead .ac-rt { flex: 1; min-width: 0; }
-[data-admin="v2"] .ac-railname { font-family: var(--ac-num); font-size: var(--ac-t-md); letter-spacing: 0.06em; color: var(--ac-ink); line-height: 1; }
-[data-admin="v2"] .ac-railsub { font-size: var(--ac-t-xs); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ac-ink-4); margin-top: 3px; }
+[data-admin="v2"] .ac-railname { font-family: var(--ac-num); font-size: var(--ac-fs-name); letter-spacing: 0.06em; color: var(--ac-ink); line-height: 1; }
+[data-admin="v2"] .ac-railsub { font-size: var(--ac-fs-caption); font-weight: 700; letter-spacing: var(--ac-track-label); text-transform: uppercase; color: var(--ac-ink-4); margin-top: var(--ac-sp-1); }
 [data-admin="v2"] .ac-railtoggle {
   width: 26px; height: 26px; flex: 0 0 auto; cursor: pointer;
   border: 1px solid var(--ac-line-2); border-radius: var(--ac-r-sm);
-  background: rgba(11, 11, 12, 0.04); color: var(--ac-ink-3); font-size: var(--ac-t-xs);
+  background: rgba(11, 11, 12, 0.04); color: var(--ac-ink-3); font-size: var(--ac-fs-caption);
 }
 [data-admin="v2"] .ac-centre {
-  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 34px;
-  padding: 0 10px; cursor: pointer; text-align: left;
+  display: flex; align-items: center; gap: var(--ac-sp-2); width: 100%; min-height: 34px;
+  padding: 0 var(--ac-sp-2); cursor: pointer; text-align: left;
   border: 1px solid var(--ac-line-2); border-radius: var(--ac-r);
   background: rgba(11, 11, 12, 0.04); color: var(--ac-ink-3);
-  font-family: inherit; font-size: var(--ac-t-base); font-weight: 600;
+  font-family: inherit; font-size: var(--ac-fs-body); font-weight: 600;
 }
 [data-admin="v2"] .ac-centre span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-[data-admin="v2"] .ac-navlist { padding: 10px 0 14px; display: flex; flex-direction: column; }
+[data-admin="v2"] .ac-navlist { padding: var(--ac-sp-2) 0 var(--ac-sp-4); display: flex; flex-direction: column; }
 [data-admin="v2"] .ac-navgroup {
-  padding: 14px 14px 6px; font-size: var(--ac-t-xs); font-weight: 800;
+  padding: var(--ac-sp-4) var(--ac-sp-4) var(--ac-sp-2); font-size: var(--ac-fs-caption); font-weight: 700;
   /* Small uppercase text, held to 4.5:1 by 1.4.3. On the light rail
      --ac-ink-4 on --ac-sunken measures 6.26:1 (test_design_system.php reads
      both tokens and computes it), and stays subordinate to the links' ink-3. */
-  letter-spacing: 0.14em; text-transform: uppercase; color: var(--ac-ink-4);
+  letter-spacing: var(--ac-track-label); text-transform: uppercase; color: var(--ac-ink-4);
 }
 [data-admin="v2"] .ac-nav {
-  position: relative; display: flex; align-items: center; gap: 11px;
-  min-height: 34px; padding: 0 12px; cursor: pointer; text-align: left;
+  position: relative; display: flex; align-items: center; gap: var(--ac-sp-3);
+  min-height: 34px; padding: 0 var(--ac-sp-3); cursor: pointer; text-align: left;
   border: 0; background: none; color: var(--ac-ink-3);
-  font-family: inherit; font-size: var(--ac-t-sm); font-weight: 500; text-decoration: none;
+  font-family: inherit; font-size: var(--ac-fs-meta); font-weight: 500; text-decoration: none;
 }
-[data-admin="v2"] .ac-nav i { font-size: var(--ac-t-base); width: 15px; text-align: center; flex: 0 0 auto; }
+[data-admin="v2"] .ac-nav i { font-size: var(--ac-fs-body); width: 15px; text-align: center; flex: 0 0 auto; }
 [data-admin="v2"] .ac-nav .ac-navlabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-admin="v2"] .ac-nav:hover { background: rgba(11, 11, 12, 0.04); color: var(--ac-ink); }
-[data-admin="v2"] .ac-navbar {
-  position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
-  border-radius: 0 3px 3px 0; background: var(--ac-accent); opacity: 0;
-}
-[data-admin="v2"] .ac-nav[aria-current="page"] { background: #EBEBE9; color: var(--ac-ink); font-weight: 700; }
-[data-admin="v2"] .ac-nav[aria-current="page"] .ac-navbar { opacity: 1; }
+/* The current area is a tint and a weight. It also had a 3px accent bar down
+   its left edge — a bar down one side of a box, banned by the design system
+   (DESIGN.md) and saying nothing the tint and the weight do not. */
+[data-admin="v2"] .ac-nav[aria-current="page"] { background: var(--ac-active); color: var(--ac-ink); font-weight: 700; }
 /* A count is a call to action, so it reads as one — but only when non-zero,
    which is the server's decision, not this file's. */
 [data-admin="v2"] .ac-navcount {
-  flex: 0 0 auto; min-width: 20px; height: 18px; padding: 0 6px;
+  flex: 0 0 auto; min-width: 20px; height: 18px; padding: 0 var(--ac-sp-2);
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: var(--ac-pill); background: var(--ac-accent); color: var(--ac-ink);
-  font-size: var(--ac-t-xs); font-weight: 800; font-variant-numeric: tabular-nums;
+  font-size: var(--ac-fs-caption); font-weight: 700; font-variant-numeric: tabular-nums;
 }
 [data-admin="v2"] .ac-railfoot {
-  margin-top: auto; padding: 12px; display: flex; align-items: center; gap: 10px;
+  margin-top: auto; padding: var(--ac-sp-3); display: flex; align-items: center; gap: var(--ac-sp-2);
   border-top: 1px solid var(--ac-line-2);
 }
 [data-admin="v2"] .ac-railfoot .ac-avatar { background: var(--ac-chip); color: var(--ac-ink); }
@@ -226,8 +274,8 @@
 [data-admin="v2"] a.ac-railfoot { color: inherit; text-decoration: none; }
 [data-admin="v2"] a.ac-railfoot:hover,
 [data-admin="v2"] a.ac-railfoot[aria-current="page"] { background: rgba(11, 11, 12, 0.04); }
-[data-admin="v2"] .ac-railwho { font-size: var(--ac-t-base); font-weight: 700; color: var(--ac-ink); }
-[data-admin="v2"] .ac-railrole { font-size: var(--ac-t-xs); color: var(--ac-ink-4); margin-top: 2px; }
+[data-admin="v2"] .ac-railwho { font-size: var(--ac-fs-body); font-weight: 700; color: var(--ac-ink); }
+[data-admin="v2"] .ac-railrole { font-size: var(--ac-fs-caption); color: var(--ac-ink-4); margin-top: var(--ac-sp-1); }
 
 /* Collapsed rail. The mock's script rewrites a dozen inline styles; the same
    result falls out of one attribute because the labels share a class. */
@@ -239,49 +287,50 @@
 [data-admin="v2"][data-rail="collapsed"] .ac-railfoot .ac-rt { display: none; }
 [data-admin="v2"][data-rail="collapsed"] .ac-nav,
 [data-admin="v2"][data-rail="collapsed"] .ac-centre { justify-content: center; padding: 0; }
-[data-admin="v2"][data-rail="collapsed"] .ac-railhead { flex-direction: column; gap: 10px; }
+[data-admin="v2"][data-rail="collapsed"] .ac-railhead { flex-direction: column; gap: var(--ac-sp-2); }
 
 /* ── Main column ──────────────────────────────────────────────────────────── */
 [data-admin="v2"] .ac-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 [data-admin="v2"] .ac-topbar {
-  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px;
+  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--ac-sp-3);
   /* Solid, like the strip beneath it: at 92% opacity the page scrolling under
-     it showed through as ghosted words behind the search box. */
-  padding: 11px 20px; background: var(--ac-app);
+     it showed through as ghosted words behind the search box. A fixed height,
+     so the strip's sticky offset (--ac-topbar-h) is a fact, not a guess. */
+  height: var(--ac-topbar-h); padding: 0 var(--ac-sp-5); background: var(--ac-app);
   border-bottom: 1px solid var(--ac-line);
 }
 [data-admin="v2"] .ac-search {
-  display: flex; align-items: center; gap: 10px; min-width: 260px; height: 34px;
-  padding: 0 12px; cursor: pointer; text-align: left;
+  display: flex; align-items: center; gap: var(--ac-sp-2); min-width: 260px; height: 34px;
+  padding: 0 var(--ac-sp-3); cursor: pointer; text-align: left;
   border: 1px solid var(--ac-line-3); border-radius: var(--ac-r);
   background: var(--ac-surface); color: var(--ac-ink-4);
-  font-family: inherit; font-size: var(--ac-t-sm);
+  font-family: inherit; font-size: var(--ac-fs-meta);
 }
 [data-admin="v2"] .ac-search span:first-of-type { flex: 1; }
 [data-admin="v2"] .ac-kbd, [data-admin="v2"] kbd {
-  display: inline-flex; align-items: center; height: 19px; padding: 0 5px;
+  display: inline-flex; align-items: center; height: 19px; padding: 0 var(--ac-sp-1);
   border-radius: var(--ac-r-sm); background: var(--ac-chip); color: var(--ac-ink-3);
-  font-family: inherit; font-size: var(--ac-t-xs); font-weight: 700;
+  font-family: inherit; font-size: var(--ac-fs-caption); font-weight: 700;
 }
 [data-admin="v2"] .ac-spacer { flex: 1; }
 [data-admin="v2"] .ac-termchip {
-  display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 11px;
+  display: inline-flex; align-items: center; gap: var(--ac-sp-2); height: 26px; padding: 0 var(--ac-sp-3);
   border-radius: var(--ac-pill); background: var(--ac-chip); color: var(--ac-ink-3);
-  font-size: var(--ac-t-sm); font-weight: 700;
+  font-size: var(--ac-fs-meta); font-weight: 700;
 }
 [data-admin="v2"] .ac-seg {
-  display: inline-flex; padding: 2px; gap: 2px;
+  display: inline-flex; padding: var(--ac-sp-1); gap: var(--ac-sp-1);
   border: 1px solid var(--ac-line-3); border-radius: var(--ac-r); background: var(--ac-surface);
 }
 [data-admin="v2"] .ac-seg > * {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 30px; height: 26px; padding: 0 9px; cursor: pointer;
+  min-width: 30px; height: 26px; padding: 0 var(--ac-sp-2); cursor: pointer;
   border: 0; border-radius: var(--ac-r-sm); background: none;
-  color: var(--ac-ink-4); font-family: inherit; font-size: var(--ac-t-sm); font-weight: 700;
+  color: var(--ac-ink-4); font-family: inherit; font-size: var(--ac-fs-meta); font-weight: 700;
   text-decoration: none;
 }
 [data-admin="v2"] .ac-seg > [aria-pressed="true"],
-[data-admin="v2"] .ac-seg > .is-on { background: var(--ac-ink); color: #fff; }
+[data-admin="v2"] .ac-seg > .is-on { background: var(--ac-ink); color: var(--ac-on-ink); }
 [data-admin="v2"] .ac-bell { position: relative; }
 [data-admin="v2"] .ac-bell .ac-dot {
   position: absolute; top: 4px; right: 4px; width: 7px; height: 7px;
@@ -294,29 +343,30 @@
    itself (the shell is min-height, not height) — so the strip, styled sticky,
    scrolled away with the page. `clip` keeps a wide child from leaking sideways
    without creating a scroll container. */
-[data-admin="v2"] .ac-scroll { flex: 1; min-width: 0; overflow-x: clip; overflow-y: visible; padding: 22px 20px 56px; }
-[data-admin="v2"] .ac-screen { display: flex; flex-direction: column; gap: 16px; max-width: 1400px; }
+[data-admin="v2"] .ac-scroll { flex: 1; min-width: 0; overflow-x: clip; overflow-y: visible; padding: var(--ac-sp-6) var(--ac-sp-5) var(--ac-sp-12); }
+[data-admin="v2"] .ac-screen { display: flex; flex-direction: column; gap: var(--ac-sp-4); max-width: 1400px; }
 
 /* ── Screen header ────────────────────────────────────────────────────────── */
-[data-admin="v2"] .ac-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+[data-admin="v2"] .ac-head { display: flex; align-items: flex-start; gap: var(--ac-sp-4); flex-wrap: wrap; }
 [data-admin="v2"] .ac-head h1 {
-  margin: 0; font-family: var(--ac-sans); font-size: var(--ac-t-2xl); font-weight: 700;
-  line-height: 1.1; letter-spacing: -0.02em;
+  /* The serif page title the portals carry, on the same 26px step. */
+  margin: 0; font-family: var(--ac-serif); font-size: var(--ac-fs-h1); font-weight: 700;
+  line-height: 1.15; letter-spacing: -0.015em; text-wrap: balance;
 }
-[data-admin="v2"] .ac-head p { margin: 6px 0 0; font-size: var(--ac-t-base); color: var(--ac-ink-4); line-height: 1.6; }
-[data-admin="v2"] .ac-headactions { margin-left: auto; display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+[data-admin="v2"] .ac-head p { margin: var(--ac-sp-1) 0 0; font-size: var(--ac-fs-body); color: var(--ac-ink-4); line-height: 1.6; max-width: 72ch; text-wrap: pretty; }
+[data-admin="v2"] .ac-headactions { margin-left: auto; display: flex; align-items: center; gap: var(--ac-sp-2); flex-wrap: wrap; }
 
 /* ── Buttons ──────────────────────────────────────────────────────────────── */
 [data-admin="v2"] .ac-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 32px; padding: 0 13px; cursor: pointer; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--ac-sp-2);
+  min-height: 32px; padding: 0 var(--ac-sp-3); cursor: pointer; text-decoration: none;
   border: 1px solid var(--ac-line-3); border-radius: var(--ac-r);
   background: var(--ac-surface); color: var(--ac-ink);
-  font-family: inherit; font-size: var(--ac-t-base); font-weight: 700; white-space: nowrap;
+  font-family: inherit; font-size: var(--ac-fs-body); font-weight: 700; white-space: nowrap;
 }
 [data-admin="v2"] .ac-btn:hover { background: var(--ac-sunken); color: var(--ac-ink); }
-[data-admin="v2"] .ac-btn--primary { background: var(--ac-ink); border-color: var(--ac-ink); color: #fff; }
-[data-admin="v2"] .ac-btn--primary:hover { background: #101821; color: #fff; }
+[data-admin="v2"] .ac-btn--primary { background: var(--ac-ink); border-color: var(--ac-ink); color: var(--ac-on-ink); }
+[data-admin="v2"] .ac-btn--primary:hover { background: #26262B; color: var(--ac-on-ink); }
 [data-admin="v2"] .ac-btn--accent { background: var(--ac-accent); border-color: var(--ac-accent); color: var(--ac-ink); }
 [data-admin="v2"] .ac-btn--danger { border-color: rgba(176, 32, 60, 0.34); color: var(--ac-bad); }
 [data-admin="v2"] .ac-btn--ghost { border-color: transparent; background: none; color: var(--ac-ink-4); }
@@ -324,85 +374,83 @@
    two variants" — and leaves the type alone, so this keeps the 12.5px the
    variants carry. It had dropped to 11.5px, which is the METADATA size: a
    button set in the size of the text around it stops reading as a control. */
-[data-admin="v2"] .ac-btn--sm { min-height: 28px; padding: 0 10px; }
+[data-admin="v2"] .ac-btn--sm { min-height: 28px; padding: 0 var(--ac-sp-2); }
 [data-admin="v2"] .ac-btn--icon { width: 32px; padding: 0; }
 [data-admin="v2"] .ac-btn[disabled], [data-admin="v2"] .ac-btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 
 /* ── KPI strip ────────────────────────────────────────────────────────────── */
-[data-admin="v2"] .ac-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+[data-admin="v2"] .ac-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--ac-sp-4); }
 [data-admin="v2"] .ac-kpi {
   background: var(--ac-surface); border: 1px solid var(--ac-line);
-  border-radius: var(--ac-r-2xl); padding: 14px 16px; text-decoration: none; color: inherit;
+  border-radius: var(--ac-r-2xl); padding: var(--ac-sp-4) var(--ac-sp-4); text-decoration: none; color: inherit;
   display: block;
 }
 [data-admin="v2"] a.ac-kpi:hover { border-color: var(--ac-line-3); }
-[data-admin="v2"] .ac-kpi-l { font-size: var(--ac-t-sm); font-weight: 500; color: var(--ac-ink-3); }
+[data-admin="v2"] .ac-kpi-l { font-size: var(--ac-fs-meta); font-weight: 500; color: var(--ac-ink-3); }
 [data-admin="v2"] .ac-kpi-v {
-  font-family: var(--ac-sans); font-size: var(--ac-t-xl); font-weight: 700; line-height: 1.1;
-  letter-spacing: -0.02em; margin-top: 8px; font-variant-numeric: tabular-nums;
+  /* 20px, not 24: the strip is data beside the page title, not a hero
+     number above it (the "hero-metric template" the design system refuses).
+     The 26px title stays the largest thing on the screen. */
+  font-family: var(--ac-sans); font-size: var(--ac-fs-h2); font-weight: 700; line-height: 1.2;
+  letter-spacing: -0.01em; margin-top: var(--ac-sp-1); font-variant-numeric: tabular-nums;
 }
 /* Figures are ONE strip divided into cells, not a row of separate cards: they are
    read together, as one line of the page's state. A cell's divider is a shadow
    outside it, so the strip's own clipping hides it on the first column and the
    first row however the cells wrap. */
-[data-admin="v2"] .ac-kpis--tiles {
-  gap: 0; background: var(--ac-surface); border: 1px solid var(--ac-line);
-  border-radius: var(--ac-r-2xl); overflow: hidden;
-}
+[data-admin="v2"] .ac-kpis--tiles { gap: 0; }
 [data-admin="v2"] .ac-kpis--tiles > .ac-kpi {
-  border: 0; border-radius: 0; padding: 18px 20px;
+  border: 0; border-radius: 0; padding: var(--ac-sp-4) var(--ac-sp-5);
   box-shadow: -1px 0 0 var(--ac-line), 0 -1px 0 var(--ac-line);
 }
 [data-admin="v2"] .ac-kpis--tiles > a.ac-kpi:hover { background: var(--ac-sunken); }
-[data-admin="v2"] .ac-kpi-n { font-size: var(--ac-t-sm); color: var(--ac-ink-4); margin-top: 5px; line-height: 1.5; }
+[data-admin="v2"] .ac-kpi-n { font-size: var(--ac-fs-meta); color: var(--ac-ink-4); margin-top: var(--ac-sp-1); line-height: 1.5; }
 [data-admin="v2"] .ac-kpi-v.is-bad { color: var(--ac-bad); }
 [data-admin="v2"] .ac-kpi-v.is-warn { color: var(--ac-warn); }
 [data-admin="v2"] .ac-kpi-v.is-good { color: var(--ac-good); }
-/* A grid of CARDS that reuses .ac-kpis (the cohort board): every card in a row
-   is the row's height and its foot sits on the bottom, so the buttons line up
-   instead of floating at three different heights over white space. */
-[data-admin="v2"] .ac-kpis > .ac-card { display: flex; flex-direction: column; }
-[data-admin="v2"] .ac-kpis > .ac-card > .ac-cardbody { flex: 1 1 auto; }
-[data-admin="v2"] .ac-kpis > .ac-card > .ac-cardfoot { margin-top: auto; }
 
 /* ── Cards ────────────────────────────────────────────────────────────────── */
-[data-admin="v2"] .ac-card {
+/* A card is a hairline plus the first step of the depth ladder — the one
+   container on a console screen. Nothing inside it draws a second card. */
+[data-admin="v2"] .ac-card,
+[data-admin="v2"] .ac-kpis--tiles {
   background: var(--ac-surface); border: 1px solid var(--ac-line);
-  border-radius: var(--ac-r-2xl); overflow: hidden;
+  border-radius: var(--ac-r-2xl); overflow: hidden; box-shadow: var(--ac-elev-1);
 }
 [data-admin="v2"] .ac-cardhead {
-  display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+  display: flex; align-items: center; gap: var(--ac-sp-3); padding: var(--ac-sp-3) var(--ac-sp-4);
   border-bottom: 1px solid var(--ac-line);
 }
-[data-admin="v2"] .ac-cardtitle { font-size: var(--ac-t-sm); font-weight: 700; }
-[data-admin="v2"] .ac-cardmeta { font-size: var(--ac-t-sm); color: var(--ac-ink-4); font-variant-numeric: tabular-nums; }
-[data-admin="v2"] .ac-cardbody { padding: 14px 16px; }
+/* The title a step above the meta beside it (it was the same 13px). */
+[data-admin="v2"] .ac-cardtitle { font-size: var(--ac-fs-body); font-weight: 700; text-wrap: balance; }
+[data-admin="v2"] .ac-cardmeta { font-size: var(--ac-fs-meta); color: var(--ac-ink-4); font-variant-numeric: tabular-nums; }
+[data-admin="v2"] .ac-cardbody { padding: var(--ac-sp-4) var(--ac-sp-4); }
 /* An id or an address with no spaces must wrap inside its card rather than
    run out of it (a 20-character space id overflowed a cohort card). */
 [data-admin="v2"] .ac-card .ac-sub { overflow-wrap: anywhere; }
 [data-admin="v2"] .ac-cardfoot {
-  padding: 11px 16px; background: var(--ac-sunken); border-top: 1px solid var(--ac-line);
-  font-size: var(--ac-t-sm); color: var(--ac-ink-4); line-height: 1.65;
+  padding: var(--ac-sp-3) var(--ac-sp-4); background: var(--ac-sunken); border-top: 1px solid var(--ac-line);
+  font-size: var(--ac-fs-meta); color: var(--ac-ink-4); line-height: 1.65;
 }
-[data-admin="v2"] .ac-cols { display: grid; gap: 16px; align-items: start; }
+[data-admin="v2"] .ac-cols { display: grid; gap: var(--ac-sp-4); align-items: start; }
 [data-admin="v2"] .ac-cols--2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 [data-admin="v2"] .ac-cols--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 [data-admin="v2"] .ac-cols--main { grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); }
 [data-admin="v2"] .ac-cols--rail { grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr); }
-[data-admin="v2"] .ac-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+[data-admin="v2"] .ac-stack { display: flex; flex-direction: column; gap: var(--ac-sp-4); min-width: 0; }
 
 /* ── The note. Every panel in the design ends with one, and it is load-bearing
       editorial: it says what the screen deliberately does not do. ────────── */
-[data-admin="v2"] .ac-note { font-size: var(--ac-t-sm); color: var(--ac-ink-4); line-height: 1.65; }
+[data-admin="v2"] .ac-note { font-size: var(--ac-fs-meta); color: var(--ac-ink-4); line-height: 1.65; max-width: 72ch; text-wrap: pretty; }
 [data-admin="v2"] .ac-note strong { color: var(--ac-ink); }
-[data-admin="v2"] .ac-cardbody > .ac-note:not(:first-child) { margin-top: 12px; }
+[data-admin="v2"] .ac-cardbody > .ac-note:not(:first-child) { margin-top: var(--ac-sp-3); }
 
 /* ── Banners ──────────────────────────────────────────────────────────────── */
 [data-admin="v2"] .ac-banner {
-  display: flex; align-items: flex-start; gap: 12px; padding: 13px 16px;
-  border-radius: var(--ac-r-lg); font-size: var(--ac-t-base); line-height: 1.65; color: var(--ac-ink-2);
+  display: flex; align-items: flex-start; gap: var(--ac-sp-3); padding: var(--ac-sp-3) var(--ac-sp-4);
+  border-radius: var(--ac-r-lg); font-size: var(--ac-fs-body); line-height: 1.65; color: var(--ac-ink-2);
 }
-[data-admin="v2"] .ac-banner i { margin-top: 2px; font-size: var(--ac-t-sm); flex: 0 0 auto; }
+[data-admin="v2"] .ac-banner i { margin-top: var(--ac-sp-1); font-size: var(--ac-fs-meta); flex: 0 0 auto; }
 [data-admin="v2"] .ac-banner strong { color: var(--ac-ink); }
 [data-admin="v2"] .ac-banner .ac-spacer { flex: 1; }
 [data-admin="v2"] .ac-banner--warn { background: var(--ac-warn-w); }
@@ -414,41 +462,45 @@
 [data-admin="v2"] .ac-plainset[disabled] .ac-input, [data-admin="v2"] .ac-plainset[disabled] .ac-select, [data-admin="v2"] .ac-plainset[disabled] .ac-textarea { opacity: 1; cursor: not-allowed; }
 [data-admin="v2"] .ac-banner--good i { color: var(--ac-good); }
 [data-admin="v2"] .ac-banner--flat { background: var(--ac-surface); border: 1px solid var(--ac-line); }
-[data-admin="v2"] .ac-bannertitle { font-size: var(--ac-t-sm); font-weight: 700; color: var(--ac-ink); }
-[data-admin="v2"] .ac-banner p { margin: 5px 0 0; }
+[data-admin="v2"] .ac-bannertitle { font-size: var(--ac-fs-meta); font-weight: 700; color: var(--ac-ink); }
+[data-admin="v2"] .ac-banner p { margin: var(--ac-sp-1) 0 0; }
 
 /* ── Pills ────────────────────────────────────────────────────────────────── */
 [data-admin="v2"] .ac-pill {
-  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px;
+  display: inline-flex; align-items: center; gap: var(--ac-sp-1); height: 22px; padding: 0 var(--ac-sp-2);
   border-radius: var(--ac-pill); background: var(--ac-chip); color: var(--ac-ink-3);
-  font-size: var(--ac-t-xs); font-weight: 800; white-space: nowrap;
+  font-size: var(--ac-fs-caption); font-weight: 700; white-space: nowrap;
 }
 [data-admin="v2"] .ac-pill--good { background: var(--ac-good-w); color: var(--ac-good); }
 [data-admin="v2"] .ac-pill--bad  { background: var(--ac-bad-w);  color: var(--ac-bad); }
 [data-admin="v2"] .ac-pill--warn { background: var(--ac-warn-w); color: var(--ac-warn); }
-[data-admin="v2"] .ac-pill--ink  { background: var(--ac-ink); color: #fff; }
+[data-admin="v2"] .ac-pill--ink  { background: var(--ac-ink); color: var(--ac-on-ink); }
 [data-admin="v2"] .ac-pill--accent { background: var(--ac-accent); color: var(--ac-ink); }
 [data-admin="v2"] .ac-tag {
-  display: inline-flex; align-items: center; height: 18px; padding: 0 6px;
+  display: inline-flex; align-items: center; height: 18px; padding: 0 var(--ac-sp-2);
   border-radius: var(--ac-r-sm); background: var(--ac-chip); color: var(--ac-ink-3);
-  /* 10px, the floor of the console's own scale (the eyebrow), not 9.5px:
-     nothing in the design package is set below 10px. */
-  font-size: var(--ac-t-xs); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+  /* The caption floor, and the one label tracking every tracked cap uses. */
+  font-size: var(--ac-fs-caption); font-weight: 700; letter-spacing: var(--ac-track-label); text-transform: uppercase;
 }
 
 /* ── Tables. The design's rows are flex, not <tr>, because several columns are
       two-line cells. Real data needs a real table for a screen reader, so this
       is a <table> that renders like the mock. ─────────────────────────────── */
 [data-admin="v2"] .ac-tablewrap { overflow-x: auto; }
-[data-admin="v2"] .ac-table { width: 100%; border-collapse: collapse; font-size: var(--ac-t-base); }
+/* Every figure in a table is tabular, so a column of money lines up digit
+   under digit whatever the cell's alignment. */
+[data-admin="v2"] .ac-table { width: 100%; border-collapse: collapse; font-size: var(--ac-fs-body); font-variant-numeric: tabular-nums; }
 [data-admin="v2"] .ac-table th {
-  text-align: left; padding: 10px 16px; background: var(--ac-sunken);
+  text-align: left; padding: var(--ac-sp-2) var(--ac-sp-4); background: var(--ac-sunken);
   border-bottom: 1px solid var(--ac-line);
-  font-size: var(--ac-t-xs); font-weight: 800; letter-spacing: 0.1em;
+  font-size: var(--ac-fs-caption); font-weight: 700; letter-spacing: var(--ac-track-label);
   text-transform: uppercase; color: var(--ac-ink-4); white-space: nowrap;
 }
+/* A figure's column heading sits over the figures, not over the gap beside
+   them (a th has no .ac-num of its own; this keeps the pair aligned). */
+[data-admin="v2"] .ac-table th.ac-num { text-align: right; }
 [data-admin="v2"] .ac-table td {
-  padding: var(--ac-row-y) 16px; border-bottom: 1px solid var(--ac-line);
+  padding: var(--ac-row-y) var(--ac-sp-4); border-bottom: 1px solid var(--ac-line);
   vertical-align: middle;
 }
 [data-admin="v2"] .ac-table tbody tr:last-child td { border-bottom: 0; }
@@ -456,7 +508,7 @@
 [data-admin="v2"] .ac-table tbody tr.is-selected td { background: var(--ac-accent-w); }
 [data-admin="v2"] .ac-num, [data-admin="v2"] .ac-table .ac-num { text-align: right; font-variant-numeric: tabular-nums; }
 
-/* ── The table on a phone: a row becomes a card ─────────────────────────────
+/* ── The table on a phone: a row becomes a stacked block ─────────────────────
    The console is desktop-first and the frame says so, but a table that scrolls
    sideways hides most of itself on a phone. MEASURED before this rule at
    390px: 23 of the 31 screens had a horizontally scrolling table, and the
@@ -486,13 +538,17 @@
   /* The header row is not hidden from the layout only — each cell now carries
      its own label, so repeating the header would say everything twice. */
   [data-admin="v2"] .ac-table thead { display: none; }
+  /* A stacked row is a HAIRLINE, not a card. Each one used to draw its own
+     border and radius inside the card already holding the table — MEASURED
+     249 boxes on 33 screens at 390, a page of frames inside frames (the design
+     system's "no card inside a card"). The card stays the only container; the
+     rows divide it, as `.p-row` does in the portals. */
   [data-admin="v2"] .ac-table tr {
-    border: 1px solid var(--ac-line-2); border-radius: var(--ac-r-lg);
-    padding: 6px 2px; margin: 0 0 10px; background: var(--ac-surface);
+    padding: var(--ac-sp-3) 0; border-bottom: 1px solid var(--ac-line);
   }
-  [data-admin="v2"] .ac-table tbody tr:last-child { margin-bottom: 0; }
+  [data-admin="v2"] .ac-table tbody tr:last-child { border-bottom: 0; }
   [data-admin="v2"] .ac-table td {
-    border-bottom: 0; padding: 6px 14px; text-align: left;
+    border-bottom: 0; padding: var(--ac-sp-1) var(--ac-sp-4); text-align: left;
   }
   /* The label sits BESIDE the value, not above it — the frame's own Look up
      panel does the same ("Stage", "Enrolment", "Balance" in a fixed left
@@ -514,8 +570,8 @@
      which column a value belongs to. */
   [data-admin="v2"] .ac-table td::before {
     content: attr(data-label); display: inline-block; min-width: 92px;
-    margin-right: 10px; vertical-align: baseline;
-    font-size: var(--ac-t-xs); font-weight: 800; letter-spacing: 0.1em;
+    margin-right: var(--ac-sp-2); vertical-align: baseline;
+    font-size: var(--ac-fs-caption); font-weight: 700; letter-spacing: var(--ac-track-label);
     text-transform: uppercase; color: var(--ac-ink-4);
   }
   /* ⚠️ …but only where the value is a single run. A cell holding a BLOCK —
@@ -533,7 +589,7 @@
   [data-admin="v2"] .ac-table td:has(> ul)::before,
   [data-admin="v2"] .ac-table td:has(> p)::before,
   [data-admin="v2"] .ac-table td:has(> table)::before {
-    display: block; min-width: 0; margin: 0 0 3px;
+    display: block; min-width: 0; margin: 0 0 var(--ac-sp-1);
   }
   /* A cell whose column has no name of its own — an actions column, the second
      half of a spanned header — would otherwise print an empty label box. */
@@ -541,23 +597,21 @@
   /* A figure right-aligned in a column reads as centred nonsense in a card. */
   [data-admin="v2"] .ac-table .ac-num { text-align: left; }
   [data-admin="v2"] .ac-table tbody tr:hover td { background: transparent; }
-  [data-admin="v2"] .ac-table tbody tr.is-selected {
-    border-color: var(--ac-accent); background: var(--ac-accent-w);
-  }
+  [data-admin="v2"] .ac-table tbody tr.is-selected { background: var(--ac-accent-w); }
   [data-admin="v2"] .ac-table tbody tr.is-selected td { background: transparent; }
 }
-[data-admin="v2"] .ac-mono { font-family: var(--ac-mono); font-size: var(--ac-t-sm); }
+[data-admin="v2"] .ac-mono { font-family: var(--ac-mono); font-size: var(--ac-fs-meta); }
 [data-admin="v2"] .ac-strong { font-weight: 700; }
-[data-admin="v2"] .ac-sub { font-size: var(--ac-t-sm); color: var(--ac-ink-4); margin-top: 3px; line-height: 1.5; font-variant-numeric: tabular-nums; }
-[data-admin="v2"] .ac-empty { padding: 26px 16px; text-align: center; color: var(--ac-ink-4); font-size: var(--ac-t-base); }
-[data-admin="v2"] .ac-empty-t { font-size: var(--ac-t-base); font-weight: 700; color: var(--ac-ink); margin-bottom: 6px; }
+[data-admin="v2"] .ac-sub { font-size: var(--ac-fs-meta); color: var(--ac-ink-4); margin-top: var(--ac-sp-1); line-height: 1.5; font-variant-numeric: tabular-nums; }
+[data-admin="v2"] .ac-empty { padding: var(--ac-sp-6) var(--ac-sp-4); text-align: center; color: var(--ac-ink-4); font-size: var(--ac-fs-body); }
+[data-admin="v2"] .ac-empty-t { font-size: var(--ac-fs-body); font-weight: 700; color: var(--ac-ink); margin-bottom: var(--ac-sp-2); }
 
 /* ── Definition rows — the "label · value" list the design uses in every side
       panel. ──────────────────────────────────────────────────────────────── */
 [data-admin="v2"] .ac-defs { display: flex; flex-direction: column; }
 [data-admin="v2"] .ac-def {
-  display: flex; align-items: baseline; gap: 12px; padding: 9px 0;
-  border-bottom: 1px solid var(--ac-line); font-size: var(--ac-t-base);
+  display: flex; align-items: baseline; gap: var(--ac-sp-3); padding: var(--ac-sp-2) 0;
+  border-bottom: 1px solid var(--ac-line); font-size: var(--ac-fs-body);
 }
 [data-admin="v2"] .ac-def:last-child { border-bottom: 0; }
 [data-admin="v2"] .ac-def dt, [data-admin="v2"] .ac-def > :first-child { flex: 0 0 42%; color: var(--ac-ink-4); }
@@ -572,8 +626,8 @@
 [data-admin="v2"] .ac-meter--warn > span { background: var(--ac-warn); }
 
 /* A funnel/bar row: label, bar, figure. */
-[data-admin="v2"] .ac-bars { display: flex; flex-direction: column; gap: 10px; }
-[data-admin="v2"] .ac-bar { display: flex; align-items: center; gap: 12px; font-size: var(--ac-t-base); }
+[data-admin="v2"] .ac-bars { display: flex; flex-direction: column; gap: var(--ac-sp-2); }
+[data-admin="v2"] .ac-bar { display: flex; align-items: center; gap: var(--ac-sp-3); font-size: var(--ac-fs-body); }
 [data-admin="v2"] .ac-bar > :first-child { flex: 0 0 150px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-admin="v2"] .ac-bar .ac-meter { flex: 1; }
 [data-admin="v2"] .ac-bar > :last-child { flex: 0 0 74px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -582,118 +636,110 @@
       to the screen that resolves it, with an age on the right. ──────────── */
 [data-admin="v2"] .ac-queue { display: flex; flex-direction: column; }
 [data-admin="v2"] .ac-qitem {
-  display: flex; align-items: center; gap: 14px; width: 100%;
-  padding: 12px 16px; text-align: left; text-decoration: none; cursor: pointer;
+  display: flex; align-items: center; gap: var(--ac-sp-4); width: 100%;
+  padding: var(--ac-sp-3) var(--ac-sp-4); text-align: left; text-decoration: none; cursor: pointer;
   border: 0; border-bottom: 1px solid var(--ac-line); background: none;
   color: inherit; font-family: inherit;
 }
 [data-admin="v2"] .ac-qitem:last-child { border-bottom: 0; }
 [data-admin="v2"] .ac-qitem:hover { background: var(--ac-sunken); }
 [data-admin="v2"] .ac-qitem > div { flex: 1; min-width: 0; }
-[data-admin="v2"] .ac-qtitle { font-size: var(--ac-t-sm); font-weight: 700; }
-[data-admin="v2"] .ac-qwhy { font-size: var(--ac-t-sm); color: var(--ac-ink-4); margin-top: 3px; line-height: 1.5; }
-[data-admin="v2"] .ac-qage { flex: 0 0 auto; font-size: var(--ac-t-xs); font-weight: 800; color: var(--ac-ink-4); font-variant-numeric: tabular-nums; }
+[data-admin="v2"] .ac-qtitle { font-size: var(--ac-fs-meta); font-weight: 700; }
+[data-admin="v2"] .ac-qwhy { font-size: var(--ac-fs-meta); color: var(--ac-ink-4); margin-top: var(--ac-sp-1); line-height: 1.5; }
+[data-admin="v2"] .ac-qage { flex: 0 0 auto; font-size: var(--ac-fs-caption); font-weight: 700; color: var(--ac-ink-4); font-variant-numeric: tabular-nums; }
 [data-admin="v2"] .ac-qitem.is-blocking .ac-qage { color: var(--ac-bad); }
 
 /* ── Tabs / filter chips ─────────────────────────────────────────────────── */
+/* A row of filter pills sits on the page, not in a box of its own: a
+   bordered container round one line of controls was a card holding nothing
+   but buttons. Grouped by proximity instead. */
 [data-admin="v2"] .ac-tabs {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 10px 12px; background: var(--ac-surface);
-  border: 1px solid var(--ac-line); border-radius: var(--ac-r-xl);
+  display: flex; align-items: center; gap: var(--ac-sp-2); flex-wrap: wrap;
 }
 [data-admin="v2"] .ac-tab {
-  display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px;
+  display: inline-flex; align-items: center; gap: var(--ac-sp-2); height: 30px; padding: 0 var(--ac-sp-3);
   cursor: pointer; text-decoration: none; border: 1px solid transparent;
   border-radius: var(--ac-r); background: var(--ac-sunken); color: var(--ac-ink-2);
-  font-family: inherit; font-size: var(--ac-t-base); font-weight: 600; white-space: nowrap;
+  font-family: inherit; font-size: var(--ac-fs-body); font-weight: 600; white-space: nowrap;
 }
 [data-admin="v2"] .ac-tab:hover { border-color: var(--ac-line-3); color: var(--ac-ink); }
-[data-admin="v2"] .ac-tab[aria-current="true"], [data-admin="v2"] .ac-tab.is-on { background: var(--ac-ink); color: #fff; }
-[data-admin="v2"] .ac-tab .ac-tabn { font-weight: 800; font-variant-numeric: tabular-nums; }
-[data-admin="v2"] .ac-tabnote { margin-left: auto; font-size: var(--ac-t-sm); color: var(--ac-ink-4); }
+/* Filters mark the chosen one with aria-current="true", ac_parts() with
+   "page" (a part is a URL). The rule named only "true", so the current part
+   of a parted screen was never drawn as current. */
+[data-admin="v2"] .ac-tab[aria-current="true"], [data-admin="v2"] .ac-tab[aria-current="page"], [data-admin="v2"] .ac-tab.is-on { background: var(--ac-ink); color: var(--ac-on-ink); }
+[data-admin="v2"] .ac-tab .ac-tabn { font-weight: 700; font-variant-numeric: tabular-nums; }
+[data-admin="v2"] .ac-tabnote { margin-left: auto; font-size: var(--ac-fs-meta); color: var(--ac-ink-4); }
 
 /* ── Forms ───────────────────────────────────────────────────────────────── */
 [data-admin="v2"] .ac-field { display: block; min-width: 0; }
-[data-admin="v2"] .ac-label { display: block; font-size: var(--ac-t-sm); font-weight: 700; color: var(--ac-ink-2); margin-bottom: 7px; }
+[data-admin="v2"] .ac-label { display: block; font-size: var(--ac-fs-meta); font-weight: 700; color: var(--ac-ink-2); margin-bottom: var(--ac-sp-2); }
 [data-admin="v2"] .ac-input, [data-admin="v2"] .ac-select, [data-admin="v2"] .ac-textarea {
-  width: 100%; min-height: 38px; padding: 9px 12px;
+  width: 100%; min-height: 38px; padding: var(--ac-sp-2) var(--ac-sp-3);
   border: 1px solid var(--ac-line-4); border-radius: var(--ac-r-md);
   background: var(--ac-surface); color: var(--ac-ink);
-  font-family: inherit; font-size: var(--ac-t-base);
+  font-family: inherit; font-size: var(--ac-fs-body);
 }
 [data-admin="v2"] .ac-textarea { line-height: 1.6; resize: vertical; }
+/* A focused field keeps the ring every other control has, and its border
+   turns to the accent as well. It used to drop the outline for a 3px wash of
+   the accent at 9% — about 1.1:1 against white, so a keyboard user could not
+   see which field they were in. Inline errors: a field the server refused is
+   marked aria-invalid and painted in the bad tone, with its words beside it. */
+/* `:focus`, not `:focus-visible`, on a field: a text field matches both on a
+   click anyway, and in a date field Chrome moves focus to the picker button
+   inside it, where the host never matches :focus-visible and the ring
+   vanished on that one stop. */
 [data-admin="v2"] .ac-input:focus, [data-admin="v2"] .ac-select:focus, [data-admin="v2"] .ac-textarea:focus {
-  outline: 0; border-color: var(--ac-accent); box-shadow: 0 0 0 3px var(--ac-accent-w);
+  border-color: var(--ac-accent-d); outline: 2px solid var(--ac-accent-d); outline-offset: 1px;
 }
-[data-admin="v2"] .ac-hint { margin-top: 7px; font-size: var(--ac-t-sm); color: var(--ac-ink-4); line-height: 1.55; }
-[data-admin="v2"] .ac-grid { display: grid; gap: 12px; }
+[data-admin="v2"] [aria-invalid="true"] { border-color: var(--ac-bad); }
+[data-admin="v2"] .ac-error { margin-top: var(--ac-sp-2); font-size: var(--ac-fs-meta); color: var(--ac-bad); line-height: 1.5; }
+[data-admin="v2"] .ac-hint { margin-top: var(--ac-sp-2); font-size: var(--ac-fs-meta); color: var(--ac-ink-4); line-height: 1.55; }
+[data-admin="v2"] .ac-grid { display: grid; gap: var(--ac-sp-3); }
 [data-admin="v2"] .ac-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [data-admin="v2"] .ac-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-[data-admin="v2"] .ac-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-[data-admin="v2"] .ac-inline { display: flex; align-items: flex-end; gap: 9px; flex-wrap: wrap; }
+[data-admin="v2"] .ac-row { display: flex; align-items: center; gap: var(--ac-sp-2); flex-wrap: wrap; }
+[data-admin="v2"] .ac-inline { display: flex; align-items: flex-end; gap: var(--ac-sp-2); flex-wrap: wrap; }
 [data-admin="v2"] .ac-inline .ac-field { flex: 1 1 150px; }
 
 /* A toggle that is a real checkbox underneath. */
-[data-admin="v2"] .ac-toggle { display: flex; align-items: center; gap: 12px; }
+[data-admin="v2"] .ac-toggle { display: flex; align-items: center; gap: var(--ac-sp-3); }
 [data-admin="v2"] .ac-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
 [data-admin="v2"] .ac-switch {
   position: relative; flex: 0 0 auto; width: 44px; height: 26px;
   border-radius: var(--ac-pill); background: var(--ac-switch-off); cursor: pointer;
 }
+/* The knob MOVES by transform, not by `left` (a layout property, re-laid
+   out every frame), on the ease-out curve; the track's colour follows. */
+[data-admin="v2"] .ac-switch { transition: background-color var(--ac-dur-fast) var(--ac-ease-out); }
 [data-admin="v2"] .ac-switch::after {
   content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
-  border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(24, 32, 44, 0.3);
-  transition: left 120ms ease;
+  border-radius: 50%; background: var(--ac-surface); box-shadow: var(--ac-elev-2);
+  transition: transform var(--ac-dur-fast) var(--ac-ease-out);
 }
 [data-admin="v2"] .ac-toggle input:checked + .ac-switch { background: var(--ac-ink); }
-[data-admin="v2"] .ac-toggle input:checked + .ac-switch::after { left: 21px; box-shadow: none; }
-[data-admin="v2"] .ac-toggle input:focus-visible + .ac-switch { outline: 2px solid var(--ac-accent); outline-offset: 2px; }
+[data-admin="v2"] .ac-toggle input:checked + .ac-switch::after { transform: translateX(18px); }
+[data-admin="v2"] .ac-toggle input:focus-visible + .ac-switch { outline: 2px solid var(--ac-accent-d); outline-offset: 2px; }
 [data-admin="v2"] .ac-toggletext { flex: 1; min-width: 0; }
-[data-admin="v2"] .ac-toggletext > :first-child { font-size: var(--ac-t-sm); font-weight: 700; }
+[data-admin="v2"] .ac-toggletext > :first-child { font-size: var(--ac-fs-meta); font-weight: 700; }
 
 /* ── Timeline ────────────────────────────────────────────────────────────── */
 [data-admin="v2"] .ac-timeline { display: flex; flex-direction: column; }
-[data-admin="v2"] .ac-tl { display: flex; gap: 12px; }
+[data-admin="v2"] .ac-tl { display: flex; gap: var(--ac-sp-3); }
 [data-admin="v2"] .ac-tlmark { flex: 0 0 15px; display: flex; flex-direction: column; align-items: center; }
-[data-admin="v2"] .ac-tlmark i { width: 9px; height: 9px; border-radius: 50%; background: var(--ac-ink-5); margin-top: 5px; }
+[data-admin="v2"] .ac-tlmark i { width: 9px; height: 9px; border-radius: 50%; background: var(--ac-ink-5); margin-top: var(--ac-sp-1); }
 [data-admin="v2"] .ac-tl:first-child .ac-tlmark i { background: var(--ac-accent); }
 [data-admin="v2"] .ac-tlmark span { flex: 1; width: 1px; background: var(--ac-line-2); }
 [data-admin="v2"] .ac-tl:last-child .ac-tlmark span { display: none; }
-[data-admin="v2"] .ac-tlbody { flex: 1; min-width: 0; padding-bottom: 14px; }
-[data-admin="v2"] .ac-tlbody > :first-child { font-size: var(--ac-t-base); font-weight: 700; }
-
-/* ── Chips (competency tags, custom fields) ──────────────────────────────── */
-[data-admin="v2"] .ac-chips { display: flex; flex-wrap: wrap; gap: 7px; }
-[data-admin="v2"] .ac-chip {
-  display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px;
-  border-radius: var(--ac-r); background: var(--ac-ink); color: #fff;
-  font-size: var(--ac-t-sm); font-weight: 600;
-}
-[data-admin="v2"] .ac-chip--out {
-  background: var(--ac-surface); color: var(--ac-ink-4);
-  border: 1px dashed var(--ac-line-4);
-}
-
-/* ── Choice list — the design's "Decision" block: a stack of buttons each with
-      a title and the consequence underneath. ─────────────────────────────── */
-[data-admin="v2"] .ac-choices { display: flex; flex-direction: column; gap: 9px; }
-[data-admin="v2"] .ac-choice {
-  display: block; width: 100%; text-align: left; cursor: pointer; text-decoration: none;
-  padding: 12px 14px; border: 1px solid var(--ac-line-3); border-radius: var(--ac-r-lg);
-  background: var(--ac-surface); color: inherit; font-family: inherit;
-}
-[data-admin="v2"] .ac-choice:hover { border-color: var(--ac-ink); }
-[data-admin="v2"] .ac-choice > :first-child { font-size: var(--ac-t-sm); font-weight: 700; }
-[data-admin="v2"] .ac-choice > :last-child { font-size: var(--ac-t-sm); color: var(--ac-ink-4); margin-top: 4px; line-height: 1.55; }
-[data-admin="v2"] .ac-choice--danger { border-color: rgba(176, 32, 60, 0.30); }
-[data-admin="v2"] .ac-choice--danger > :first-child { color: var(--ac-bad); }
+[data-admin="v2"] .ac-tlbody { flex: 1; min-width: 0; padding-bottom: var(--ac-sp-4); }
+[data-admin="v2"] .ac-tlbody > :first-child { font-size: var(--ac-fs-body); font-weight: 700; }
 
 /* ── Avatar ──────────────────────────────────────────────────────────────── */
 [data-admin="v2"] .ac-avatar {
   flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--ac-chip); color: var(--ac-ink-3);
-  font-size: var(--ac-t-xs); font-weight: 800; letter-spacing: 0.02em;
+  font-size: var(--ac-fs-caption); font-weight: 700; letter-spacing: 0.02em;
 }
 
 /* ── Week grid (timetable) ───────────────────────────────────────────────── */
@@ -702,24 +748,26 @@
    900px week was clipped by its card — Wednesday to Sunday unreachable. */
 [data-admin="v2"] .ac-weekwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 [data-admin="v2"] .ac-week { min-width: 900px; display: grid; grid-template-columns: 62px repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--ac-line); }
-[data-admin="v2"] .ac-week > * { background: var(--ac-surface); min-height: 46px; padding: 6px; font-size: var(--ac-t-sm); }
-[data-admin="v2"] .ac-week .ac-wk-h { background: var(--ac-sunken); font-size: var(--ac-t-xs); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ac-ink-4); text-align: center; min-height: 30px; padding: 8px 4px; }
+[data-admin="v2"] .ac-week > * { background: var(--ac-surface); min-height: 46px; padding: var(--ac-sp-2); font-size: var(--ac-fs-meta); }
+[data-admin="v2"] .ac-week .ac-wk-h { background: var(--ac-sunken); font-size: var(--ac-fs-caption); font-weight: 700; letter-spacing: var(--ac-track-label); text-transform: uppercase; color: var(--ac-ink-4); text-align: center; min-height: 30px; padding: var(--ac-sp-2) var(--ac-sp-1); }
 [data-admin="v2"] .ac-week .ac-wk-t { background: var(--ac-sunken); font-variant-numeric: tabular-nums; color: var(--ac-ink-4); font-weight: 700; text-align: right; }
-[data-admin="v2"] .ac-wk-ev { display: block; border-radius: var(--ac-r-sm); background: var(--ac-accent-w); border-left: 3px solid var(--ac-accent); padding: 5px 7px; text-decoration: none; color: inherit; }
-[data-admin="v2"] .ac-wk-ev strong { display: block; font-size: var(--ac-t-sm); }
-[data-admin="v2"] .ac-wk-ev span { font-size: var(--ac-t-xs); color: var(--ac-ink-4); }
-[data-admin="v2"] .ac-wk-ev.is-clash { background: var(--ac-bad-w); border-left-color: var(--ac-bad); }
+/* An event is a tint with a FULL border, not a 3px bar down its left edge
+   (a bar on one side of a rounded box, which the design system bans). */
+[data-admin="v2"] .ac-wk-ev { display: block; border-radius: var(--ac-r-sm); background: var(--ac-accent-w); border: 1px solid rgba(226, 101, 15, 0.45); padding: var(--ac-sp-1) var(--ac-sp-2); text-decoration: none; color: inherit; }
+[data-admin="v2"] .ac-wk-ev strong { display: block; font-size: var(--ac-fs-meta); }
+[data-admin="v2"] .ac-wk-ev span { font-size: var(--ac-fs-caption); color: var(--ac-ink-4); }
+[data-admin="v2"] .ac-wk-ev.is-clash { background: var(--ac-bad-w); border-color: var(--ac-bad); }
 
 /* ── Utilities ────────────────────────────────────────────────────────────
    A deliberately short list. The rule at the top of this file is that markup
    carries classes and nothing else; these are what make that possible without
    inventing a component for every gap. Anything not expressible here belongs
    in a named component instead. ───────────────────────────────────────────── */
-[data-admin="v2"] .ac-mt    { margin-top: 12px; }
-[data-admin="v2"] .ac-mt-sm { margin-top: 10px; }
-[data-admin="v2"] .ac-mt-xs { margin-top: 5px; }
-[data-admin="v2"] .ac-mb    { margin-bottom: 14px; }
-[data-admin="v2"] .ac-mb-sm { margin-bottom: 9px; }
+[data-admin="v2"] .ac-mt    { margin-top: var(--ac-sp-3); }
+[data-admin="v2"] .ac-mt-sm { margin-top: var(--ac-sp-2); }
+[data-admin="v2"] .ac-mt-xs { margin-top: var(--ac-sp-1); }
+[data-admin="v2"] .ac-mb    { margin-bottom: var(--ac-sp-4); }
+[data-admin="v2"] .ac-mb-sm { margin-bottom: var(--ac-sp-2); }
 [data-admin="v2"] .ac-push  { margin-left: auto; }
 [data-admin="v2"] .ac-grow  { flex: 1; min-width: 0; }
 [data-admin="v2"] .ac-center { justify-content: center; }
@@ -727,16 +775,21 @@
 [data-admin="v2"] .ac-bad-text { color: var(--ac-bad); }
 
 /* The meta tier, used mid-sentence rather than as its own line. */
-[data-admin="v2"] .ac-subi { font-size: var(--ac-t-sm); color: var(--ac-ink-4); }
+[data-admin="v2"] .ac-subi { font-size: var(--ac-fs-meta); color: var(--ac-ink-4); }
 
 /* A big number inside a card body, smaller than a KPI tile's. */
 [data-admin="v2"] .ac-figure {
-  font-family: var(--ac-num); font-size: var(--ac-t-xl); line-height: 1;
+  font-family: var(--ac-num); font-size: var(--ac-fs-h1); line-height: 1;
   letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
 }
 
 /* The percentage that sits after a meter in a table cell. */
 [data-admin="v2"] .ac-pctfig { flex: 0 0 52px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* A meter column in a table (the cohort board's fill): wide enough to read
+   a proportion, never the widest column. */
+[data-admin="v2"] .ac-col-meter { width: 20%; min-width: 120px; }
+@media (max-width: 720px) { [data-admin="v2"] .ac-col-meter { width: auto; min-width: 0; } }
 
 /* A time column in a table: narrow, and never wraps. */
 [data-admin="v2"] .ac-col-time { width: 74px; white-space: nowrap; }
@@ -745,10 +798,10 @@
 [data-admin="v2"] .ac-w-xs { flex: 0 0 110px; }
 [data-admin="v2"] .ac-w-sm { flex: 0 0 150px; }
 [data-admin="v2"] .ac-w-md { flex: 0 0 190px; }
-[data-admin="v2"] .ac-input--sm, [data-admin="v2"] .ac-select--sm { min-height: 30px; padding: 5px 10px; font-size: var(--ac-t-sm); }
+[data-admin="v2"] .ac-input--sm, [data-admin="v2"] .ac-select--sm { min-height: 30px; padding: var(--ac-sp-1) var(--ac-sp-2); font-size: var(--ac-fs-meta); }
 /* Admissions → All applications (the admissions model): a plain stacked list, and one review item per block. */
-[data-admin="v2"] .ac-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: var(--ac-t-sm); }
-[data-admin="v2"] .ac-def-block { padding-bottom: 12px; border-bottom: 1px solid var(--ac-line, #E6DED2); }
+[data-admin="v2"] .ac-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ac-sp-2); font-size: var(--ac-fs-meta); }
+[data-admin="v2"] .ac-def-block { padding-bottom: var(--ac-sp-3); border-bottom: 1px solid var(--ac-line); }
 [data-admin="v2"] .ac-def-block:last-child { border-bottom: 0; padding-bottom: 0; }
 [data-admin="v2"] .ac-searchbox { width: min(230px, 100%); }
 
@@ -758,56 +811,57 @@
 /* ══ OVERLAYS ═══════════════════════════════════════════════════════════════ */
 [data-admin="v2"] .ac-overlay { position: fixed; inset: 0; z-index: 60; }
 [data-admin="v2"] .ac-overlay[hidden] { display: none; }
-[data-admin="v2"] .ac-scrim { position: absolute; inset: 0; background: rgba(15, 20, 28, 0.52); border: 0; width: 100%; cursor: default; }
+[data-admin="v2"] .ac-scrim { position: absolute; inset: 0; background: rgba(11, 11, 12, 0.48); border: 0; width: 100%; cursor: default; }
 
 [data-admin="v2"] .ac-palette {
   position: absolute; left: 50%; top: 76px; transform: translateX(-50%);
   width: min(660px, calc(100vw - 32px)); background: var(--ac-surface);
-  border-radius: var(--ac-r-xl); box-shadow: 0 30px 80px rgba(15, 20, 28, 0.38); overflow: hidden;
+  border-radius: var(--ac-r-xl); box-shadow: var(--ac-elev-overlay); overflow: hidden;
+  transform-origin: 50% 0;
 }
-[data-admin="v2"] .ac-palettehead { display: flex; align-items: center; gap: 11px; padding: 16px 18px; border-bottom: 1px solid var(--ac-line); }
-[data-admin="v2"] .ac-palettehead input { flex: 1; border: 0; background: none; font-family: inherit; font-size: var(--ac-t-md); color: var(--ac-ink); outline: none; }
+[data-admin="v2"] .ac-palettehead { display: flex; align-items: center; gap: var(--ac-sp-3); padding: var(--ac-sp-4) var(--ac-sp-4); border-bottom: 1px solid var(--ac-line); }
+[data-admin="v2"] .ac-palettehead input { flex: 1; border: 0; background: none; font-family: inherit; font-size: var(--ac-fs-control); color: var(--ac-ink); outline: none; }
 [data-admin="v2"] .ac-palettelist { max-height: 420px; overflow: auto; }
 [data-admin="v2"] .ac-palettegroup {
-  padding: 12px 18px 7px; font-size: var(--ac-t-xs); font-weight: 800; letter-spacing: 0.12em;
+  padding: var(--ac-sp-3) var(--ac-sp-4) var(--ac-sp-2); font-size: var(--ac-fs-caption); font-weight: 700; letter-spacing: var(--ac-track-label);
   text-transform: uppercase; color: var(--ac-ink-4); border-top: 1px solid var(--ac-line);
 }
 [data-admin="v2"] .ac-palettelist > .ac-palettegroup:first-child { border-top: 0; }
 [data-admin="v2"] .ac-presult {
-  display: flex; align-items: center; gap: 12px; width: 100%;
-  padding: 10px 18px; text-align: left; text-decoration: none; cursor: pointer;
-  border: 0; border-left: 3px solid transparent; background: none; color: inherit;
-  font-family: inherit; font-size: var(--ac-t-base);
+  display: flex; align-items: center; gap: var(--ac-sp-3); width: 100%;
+  padding: var(--ac-sp-2) var(--ac-sp-4); text-align: left; text-decoration: none; cursor: pointer;
+  border: 0; background: none; color: inherit;
+  font-family: inherit; font-size: var(--ac-fs-body);
 }
-[data-admin="v2"] .ac-presult i { flex: 0 0 16px; font-size: var(--ac-t-sm); color: var(--ac-ink-4); }
+[data-admin="v2"] .ac-presult i { flex: 0 0 16px; font-size: var(--ac-fs-meta); color: var(--ac-ink-4); }
 [data-admin="v2"] .ac-presult > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-admin="v2"] .ac-presult .ac-pmeta { flex: 0 0 auto; font-size: var(--ac-t-sm); color: var(--ac-ink-4); }
-[data-admin="v2"] .ac-presult.is-active { background: var(--ac-accent-w); border-left-color: var(--ac-accent); }
+[data-admin="v2"] .ac-presult .ac-pmeta { flex: 0 0 auto; font-size: var(--ac-fs-meta); color: var(--ac-ink-4); }
+/* The active result is a tint and an accent icon; it had a 3px side bar too. */
+[data-admin="v2"] .ac-presult.is-active { background: var(--ac-accent-w); }
 [data-admin="v2"] .ac-presult.is-active i { color: var(--ac-accent-d); }
-[data-admin="v2"] .ac-presult mark { background: rgba(226, 101, 15, 0.28); color: var(--ac-ink); padding: 0 1px; }
+[data-admin="v2"] .ac-presult mark { background: var(--ac-selection); color: var(--ac-ink); padding: 0 1px; }
 [data-admin="v2"] .ac-palettefoot {
-  display: flex; align-items: center; gap: 16px; padding: 11px 18px;
+  display: flex; align-items: center; gap: var(--ac-sp-4); padding: var(--ac-sp-3) var(--ac-sp-4);
   border-top: 1px solid var(--ac-line); background: var(--ac-sunken);
-  font-size: var(--ac-t-sm); color: var(--ac-ink-4); flex-wrap: wrap;
+  font-size: var(--ac-fs-meta); color: var(--ac-ink-4); flex-wrap: wrap;
 }
 [data-admin="v2"] .ac-palettefoot strong { color: var(--ac-ink-2); }
 
 [data-admin="v2"] .ac-drawer {
   position: absolute; right: 0; top: 0; bottom: 0;
   width: min(660px, 100vw); background: var(--ac-surface);
-  box-shadow: -24px 0 60px rgba(15, 20, 28, 0.28);
+  box-shadow: var(--ac-elev-overlay);
   overflow: auto; display: flex; flex-direction: column;
 }
 [data-admin="v2"] .ac-drawerhead {
-  position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; gap: 14px;
-  padding: 16px 22px; background: var(--ac-surface); border-bottom: 1px solid var(--ac-line-2);
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; gap: var(--ac-sp-4);
+  padding: var(--ac-sp-4) var(--ac-sp-6); background: var(--ac-surface); border-bottom: 1px solid var(--ac-line-2);
 }
-[data-admin="v2"] .ac-drawereyebrow { font-size: var(--ac-t-xs); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ac-ink-4); }
-[data-admin="v2"] .ac-drawertitle { font-size: var(--ac-t-lg); font-weight: 700; margin-top: 5px; }
-[data-admin="v2"] .ac-drawerbody { padding: 20px 22px; display: flex; flex-direction: column; gap: 20px; }
+[data-admin="v2"] .ac-drawertitle { font-size: var(--ac-fs-h2); font-weight: 700; margin-top: var(--ac-sp-1); }
+[data-admin="v2"] .ac-drawerbody { padding: var(--ac-sp-5) var(--ac-sp-6); display: flex; flex-direction: column; gap: var(--ac-sp-5); }
 [data-admin="v2"] .ac-drawerfoot {
-  position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  padding: 13px 22px; background: var(--ac-sunken); border-top: 1px solid var(--ac-line-2);
+  position: sticky; bottom: 0; display: flex; align-items: center; gap: var(--ac-sp-3); flex-wrap: wrap;
+  padding: var(--ac-sp-3) var(--ac-sp-6); background: var(--ac-sunken); border-top: 1px solid var(--ac-line-2);
 }
 
 /* ══ RESPONSIVE ═════════════════════════════════════════════════════════════
@@ -825,18 +879,22 @@
 @media (max-width: 900px) {
   [data-admin="v2"] .ac-rail {
     position: fixed; left: 0; top: 0; bottom: 0; z-index: 70; height: 100vh;
-    transform: translateX(-100%); transition: transform 160ms ease;
+    transform: translateX(-100%);
   }
   /* The shadow belongs to the OPEN drawer. Set on the closed one it bled 40px
      back into the viewport as a grey band down the left of every phone screen. */
-  [data-admin="v2"][data-nav="open"] .ac-rail { transform: none; box-shadow: 12px 0 40px rgba(9, 13, 19, 0.34); }
-  [data-admin="v2"] .ac-navscrim { position: fixed; inset: 0; z-index: 65; background: rgba(15, 20, 28, 0.46); border: 0; width: 100%; }
+  /* It slides in on the drawer curve and closes INSTANTLY — exit faster than
+     enter, and nobody waits to watch a menu leave. */
+  [data-admin="v2"][data-nav="open"] .ac-rail {
+    transform: none; box-shadow: var(--ac-elev-overlay);
+    transition: transform var(--ac-dur-sheet) var(--ac-ease-drawer);
+  }
+  [data-admin="v2"] .ac-navscrim { position: fixed; inset: 0; z-index: 65; background: rgba(11, 11, 12, 0.48); border: 0; width: 100%; }
   [data-admin="v2"] .ac-navscrim[hidden] { display: none; }
   [data-admin="v2"] .ac-hamburger { display: inline-flex; }
   [data-admin="v2"] .ac-search { min-width: 0; }
   [data-admin="v2"] .ac-grid--2, [data-admin="v2"] .ac-grid--3 { grid-template-columns: minmax(0, 1fr); }
-  [data-admin="v2"] .ac-scroll { padding: 16px 14px 48px; }
-  [data-admin="v2"] .ac-head h1 { font-size: var(--ac-t-xl); }
+  [data-admin="v2"] .ac-scroll { padding: var(--ac-sp-4) var(--ac-sp-4) var(--ac-sp-12); }
   [data-admin="v2"] .ac-hide-sm { display: none; }
 }
 @media (min-width: 901px) { [data-admin="v2"] .ac-hamburger { display: none; } }
@@ -871,18 +929,18 @@
 [data-admin="v2"] .ac-strip {
   /* Under the sticky top bar, not behind it: both used top:0, so had the strip
      ever stuck it would have slid underneath. */
-  position: sticky; top: var(--ac-topbar-h, 57px); z-index: 19;
-  margin: -22px -20px 20px; padding: 16px 20px 0;
+  position: sticky; top: var(--ac-topbar-h); z-index: 19;
+  margin: -24px -20px var(--ac-sp-5); padding: var(--ac-sp-4) var(--ac-sp-5) 0;
   background: var(--ac-app);
   border-bottom: 1px solid var(--ac-line);
 }
-[data-admin="v2"] .ac-strip-eyebrow {
-  display: block; margin-bottom: 8px;
-  font-size: var(--ac-t-xs); font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
-  color: var(--ac-ink-3);
-}
+/* The strip carries no area label above its tabs. It had one — the area's
+   name in tracked capitals over the section names and the page title, a
+   kicker above a heading, which the design system bans. The rail names the
+   area (highlighted), and the <nav>'s own aria-label still says "Finance
+   sections" to a screen reader. */
 [data-admin="v2"] .ac-strip-tabs {
-  display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none;
+  display: flex; gap: var(--ac-sp-5); overflow-x: auto; scrollbar-width: none;
 }
 [data-admin="v2"] .ac-strip-tabs::-webkit-scrollbar { display: none; }
 /* The edge with more sections beyond it fades (admin-console.js sets the
@@ -893,12 +951,12 @@
 [data-admin="v2"] .ac-strip-tabs.has-more-left.has-more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
 
 [data-admin="v2"] .ac-strip-tab {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--ac-sp-2);
   /* -1px so the active underline covers the container's own hairline rather
      than sitting a pixel above it. */
-  padding: 0 0 11px; margin-bottom: -1px;
+  padding: 0 0 var(--ac-sp-3); margin-bottom: -1px;
   border-bottom: 2px solid transparent;
-  color: var(--ac-ink-3); font-size: var(--ac-t-sm); font-weight: 500; text-decoration: none;
+  color: var(--ac-ink-3); font-size: var(--ac-fs-meta); font-weight: 500; text-decoration: none;
   white-space: nowrap; min-height: 34px;
 }
 [data-admin="v2"] .ac-strip-tab:hover { color: var(--ac-ink); }
@@ -910,12 +968,12 @@
    second thing to keep in step. */
 [data-admin="v2"] .ac-strip-count {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--ac-pill);
+  min-width: 18px; height: 18px; padding: 0 var(--ac-sp-1); border-radius: var(--ac-pill);
   background: var(--ac-chip); color: var(--ac-ink-3);
-  font-size: var(--ac-t-xs); font-weight: 800; font-variant-numeric: tabular-nums;
+  font-size: var(--ac-fs-caption); font-weight: 700; font-variant-numeric: tabular-nums;
 }
 [data-admin="v2"] .ac-strip-tab[aria-current="page"] .ac-strip-count {
-  background: var(--ac-ink); color: #fff;
+  background: var(--ac-ink); color: var(--ac-on-ink);
 }
 
 @media (max-width: 720px) {
@@ -923,15 +981,15 @@
      screen before the first thing anybody came to act on. Tiles only — a
      card grid that reuses .ac-kpis stays one per row. */
   [data-admin="v2"] .ac-kpis--tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
-  [data-admin="v2"] .ac-kpis--tiles > .ac-kpi { padding: 12px 13px; }
-  [data-admin="v2"] .ac-kpis--tiles .ac-kpi-v { font-size: var(--ac-t-xl); margin-top: 6px; }
+  [data-admin="v2"] .ac-kpis--tiles > .ac-kpi { padding: var(--ac-sp-3) var(--ac-sp-3); }
+  [data-admin="v2"] .ac-kpis--tiles .ac-kpi-v { margin-top: var(--ac-sp-1); }
   /* A card head's count and note wrap UNDER the title rather than squeezing it
      into a third of the width ("Needs a | 2 | Deduped —" in three columns). */
-  [data-admin="v2"] .ac-cardhead { flex-wrap: wrap; row-gap: 4px; }
+  [data-admin="v2"] .ac-cardhead { flex-wrap: wrap; row-gap: var(--ac-sp-1); }
   [data-admin="v2"] .ac-cardhead > .ac-cardmeta,
   [data-admin="v2"] .ac-cardhead > .ac-sub { flex: 1 1 100%; order: 3; }
-  [data-admin="v2"] .ac-strip { margin: -16px -14px 16px; padding: 12px 14px 0; }
-  [data-admin="v2"] .ac-strip-tabs { gap: 16px; }
+  [data-admin="v2"] .ac-strip { margin: -16px -16px var(--ac-sp-4); padding: var(--ac-sp-3) var(--ac-sp-4) 0; }
+  [data-admin="v2"] .ac-strip-tabs { gap: var(--ac-sp-4); }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -962,9 +1020,9 @@
   background: var(--ac-surface); border-bottom: 1px solid var(--ac-line);
 }
 [data-admin="v2"] .ap-top-id { flex: 1; min-width: 0; }
-[data-admin="v2"] .ap-top-name { font-size: var(--ac-t-md); font-weight: 700; line-height: 1.2; }
+[data-admin="v2"] .ap-top-name { font-size: var(--ac-fs-control); font-weight: 700; line-height: 1.2; }
 [data-admin="v2"] .ap-top-sub {
-  font-size: var(--ac-t-sm); color: var(--ac-ink-4); margin-top: 1px;
+  font-size: var(--ac-fs-meta); color: var(--ac-ink-4); margin-top: 1px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 [data-admin="v2"] .ap-top-desk {
@@ -973,10 +1031,10 @@
   min-width: 52px; min-height: 44px; padding: 0 10px;
   border: 1px solid var(--ac-line-3); border-radius: var(--ac-r-lg);
   background: var(--ac-surface); color: var(--ac-ink-3);
-  font-size: var(--ac-t-xs); font-weight: 800; letter-spacing: 0.06em;
+  font-size: var(--ac-fs-caption); font-weight: 800; letter-spacing: 0.06em;
   text-transform: uppercase; text-decoration: none;
 }
-[data-admin="v2"] .ap-top-desk i { font-size: var(--ac-t-base); }
+[data-admin="v2"] .ap-top-desk i { font-size: var(--ac-fs-body); }
 
 /* ── The scroll region. The bottom padding clears the tab bar AND the home
       indicator; without the safe-area term the last card sits under the bar
@@ -988,11 +1046,11 @@
 [data-admin="v2"] .ap-main:focus { outline: none; }
 
 [data-admin="v2"] .ap-h1 {
-  font-family: var(--ac-sans); font-size: var(--ac-t-xl); font-weight: 700;
+  font-family: var(--ac-sans); font-size: var(--ac-fs-h1); font-weight: 700;
   margin: 0 0 3px; line-height: 1.15; letter-spacing: -0.02em;
 }
 [data-admin="v2"] .ap-lede {
-  margin: 0 0 16px; font-size: var(--ac-t-base); color: var(--ac-ink-4); line-height: 1.55;
+  margin: 0 0 16px; font-size: var(--ac-fs-body); color: var(--ac-ink-4); line-height: 1.55;
 }
 [data-admin="v2"] .ap-stack { display: flex; flex-direction: column; gap: 14px; }
 
@@ -1003,13 +1061,13 @@
 [data-admin="v2"] .ap-stack > .ap-card { margin-bottom: 0; }
 [data-admin="v2"] .ap-card.is-bad { border: 1.5px solid var(--ac-bad); }
 [data-admin="v2"] .ap-card.is-picked { border: 1.5px solid var(--ac-accent); }
-[data-admin="v2"] .ap-card-t { font-size: var(--ac-t-md); font-weight: 700; margin: 8px 0 3px; }
-[data-admin="v2"] .ap-card-b { font-size: var(--ac-t-sm); line-height: 1.6; color: var(--ac-ink-2); margin: 0 0 14px; }
+[data-admin="v2"] .ap-card-t { font-size: var(--ac-fs-control); font-weight: 700; margin: 8px 0 3px; }
+[data-admin="v2"] .ap-card-b { font-size: var(--ac-fs-meta); line-height: 1.6; color: var(--ac-ink-2); margin: 0 0 14px; }
 [data-admin="v2"] .ap-empty { text-align: left; }
 [data-admin="v2"] .ap-empty .ap-card-b { margin-bottom: 0; }
 
 [data-admin="v2"] .ap-eyebrow {
-  font-size: var(--ac-t-xs); font-weight: 800; letter-spacing: 0.14em;
+  font-size: var(--ac-fs-caption); font-weight: 800; letter-spacing: 0.14em;
   text-transform: uppercase; color: var(--ac-ink-4); margin-bottom: 10px;
 }
 [data-admin="v2"] .ap-eyebrow.is-bad  { color: var(--ac-bad); }
@@ -1018,12 +1076,12 @@
 
 [data-admin="v2"] .ap-quiet {
   padding: 12px 14px; background: var(--ac-sunken); border-radius: var(--ac-r-lg);
-  font-size: var(--ac-t-base); color: var(--ac-ink-4); line-height: 1.6; margin: 0 0 14px;
+  font-size: var(--ac-fs-body); color: var(--ac-ink-4); line-height: 1.6; margin: 0 0 14px;
 }
 [data-admin="v2"] .ap-notice {
   margin: 14px 0 0; padding: 14px 16px; background: var(--ac-sunken);
   border: 1px solid var(--ac-line-2); border-radius: var(--ac-r-xl);
-  font-size: var(--ac-t-base); color: var(--ac-ink-4); line-height: 1.65;
+  font-size: var(--ac-fs-body); color: var(--ac-ink-4); line-height: 1.65;
 }
 
 /* ── Controls. 52px, because this is the one surface held in one hand while
@@ -1034,17 +1092,17 @@
   display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid var(--ac-line-3); border-radius: var(--ac-r-xl);
   background: var(--ac-surface); color: var(--ac-ink);
-  font-family: inherit; font-size: var(--ac-t-md); font-weight: 700;
+  font-family: inherit; font-size: var(--ac-fs-control); font-weight: 700;
   text-decoration: none; cursor: pointer; text-align: center;
 }
 [data-admin="v2"] .ap-btn--primary { border-color: var(--ac-ink); background: var(--ac-ink); color: #fff; }
-[data-admin="v2"] .ap-btn--sm { flex: 0 0 auto; min-height: 44px; font-size: var(--ac-t-base); padding: 0 14px; }
+[data-admin="v2"] .ap-btn--sm { flex: 0 0 auto; min-height: 44px; font-size: var(--ac-fs-body); padding: 0 14px; }
 [data-admin="v2"] .ap-btn:focus-visible,
-[data-admin="v2"] .ap-tab:focus-visible { outline: 2px solid var(--ac-accent); outline-offset: 2px; }
+[data-admin="v2"] .ap-tab:focus-visible { outline: 2px solid var(--ac-accent-d); outline-offset: 2px; }
 
 [data-admin="v2"] .ap-form { margin: 0; }
 [data-admin="v2"] .ap-label {
-  display: block; font-size: var(--ac-t-xs); font-weight: 800; letter-spacing: 0.1em;
+  display: block; font-size: var(--ac-fs-caption); font-weight: 800; letter-spacing: 0.1em;
   text-transform: uppercase; color: var(--ac-ink-4); margin: 0 0 6px;
 }
 /* ⚠️ 16px is a FLOOR on every control that takes text. Safari on iOS zooms
@@ -1054,7 +1112,7 @@
   width: 100%; box-sizing: border-box; padding: 11px 13px; margin: 0 0 12px;
   border: 1px solid var(--ac-line-3); border-radius: var(--ac-r-lg);
   background: var(--ac-surface); color: var(--ac-ink);
-  font-family: inherit; font-size: var(--ac-t-md); line-height: 1.5; resize: vertical;
+  font-family: inherit; font-size: var(--ac-fs-control); line-height: 1.5; resize: vertical;
 }
 
 /* ── Search ─────────────────────────────────────────────────────────────── */
@@ -1063,7 +1121,7 @@
   background: var(--ac-surface); border: 1.5px solid var(--ac-ink);
   border-radius: var(--ac-r-xl); min-height: 54px; margin-bottom: 14px;
 }
-[data-admin="v2"] .ap-search > i { color: var(--ac-ink-4); font-size: var(--ac-t-base); flex: 0 0 auto; }
+[data-admin="v2"] .ap-search > i { color: var(--ac-ink-4); font-size: var(--ac-fs-body); flex: 0 0 auto; }
 /* ⚠️ `align-self: stretch` is the accessibility fix, not the cosmetics.
    MEASURED: the input's own box was 258×20 inside a 54px strip, so the thing
    that looks like a 54px search field had a 20px tap target — a miss lands on
@@ -1072,25 +1130,25 @@
 [data-admin="v2"] .ap-search-in {
   flex: 1; min-width: 0; align-self: stretch; min-height: 44px;
   border: 0; background: none; outline: none;
-  font-family: inherit; font-size: var(--ac-t-md); color: var(--ac-ink);
+  font-family: inherit; font-size: var(--ac-fs-control); color: var(--ac-ink);
 }
 [data-admin="v2"] .ap-search-go {
   flex: 0 0 auto; min-height: 44px; padding: 0 14px; border: 0;
   border-radius: var(--ac-r-md); background: var(--ac-ink); color: #fff;
-  font-family: inherit; font-size: var(--ac-t-base); font-weight: 700; cursor: pointer;
+  font-family: inherit; font-size: var(--ac-fs-body); font-weight: 700; cursor: pointer;
 }
 
 /* ── A person ───────────────────────────────────────────────────────────── */
 [data-admin="v2"] .ap-who { display: flex; align-items: center; gap: 14px; }
 [data-admin="v2"] .ap-who-main { flex: 1; min-width: 0; }
-[data-admin="v2"] .ap-who-n { font-size: var(--ac-t-md); font-weight: 700; }
+[data-admin="v2"] .ap-who-n { font-size: var(--ac-fs-control); font-weight: 700; }
 [data-admin="v2"] .ap-who-s {
-  font-size: var(--ac-t-base); color: var(--ac-ink-4); margin-top: 2px;
+  font-size: var(--ac-fs-body); color: var(--ac-ink-4); margin-top: 2px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 [data-admin="v2"] .ap-facts { margin: 14px 0 0; display: flex; flex-direction: column; gap: 9px; }
-[data-admin="v2"] .ap-fact { display: flex; gap: 10px; font-size: var(--ac-t-sm); }
+[data-admin="v2"] .ap-fact { display: flex; gap: 10px; font-size: var(--ac-fs-meta); }
 [data-admin="v2"] .ap-fact dt { flex: 0 0 96px; color: var(--ac-ink-4); margin: 0; }
 [data-admin="v2"] .ap-fact dd { flex: 1; min-width: 0; margin: 0; font-weight: 600; }
 [data-admin="v2"] .ap-dim { color: var(--ac-ink-4); font-weight: 400; }
@@ -1105,12 +1163,12 @@
 }
 [data-admin="v2"] .ap-line:first-child { border-top: 0; }
 [data-admin="v2"] .ap-time {
-  font-family: var(--ac-num); font-size: var(--ac-t-lg); flex: 0 0 52px;
+  font-family: var(--ac-num); font-size: var(--ac-fs-h2); flex: 0 0 52px;
   font-variant-numeric: tabular-nums;
 }
 [data-admin="v2"] .ap-line-main { flex: 1; min-width: 0; }
-[data-admin="v2"] .ap-line-t { display: block; font-size: var(--ac-t-base); font-weight: 700; }
-[data-admin="v2"] .ap-line-s { display: block; font-size: var(--ac-t-base); color: var(--ac-ink-4); margin-top: 2px; }
+[data-admin="v2"] .ap-line-t { display: block; font-size: var(--ac-fs-body); font-weight: 700; }
+[data-admin="v2"] .ap-line-s { display: block; font-size: var(--ac-fs-body); color: var(--ac-ink-4); margin-top: 2px; }
 
 [data-admin="v2"] .ap-figs { display: flex; gap: 10px; margin-top: 12px; }
 [data-admin="v2"] .ap-fig {
@@ -1119,11 +1177,11 @@
 }
 [data-admin="v2"] .ap-fig.is-bad { background: var(--ac-bad-w); }
 [data-admin="v2"] .ap-fig-n {
-  display: block; font-family: var(--ac-num); font-size: var(--ac-t-xl); line-height: 1;
+  display: block; font-family: var(--ac-num); font-size: var(--ac-fs-h1); line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 [data-admin="v2"] .ap-fig.is-bad .ap-fig-n, [data-admin="v2"] .ap-fig.is-bad .ap-fig-l { color: var(--ac-bad); }
-[data-admin="v2"] .ap-fig-l { display: block; font-size: var(--ac-t-xs); color: var(--ac-ink-4); margin-top: 4px; }
+[data-admin="v2"] .ap-fig-l { display: block; font-size: var(--ac-fs-caption); color: var(--ac-ink-4); margin-top: 4px; }
 
 /* ── An assignable class ────────────────────────────────────────────────── */
 [data-admin="v2"] .ap-opt-form { margin: 0; }
@@ -1135,27 +1193,27 @@
 }
 [data-admin="v2"] .ap-opt.is-off { background: var(--ac-sunken); cursor: default; }
 [data-admin="v2"] .ap-opt-main { flex: 1; min-width: 0; }
-[data-admin="v2"] .ap-opt-t { display: block; font-size: var(--ac-t-md); font-weight: 700; }
-[data-admin="v2"] .ap-opt-s { display: block; font-size: var(--ac-t-base); color: var(--ac-ink-4); margin-top: 3px; }
+[data-admin="v2"] .ap-opt-t { display: block; font-size: var(--ac-fs-control); font-weight: 700; }
+[data-admin="v2"] .ap-opt-s { display: block; font-size: var(--ac-fs-body); color: var(--ac-ink-4); margin-top: 3px; }
 [data-admin="v2"] .ap-opt-s.is-bad { color: var(--ac-bad); font-weight: 600; }
 [data-admin="v2"] .ap-opt-cap { flex: 0 0 auto; text-align: right; }
-[data-admin="v2"] .ap-opt-n { display: block; font-size: var(--ac-t-base); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ac-good); }
-[data-admin="v2"] .ap-opt-l { display: block; font-size: var(--ac-t-xs); color: var(--ac-ink-4); margin-top: 2px; }
+[data-admin="v2"] .ap-opt-n { display: block; font-size: var(--ac-fs-body); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ac-good); }
+[data-admin="v2"] .ap-opt-l { display: block; font-size: var(--ac-fs-caption); color: var(--ac-ink-4); margin-top: 2px; }
 
 [data-admin="v2"] .ap-links { list-style: none; margin: 10px 0 0; padding: 0; }
 [data-admin="v2"] .ap-links li { border-top: 1px solid var(--ac-line); }
 [data-admin="v2"] .ap-links li:first-child { border-top: 0; }
 [data-admin="v2"] .ap-links a {
   display: flex; align-items: center; min-height: 52px;
-  font-size: var(--ac-t-md); font-weight: 600; color: var(--ac-ink); text-decoration: none;
+  font-size: var(--ac-fs-control); font-weight: 600; color: var(--ac-ink); text-decoration: none;
 }
-[data-admin="v2"] .ap-fails { margin: 10px 0 0; padding-left: 18px; font-size: var(--ac-t-sm); color: var(--ac-ink-4); line-height: 1.6; }
+[data-admin="v2"] .ap-fails { margin: 10px 0 0; padding-left: 18px; font-size: var(--ac-fs-meta); color: var(--ac-ink-4); line-height: 1.6; }
 
 /* ── Flash. An ERROR is assertive and does not time out; a success is a
       polite status. The same split the portals hold. ──────────────────────── */
 [data-admin="v2"] .ap-flash {
   display: flex; align-items: flex-start; gap: 10px; margin: 0 0 14px;
-  padding: 13px 15px; border-radius: var(--ac-r-xl); font-size: var(--ac-t-base); line-height: 1.5;
+  padding: 13px 15px; border-radius: var(--ac-r-xl); font-size: var(--ac-fs-body); line-height: 1.5;
 }
 [data-admin="v2"] .ap-flash.is-good { background: var(--ac-good-w); color: var(--ac-good); }
 [data-admin="v2"] .ap-flash.is-bad  { background: var(--ac-bad-w);  color: var(--ac-bad); }
@@ -1170,7 +1228,7 @@
 [data-admin="v2"] .ap-tab {
   flex: 1; min-height: 56px; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 4px; position: relative;
-  font-size: var(--ac-t-xs); font-weight: 500; color: var(--ac-ink-4);
+  font-size: var(--ac-fs-caption); font-weight: 500; color: var(--ac-ink-4);
   text-decoration: none; background: none; border: 0; font-family: inherit;
 }
 [data-admin="v2"] .ap-tab.is-on { color: var(--ac-ink); font-weight: 700; }
@@ -1180,7 +1238,7 @@
 }
 [data-admin="v2"] .ap-tab.is-on .ap-tab-mark { opacity: 1; }
 [data-admin="v2"] .ap-tab-ico { position: relative; }
-[data-admin="v2"] .ap-tab-ico i { font-size: var(--ac-t-lg); }
+[data-admin="v2"] .ap-tab-ico i { font-size: var(--ac-fs-h2); }
 [data-admin="v2"] .ap-tab-dot {
   position: absolute; top: -3px; right: -6px; width: 8px; height: 8px;
   border-radius: 50%; background: var(--ac-bad); border: 2px solid var(--ac-surface);
@@ -1195,7 +1253,7 @@
 
 /* A tick that is a statement somebody is signing ("I checked the money arrived"),
    so the sentence sits beside a full-size box rather than under a 13px one. */
-[data-admin="v2"] .ac-tick { display: flex; gap: 10px; align-items: flex-start; font-size: var(--ac-t-base); line-height: 1.45; color: var(--ac-ink); }
+[data-admin="v2"] .ac-tick { display: flex; gap: var(--ac-sp-2); align-items: flex-start; font-size: var(--ac-fs-body); line-height: 1.45; color: var(--ac-ink); }
 [data-admin="v2"] .ac-tick input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--ac-accent); }
 
 /* A row of filters sits on ONE line where it fits: a select is full-width by
@@ -1215,7 +1273,7 @@
 
 /* A member record is two columns on a desktop — who they are and what they
    lack — so a label and its value sit a column apart, not 1,100px apart. */
-[data-admin="v2"] .ac-memgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 36px; align-items: start; }
+[data-admin="v2"] .ac-memgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ac-sp-2) var(--ac-sp-8); align-items: start; }
 @media (max-width: 960px) { [data-admin="v2"] .ac-memgrid { grid-template-columns: minmax(0, 1fr); } }
 
 /* Space BETWEEN the sections of every screen. `.ac-screen` (gap 16px) was the
@@ -1224,18 +1282,18 @@
    Admissions, Cohorts, Access and Students. Set once here, on the column every
    screen renders into, rather than in 31 partials. The strip keeps its own
    bottom margin, so whatever follows it takes none. */
-[data-admin="v2"] .ac-scroll > * + * { margin-top: 16px; }
+[data-admin="v2"] .ac-scroll > * + * { margin-top: var(--ac-sp-4); }
 [data-admin="v2"] .ac-scroll > .ac-strip + * { margin-top: 0; }
 
 /* ── Lessons (api/modules/learning/lib/lessons.php): the curriculum screen's list and editor ── */
 /* Text for a screen reader only — the select-all column has no visible heading. */
 [data-admin="v2"] .ac-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-[data-admin="v2"] .ac-bulkbar { padding: 12px 16px; border-top: 1px solid var(--ac-line); align-items: flex-end; }
+[data-admin="v2"] .ac-bulkbar { padding: var(--ac-sp-3) var(--ac-sp-4); border-top: 1px solid var(--ac-line); align-items: flex-end; }
 [data-admin="v2"] .ac-bulkbar .ac-field { margin: 0; }
 /* One question in the editor: a fieldset, so its legend names the group to a screen reader. */
-[data-admin="v2"] .ac-qset { border: 1px solid var(--ac-line); border-radius: var(--ac-r-md); padding: 14px 16px 16px; margin: 0 0 14px; min-width: 0; }
-[data-admin="v2"] .ac-qset > legend { padding: 0 6px; }
-[data-admin="v2"] .ac-matrow { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--ac-line); }
+[data-admin="v2"] .ac-qset { border: 1px solid var(--ac-line); border-radius: var(--ac-r-md); padding: var(--ac-sp-4) var(--ac-sp-4) var(--ac-sp-4); margin: 0 0 var(--ac-sp-4); min-width: 0; }
+[data-admin="v2"] .ac-qset > legend { padding: 0 var(--ac-sp-2); }
+[data-admin="v2"] .ac-matrow { padding-bottom: var(--ac-sp-4); margin-bottom: var(--ac-sp-4); border-bottom: 1px solid var(--ac-line); }
 [data-admin="v2"] .ac-matrow:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
 
 /* ── Student management: People & access "Manage" panel ──
@@ -1244,20 +1302,20 @@
 /* ── end student management ── */
 
 /* ── Scheduling (Teaching → Timetable & rooms, 2026-11-23) ───────────────── */
-[data-admin="v2"] .ac-h3 { margin: 0 0 10px; font-size: var(--ac-t-base); font-weight: 800; color: var(--ac-ink); }
+[data-admin="v2"] .ac-h3 { margin: 0 0 var(--ac-sp-2); font-size: var(--ac-fs-body); font-weight: 700; color: var(--ac-ink); }
 [data-admin="v2"] .ac-week--named { grid-template-columns: 132px repeat(7, minmax(0, 1fr)); }
 [data-admin="v2"] .ac-week--named .ac-wk-t { text-align: left; overflow-wrap: anywhere; }
-[data-admin="v2"] .ac-wk-ev + .ac-wk-ev { margin-top: 4px; }
-[data-admin="v2"] .ac-wk-ev.is-off { opacity: 0.55; background: var(--ac-sunken); border-left-color: var(--ac-line-4); }
+[data-admin="v2"] .ac-wk-ev + .ac-wk-ev { margin-top: var(--ac-sp-1); }
+[data-admin="v2"] .ac-wk-ev.is-off { opacity: 0.55; background: var(--ac-sunken); border-color: var(--ac-line-4); }
 [data-admin="v2"] .ac-wk-ev.is-off strong { text-decoration: line-through; }
 [data-admin="v2"] .ac-wk-ev.is-sel { outline: 2px solid var(--ac-ink); outline-offset: 1px; }
-[data-admin="v2"] .ac-wk-ev:focus-visible { outline: 2px solid var(--ac-accent); outline-offset: 1px; }
-[data-admin="v2"] .ac-tt-days, [data-admin="v2"] .ac-tt-radios { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+[data-admin="v2"] .ac-wk-ev:focus-visible { outline: 2px solid var(--ac-accent-d); outline-offset: 1px; }
+[data-admin="v2"] .ac-tt-days, [data-admin="v2"] .ac-tt-radios { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--ac-sp-2) var(--ac-sp-4); }
 [data-admin="v2"] .ac-tt-days > legend, [data-admin="v2"] .ac-tt-radios > legend { width: 100%; padding: 0; }
-[data-admin="v2"] .ac-tt-radios { flex-direction: column; gap: 8px; }
-[data-admin="v2"] .ac-tt-suggest { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-[data-admin="v2"] .ac-tt-suggest > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px;
-  border: 1px solid var(--ac-line); border-radius: var(--ac-r-md); font-size: var(--ac-t-sm); }
+[data-admin="v2"] .ac-tt-radios { flex-direction: column; gap: var(--ac-sp-2); }
+[data-admin="v2"] .ac-tt-suggest { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ac-sp-2); }
+[data-admin="v2"] .ac-tt-suggest > li { display: flex; align-items: center; justify-content: space-between; gap: var(--ac-sp-3); padding: var(--ac-sp-2) var(--ac-sp-3);
+  border: 1px solid var(--ac-line); border-radius: var(--ac-r-md); font-size: var(--ac-fs-meta); }
 [data-admin="v2"] .ac-tt-suggest .ac-sub { display: block; }
 [data-admin="v2"] .ac-tt-agenda { display: none; }
 @media (max-width: 720px) {
@@ -1272,17 +1330,24 @@
    still submits its fields, which is what keeps a save from resetting the settings not shown. */
 [data-admin="v2"] .ac-cfg-group { border-top: 1px solid var(--ac-line); }
 [data-admin="v2"] .ac-cfg-group:first-of-type { border-top: 0; }
-[data-admin="v2"] .ac-cfg-group > summary { display: flex; align-items: baseline; gap: 10px; padding: 14px 0; cursor: pointer; list-style: none; }
+[data-admin="v2"] .ac-cfg-group > summary { display: flex; align-items: baseline; gap: var(--ac-sp-2); padding: var(--ac-sp-4) 0; cursor: pointer; list-style: none; }
 [data-admin="v2"] .ac-cfg-group > summary::-webkit-details-marker { display: none; }
-[data-admin="v2"] .ac-cfg-group > summary::before { content: '›'; display: inline-block; width: 12px; color: var(--ac-ink-4); transition: transform .15s; }
-[data-admin="v2"] .ac-cfg-group[open] > summary::before { transform: rotate(90deg); }
+/* The disclosure chevron is drawn, not a '›' character standing in for an
+   icon: two borders of a 6px square, turned. */
+[data-admin="v2"] .ac-cfg-group > summary::before {
+  content: ''; flex: 0 0 auto; width: 6px; height: 6px; margin: 0 var(--ac-sp-1);
+  border-right: 1.5px solid var(--ac-ink-4); border-bottom: 1.5px solid var(--ac-ink-4);
+  transform: translateY(-2px) rotate(-45deg);
+  transition: transform var(--ac-dur-fast) var(--ac-ease-out);
+}
+[data-admin="v2"] .ac-cfg-group[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 /* One column (Baymard: multi-column forms are skipped and misread), each field as wide as what it
    holds, the unit beside the number. Faithful's form rules check all three. */
-[data-admin="v2"] .ac-cfg-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; padding: 4px 0 26px 22px; max-width: 44rem; }
-[data-admin="v2"] .ac-cfg-row .ac-label { display: block; margin-bottom: 6px; }
-[data-admin="v2"] .ac-cfg-row .ac-hint { margin-top: 6px; max-width: 38rem; }
-[data-admin="v2"] .ac-affix { display: inline-flex; align-items: center; gap: 8px; }
-[data-admin="v2"] .ac-affix-unit { color: var(--ac-ink-3); font-size: var(--ac-t-base); }
+[data-admin="v2"] .ac-cfg-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ac-sp-6); padding: var(--ac-sp-1) 0 var(--ac-sp-6) var(--ac-sp-6); max-width: 44rem; }
+[data-admin="v2"] .ac-cfg-row .ac-label { display: block; margin-bottom: var(--ac-sp-2); }
+[data-admin="v2"] .ac-cfg-row .ac-hint { margin-top: var(--ac-sp-2); max-width: 38rem; }
+[data-admin="v2"] .ac-affix { display: inline-flex; align-items: center; gap: var(--ac-sp-2); }
+[data-admin="v2"] .ac-affix-unit { color: var(--ac-ink-3); font-size: var(--ac-fs-body); }
 [data-admin="v2"] .ac-w-num { width: 9rem; }
 [data-admin="v2"] .ac-w-short { width: 14rem; max-width: 100%; }
 [data-admin="v2"] .ac-w-text { width: 28rem; max-width: 100%; }
@@ -1294,19 +1359,28 @@
 /* On a phone, the sentences a person reads (notes, hints, card footers) are at least 15px. */
 @media (max-width: 720px) {
   [data-admin="v2"] .ac-note, [data-admin="v2"] .ac-hint, [data-admin="v2"] .ac-cardfoot,
-  [data-admin="v2"] .ac-head p, [data-admin="v2"] .ac-qwhy { font-size: 15px; }
+  [data-admin="v2"] .ac-head p, [data-admin="v2"] .ac-qwhy { font-size: var(--ac-fs-title); }
+  /* ⚠️ 16px is the FLOOR on a form control on a phone — Safari on iOS zooms
+     the page in below it and does not zoom back out. MEASURED before this:
+     261 console controls at 14px across the 36 screens at 390. Never "fixed"
+     with user-scalable=no (a 1.4.4 failure). Controls are also 44px tall here:
+     the desk's 32–38px is the wrong density for a thumb. */
+  [data-admin="v2"] .ac-input, [data-admin="v2"] .ac-select, [data-admin="v2"] .ac-textarea,
+  [data-admin="v2"] .ac-input--sm, [data-admin="v2"] .ac-select--sm { font-size: var(--ac-fs-control); min-height: 44px; }
+  [data-admin="v2"] .ac-btn { min-height: 44px; }
+  [data-admin="v2"] .ac-btn--icon { width: 44px; }
 }
 
 /* A form's fields, one under another: one column, a label tight to its own field and a clear
    gap to the next (the same rhythm as Settings, without its group indent). */
-[data-admin="v2"] .ac-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 44rem; }
-[data-admin="v2"] .ac-fields .ac-label { display: block; margin-bottom: 6px; }
-[data-admin="v2"] .ac-fields .ac-hint { margin-top: 6px; }
-[data-admin="v2"] .ac-disclose > form { margin-top: 18px; }
+[data-admin="v2"] .ac-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ac-sp-5); max-width: 44rem; }
+[data-admin="v2"] .ac-fields .ac-label { display: block; margin-bottom: var(--ac-sp-2); }
+[data-admin="v2"] .ac-fields .ac-hint { margin-top: var(--ac-sp-2); }
+[data-admin="v2"] .ac-disclose > form { margin-top: var(--ac-sp-4); }
 /* A row's actions: one line, right-aligned, wrapping rather than stacking at different heights. */
-[data-admin="v2"] .ac-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
+[data-admin="v2"] .ac-acts { display: flex; flex-wrap: wrap; gap: var(--ac-sp-2); justify-content: flex-end; align-items: center; }
 [data-admin="v2"] .ac-acts > form { margin: 0; }
-[data-admin="v2"] .ac-disclose > summary + form { margin-top: 18px; }
+[data-admin="v2"] .ac-disclose > summary + form { margin-top: var(--ac-sp-4); }
 
 /* The bulk bar waits for a tick (admin-console.js). A class, not [hidden]: the bar
    is a flex row, and an author display beats the UA's [hidden] rule. */
@@ -1314,31 +1388,31 @@
 
 /* Settings: an on/off setting is a row, words on the left and the switch on the right,
    as in the Control Room this console is modelled on. */
-[data-admin="v2"] .ac-cfg-row.is-switch { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+[data-admin="v2"] .ac-cfg-row.is-switch { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ac-sp-6); }
 [data-admin="v2"] .ac-cfg-row.is-switch .ac-cfg-text { flex: 1 1 auto; min-width: 0; }
-[data-admin="v2"] .ac-cfg-row.is-switch .ac-toggle { flex: 0 0 auto; margin-top: 2px; }
+[data-admin="v2"] .ac-cfg-row.is-switch .ac-toggle { flex: 0 0 auto; margin-top: var(--ac-sp-1); }
 
 /* Filters as chips (ac_facet): "+ Status" opens a short list of links. A details element,
    so it opens with no script and Escape is the browser's. */
 [data-admin="v2"] .ac-facet { position: relative; display: inline-block; }
 [data-admin="v2"] .ac-facet-chip {
-  list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
-  min-height: 32px; padding: 0 12px; border: 1px dashed var(--ac-line-4); border-radius: var(--ac-pill);
-  font-size: var(--ac-t-sm); color: var(--ac-ink-3); background: var(--ac-surface); white-space: nowrap;
+  list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: var(--ac-sp-1);
+  min-height: 32px; padding: 0 var(--ac-sp-3); border: 1px dashed var(--ac-line-4); border-radius: var(--ac-pill);
+  font-size: var(--ac-fs-meta); color: var(--ac-ink-3); background: var(--ac-surface); white-space: nowrap;
 }
 [data-admin="v2"] .ac-facet-chip::-webkit-details-marker { display: none; }
 [data-admin="v2"] .ac-facet-chip:hover { border-color: var(--ac-ink-5); color: var(--ac-ink); }
 [data-admin="v2"] .ac-facet.is-on .ac-facet-chip { border-style: solid; border-color: var(--ac-line-4); color: var(--ac-ink); background: var(--ac-sunken); }
-[data-admin="v2"] .ac-facet-chip:focus-visible { outline: 2px solid var(--ac-accent); outline-offset: 2px; }
+[data-admin="v2"] .ac-facet-chip:focus-visible { outline: 2px solid var(--ac-accent-d); outline-offset: 2px; }
 [data-admin="v2"] .ac-facet-menu {
-  position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; min-width: 14rem;
-  display: grid; padding: 6px; background: var(--ac-surface); border: 1px solid var(--ac-line-2);
-  border-radius: var(--ac-r-lg); box-shadow: 0 16px 40px rgba(11, 11, 12, 0.10);
+  position: absolute; z-index: 20; top: calc(100% + 8px); left: 0; min-width: 14rem;
+  display: grid; padding: var(--ac-sp-2); background: var(--ac-surface); border: 1px solid var(--ac-line-2);
+  border-radius: var(--ac-r-lg); box-shadow: var(--ac-elev-3); transform-origin: 0 0;
 }
 [data-admin="v2"] .ac-facet-opt {
-  display: flex; justify-content: space-between; gap: 16px; padding: 8px 10px; border-radius: var(--ac-r);
-  font-size: var(--ac-t-sm); color: var(--ac-ink-2); text-decoration: none;
+  display: flex; justify-content: space-between; gap: var(--ac-sp-4); padding: var(--ac-sp-2) var(--ac-sp-2); border-radius: var(--ac-r);
+  font-size: var(--ac-fs-meta); color: var(--ac-ink-2); text-decoration: none;
 }
 [data-admin="v2"] .ac-facet-opt:hover, [data-admin="v2"] .ac-facet-opt:focus-visible { background: var(--ac-sunken); color: var(--ac-ink); }
 [data-admin="v2"] .ac-facet-opt[aria-current="true"] { font-weight: 700; color: var(--ac-ink); }
-[data-admin="v2"] .ac-facet-clear { border-top: 1px solid var(--ac-line); border-radius: 0 0 var(--ac-r) var(--ac-r); margin-top: 4px; color: var(--ac-ink-4); }
+[data-admin="v2"] .ac-facet-clear { border-top: 1px solid var(--ac-line); border-radius: 0 0 var(--ac-r) var(--ac-r); margin-top: var(--ac-sp-1); color: var(--ac-ink-4); }
