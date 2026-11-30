@@ -150,7 +150,7 @@ foreach ($nav as $g) {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&amp;family=Cormorant+Garamond:wght@600;700&amp;family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" referrerpolicy="no-referrer">
-<link rel="stylesheet" href="/assets/css/admin-v2.css?v=2026.11.30g">
+<link rel="stylesheet" href="/assets/css/admin-v2.css?v=2026.11.30h">
 </head>
 <body>
 <a class="ac-skip" href="#ac-main">Skip to the screen</a>
@@ -277,7 +277,11 @@ foreach ($nav as $g) {
         </nav>
       <?php endif; ?>
 
-      <?php if ($flashOk !== null): ?>
+      <?php /* The Applications inbox says what happened in a toast at the foot of the
+               screen (what was done, to whom, and who was told), as NGG's inbox does;
+               an error stays a banner here, where it cannot be missed. */
+        $flashToast = $screen === 'admissions' && (string) ($d['type'] ?? '') === 'all'; ?>
+      <?php if ($flashOk !== null && !$flashToast): ?>
         <?php ac_banner('good', 'fa-circle-check', '<strong>' . ac_h($flashOk) . '</strong>'); ?>
       <?php endif; ?>
       <?php if ($flashErr !== null): ?>
@@ -430,6 +434,6 @@ window.MAM_CONSOLE = {
   csrf: <?= json_encode($MAM_CONSOLE_CSRF) ?>
 };
 </script>
-<script src="/assets/js/admin-console.js?v=2026.11.30e"></script>
+<script src="/assets/js/admin-console.js?v=2026.11.30f"></script>
 </body>
 </html>

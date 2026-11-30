@@ -487,3 +487,84 @@ t_ok((int) $AD_va['needs_assessment'] === 1 && in_array((int) $AD_va['id'], arra
     && (int) (mam_adm_counts()['stage']['assess'] ?? 0) > 0, 'the Needs assessment filter lists it and counts it');
 t_ok(!str_contains($AD_all, "\$fv['timeline']") && str_contains($AD_all, '/status?ref='), '"What the family sees" is the sentence and a link to /status, not a second stage list');
 t_ok(!str_contains($AD_all, "'adm_copy_run'") && str_contains($AD_src('partials/admin-console/system.php'), "ac_form('adm_copy_run', 'system'"), 'the copy tool is on System health, not under the list');
+
+/* ── The triage inbox (2026-11-30): the owner found the Applications screen
+      "not clean". The read model and the structure the redesign rests on. ── */
+t_group('admissions decisions — the triage inbox: waiting time, order, the action bar');
+
+$AD_today = mam_session_today();
+$AD_ago = static fn(int $d) => date('Y-m-d H:i:s', strtotime($AD_today . " -$d days"));
+$AD_s = mam_adm_sla(['stage' => 'submitted', 'stage_at' => $AD_ago(12), 'submitted_at' => $AD_ago(12)], $AD_today);
+t_ok($AD_s['overdue'] && $AD_s['tone'] === 'bad' && $AD_s['days'] === 12, 'twelve days unread is overdue, toned bad');
+$AD_s = mam_adm_sla(['stage' => 'submitted', 'stage_at' => $AD_ago(0), 'submitted_at' => $AD_ago(0)], $AD_today);
+t_ok(!$AD_s['overdue'] && $AD_s['tone'] === '' && $AD_s['due'] !== null, 'a new application has a reply-by date and no tone');
+$AD_s = mam_adm_sla(['stage' => 'assessment', 'stage_at' => $AD_ago(11), 'submitted_at' => $AD_ago(20)], $AD_today);
+t_ok(!$AD_s['overdue'] && $AD_s['tone'] === 'warn', 'two thirds of the assessment allowance used reads warn (NGG: 66%)');
+t_ok(!mam_adm_sla(['stage' => 'closed', 'stage_at' => $AD_ago(90)], $AD_today)['open'] && mam_adm_sla(['stage' => 'closed', 'stage_at' => $AD_ago(90)], $AD_today)['tone'] === '', 'a closed application carries no waiting tone');
+t_ok(mam_adm_sla(['stage' => 'decision_made', 'stage_at' => $AD_ago(40)], $AD_today)['tone'] === '', 'a decision waiting on the family is not the office\'s overdue');
+
+$AD_rows = [];
+foreach ([[1, 'under_review', 3], [2, 'submitted', 12], [3, 'submitted', 1], [4, 'closed', 30], [5, 'under_review', 1]] as [$AD_i, $AD_st, $AD_d]) {
+    $AD_r = ['id' => $AD_i, 'stage' => $AD_st, 'stage_at' => $AD_ago($AD_d), 'submitted_at' => $AD_ago($AD_d), 'created_at' => $AD_ago($AD_d)];
+    $AD_r['sla'] = mam_adm_sla($AD_r, $AD_today);
+    $AD_rows[] = $AD_r;
+}
+$AD_g = mam_adm_triage($AD_rows);
+t_eq(array_column($AD_g, 'label'), ['Overdue', 'New', 'Waiting', 'Done'], 'triage cuts the list into Overdue · New · Waiting (and Done in a view that holds finished ones)');
+t_eq(array_column($AD_g[2]['rows'], 'id'), [1, 5], '…and the longest waiting comes first within a run');
+$AD_n = mam_adm_triage($AD_rows, 'newest');
+t_ok(count($AD_n) === 1 && $AD_n[0]['label'] === '' && (int) end($AD_n[0]['rows'])['id'] === 4 && in_array((int) $AD_n[0]['rows'][0]['id'], [3, 5], true), 'Newest is plain time, one run');
+t_eq(mam_adm_triage([], 'triage'), [], 'an empty view has no runs');
+
+$AD_ib = $AD_app(['email' => $AD_mail('inbox'), 'first_name' => 'Ina', 'last_name' => 'Box', 'dob' => '1991-04-04'],
+    ['pathway' => 'standard', 'discipline' => 'piano', 'level' => 'cert', 'photo_consent' => 1, 'media_consent' => 1]);
+$AD_na = mam_adm_next_actions($AD_ib);
+$AD_bar = mam_adm_action_bar($AD_na);
+t_eq($AD_bar['primary']['key'] ?? null, $AD_na['primary'], 'the primary button is the server\'s recommended move');
+t_ok(count($AD_bar['secondary']) <= 3 && !array_filter($AD_bar['secondary'], static fn($a) => !$a['enabled']), 'at most three secondary buttons, every one allowed');
+$AD_all3 = array_merge([$AD_bar['primary']['key']], array_column($AD_bar['secondary'], 'key'), array_column($AD_bar['more'], 'key'));
+sort($AD_all3); $AD_k = $AD_keys($AD_na); sort($AD_k);
+t_eq($AD_all3, $AD_k, 'every move the server lists is on the bar or in More, once — a refused one is never dropped');
+$AD_fake = ['primary' => null, 'actions' => [
+    ['key' => 'offer', 'label' => 'Make an offer', 'enabled' => false, 'recommended' => false, 'composer' => 'offer', 'blockers' => [['text' => 'x', 'fix' => null]]],
+    ['key' => 'withdraw', 'label' => 'Close as withdrawn', 'enabled' => true, 'recommended' => false, 'composer' => 'withdraw', 'blockers' => []],
+    ['key' => 'waitlist', 'label' => 'Put on the waiting list', 'enabled' => true, 'recommended' => false, 'composer' => 'waitlist', 'blockers' => []]]];
+$AD_fb = mam_adm_action_bar($AD_fake);
+t_ok($AD_fb['primary']['key'] === 'offer' && !$AD_fb['primary']['enabled'], 'with nothing recommended the decision is still the primary, disabled, so its blocker is read first');
+t_eq(array_column($AD_fb['secondary'], 'key'), ['waitlist', 'withdraw'], 'secondary moves follow the decision order (waiting list before withdrawn)');
+t_ok(mam_adm_act_needs_form(['composer' => 'decline'], 'student') && !mam_adm_act_needs_form(['composer' => 'confirm'], 'student')
+    && mam_adm_act_needs_form(['composer' => 'enrol'], 'student') && !mam_adm_act_needs_form(['composer' => 'enrol'], 'summer'),
+    'a form opens only for a move that needs input (a year-round enrol needs its payment tick; a summer one does not)');
+t_ok(in_array('offer', MAM_CONSOLE_ADM_VIEWS, true) && isset(mam_adm_counts()['stage']['offer']), '"Offer out" is a view with its own count');
+t_ok(array_key_exists('applying_for', mam_adm_list(['q' => $AD_mail('inbox')])[0] ?? []), 'each row carries what it applies for, for the meta line');
+
+t_group('admissions decisions — the triage inbox: structure (one toolbar row, one action bar, readiness collapsed)');
+
+$AD_all = $AD_src('partials/admin-console/_admissions-all.php');
+$AD_dp  = $AD_src('partials/admin-console/_admissions-decide.php');
+$AD_cjs = $AD_src('assets/js/admin-console.js');
+t_eq(substr_count($AD_all, 'class="ac-toolbar'), 1, 'the inbox draws ONE toolbar row (kind, Show, chips, search)');
+t_ok(str_contains($AD_all, '$kindSeg()') && str_contains($AD_all, 'class="ac-facet ac-showmenu') && str_contains($AD_all, "'due' => 'overdue'"),
+    '…holding the kind control, the Show menu and the "N overdue" chip in place of the five-day banner');
+t_ok(!str_contains($AD_src('partials/admin-console/admissions.php'), 'past the five-day promise'), 'the prose banner about the five-day promise is gone');
+t_ok(str_contains($AD_all, "\$A['groups']") && str_contains($AD_all, 'ac-inbox-wait') && str_contains($AD_all, "\$sla['tone']"), 'the list is drawn in triage runs, each row\'s waiting time toned');
+t_ok(str_contains($AD_dp, 'class="ac-actbar"') && str_contains($AD_dp, 'mam_adm_action_bar($na)') && !str_contains($AD_dp, 'ac-dec-act'),
+    'the moves are ONE action bar, not a card per move');
+t_ok(str_contains($AD_dp, 'class="ac-pop ac-actmore') && str_contains($AD_dp, 'ac-pop-off') && str_contains($AD_dp, 'ac-dec-blockers'), 'the rest are in More, and a refused one there still says why');
+t_ok(str_contains($AD_dp, 'ac-ready-done') && str_contains($AD_dp, " ready</span>") && str_contains($AD_dp, "in_array(\$it['state'], ['todo', 'wait'], true)"),
+    'readiness is one line ("N of M ready"), only the open items shown, the done ones behind a disclosure');
+t_ok(str_contains($AD_dp, 'class="ac-act-panel"') && !preg_match('/class="ac-act-panel[^"]*"[^>]*\sopen[\s>]/', $AD_dp), 'a move\'s panel is closed until its button opens it');
+t_ok(str_contains($AD_dp, 'mam_adm_act_needs_form($a, $kind)'), '…and only a move that needs input has one');
+foreach (['The server decides which moves are open', 'Never in bulk: each family gets its own reason', 'One stage machine for every kind', 'Tick applications at the same stage'] as $AD_gone) {
+    t_ok(!str_contains($AD_all . $AD_dp, $AD_gone), "the explanatory paragraph \"$AD_gone…\" is gone");
+}
+t_ok(str_contains($AD_all, 'Show all <?= count($hist)') && str_contains($AD_all, '$histLine($hist[0])'), 'history shows its last entry and the rest on request');
+t_ok(str_contains($AD_all, 'data-adm-bulk') && str_contains($AD_all, "\$bulk['actions']"), 'the bulk bar offers only the server\'s moves valid for every selected application');
+t_ok(str_contains($AD_all, 'role="dialog" aria-modal="true"') && str_contains($AD_all, 'id="ac-keys"'), 'the ? overlay is a dialog');
+$AD_kd = substr($AD_cjs, (int) strpos($AD_cjs, "var inbox = document.querySelector('[data-adm-inbox]')"));
+t_ok((bool) preg_match("/if \(e\.metaKey \|\| e\.ctrlKey \|\| e\.altKey \|\| typingIn\(e\.target\)\) return;[\s\S]*e\.key === '\?'[\s\S]*e\.key === 'j'/", $AD_kd),
+    'the inbox keys return before ?, j, k, x, s or 1–3 while somebody is typing');
+t_ok(str_contains($AD_cjs, "function typingIn(t)") && str_contains($AD_cjs, "t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'"), '…where typing means a text field, a text area, a select or editable content');
+t_ok(str_contains($AD_cjs, "keys.addEventListener('keydown'") && str_contains($AD_cjs, "e.key !== 'Tab'"), 'the overlay traps Tab and gives focus back on close');
+t_ok(str_contains($AD_all, 'data-ac-toast') && str_contains($AD_src('admin/console.php'), '$flashToast'), 'a move ends in a toast naming who and what happened');
+t_ok(str_contains($AD_all, '$keep = static fn(array $extra = []) => array_filter(array_merge('), 'a filter link lays its value OVER the page\'s (array_merge) — with `+` the Show menu, sort and overdue links kept the old value');

@@ -165,3 +165,15 @@ foreach (['admissions', '_admissions-all', '_admissions-summer', '_admissions-sc
     if (!str_contains((string) file_get_contents($CD_root . '/partials/admin-console/' . $CD_p . '.php'), 'ac_meta1(')) $CD_m1[] = $CD_p;
 }
 t_eq($CD_m1, [], 'every master-detail list writes its meta line with ac_meta1()');
+
+t_group('console design system — the Applications inbox (2026-11-30)');
+
+t_ok((bool) preg_match('/\.ac-inbox-bar \{ flex-wrap: wrap;/', $CD_con), 'the inbox toolbar is one row that wraps only where the width runs out');
+t_ok((bool) preg_match('/\.ac-act-panel:not\(:target\) \{ display: none; \}/', $CD_con) && (bool) preg_match('/\.ac-js \.ac-act-panel:not\(\.is-open\) \{ display: none; \}/', $CD_con),
+    'a move\'s panel opens by its #anchor with no script, by its button with one');
+t_ok((bool) preg_match('/\.ac-inbox-detail \.ac-actbar \{\s*position: sticky; bottom: 0;[^}]*env\(safe-area-inset-bottom\)/s', $CD_con), 'on a phone the action bar stays at the bottom, above the safe area');
+t_ok((bool) preg_match('/@media \(max-width: 1180px\) \{[^@]*\.ac-inbox\.is-detail > \.ac-inbox-listcol \{ display: none; \}/s', $CD_con), 'below 1181px the open application is its own view, with a link back');
+t_ok((bool) preg_match('/\.ac-step-label \{ position: absolute; width: 1px;/', $CD_con), 'the stepper is dots on a line, each name kept for a screen reader');
+t_ok((bool) preg_match('/\.ac-toast \{[^}]*box-shadow: var\(--ac-elev-3\)/s', $CD_con) && str_contains($CD_con, '@starting-style'), 'the toast floats on the third depth step and rises in');
+t_ok((bool) preg_match('/\.ac-keys\[hidden\] \{ display: none; \}/', $CD_con) && (bool) preg_match('/\.ac-toast\[hidden\] \{ display: none; \}/', $CD_con), 'the overlay and the toast honour [hidden] against their own display');
+t_ok(!preg_match('/\sstyle="/', (string) file_get_contents($CD_root . '/partials/admin-console/_admissions-all.php') . (string) file_get_contents($CD_root . '/partials/admin-console/_admissions-decide.php')), 'the inbox and the decision carry no style attribute');

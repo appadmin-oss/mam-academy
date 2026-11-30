@@ -2340,6 +2340,32 @@ The rules that are easy to "simplify":
   only stage display and a FINAL stage is drawn done (enrolled) or `outcome`
   (closed), never current. The copy tool lives on System health.
 
+### The triage inbox (2026-11-30 — `test_admissions_decisions.php`, `test_console_design_system.php`)
+
+The Applications screen (`_admissions-all.php` + `_admissions-decide.php`)
+redrawn as an inbox after NGG's (`cr-core.jsx` crInboxSla/Sort/Groups,
+`cr-tab-inbox.jsx`). Presentation only: every move is still `mam_adm_next_actions`
+→ `adm_act`. Screenshots and before/after measures: `/home/user/ux/admissions-inbox/`.
+
+- **Read-model additions, all pure:** `mam_adm_sla($h)` (waiting days, due,
+  overdue, tone — the stepper's rules from the header alone), `mam_adm_triage()`
+  (Overdue · New · Waiting · Done; Newest/Oldest one run), `mam_adm_action_bar()`
+  (primary = the recommended move, else the decision even when refused; ≤3
+  allowed secondaries in `MAM_ADM_BAR_ORDER`; the rest — refused ones LISTED —
+  in More), `mam_adm_act_needs_form()`. `mam_adm_list` carries `applying_for`
+  and an `offer` view ("Offer out"); `?due=overdue` and `?sort=` on the provider.
+- ⚠️ **`$keep()` merges with `array_merge`, never `+`.** `+` keeps the LEFT value,
+  so every Show/sort/overdue link silently kept the current filter — measured in
+  the browser, pinned by a test.
+- **Works without JS:** rows are links, moves are forms, a move's panel shows by
+  `:target`; `admin-console.js` adds `.ac-js` on `<html>`, opens panels by button,
+  refreshes the bulk bar by fetching the same GET (`sel[]`), clears the toast,
+  and the keys. Row ticks belong to `#admSel` by `form=`, so their `change`
+  bubbles through the LIST, not the form — listen there.
+- The flash on this screen is a toast (`$flashToast` in `console.php`); an error
+  stays a banner. The record screens (Year-round/Summer/Scholars/Faculty) get the
+  same action bar inside their own "Decide" card (`ac_adm_decide(..., $bare=false)`).
+
 ### Loose ends (2026-11-29)
 
 - **"Today" in a test is the LAGOS day.** Six portal assertions failed from

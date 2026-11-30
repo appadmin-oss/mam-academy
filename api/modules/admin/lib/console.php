@@ -775,7 +775,7 @@ function mam_console_admissions_query(array $q): array {
     $stage = $type === 'assess' ? 'assess'
         : (['' => 'open', 'review' => 'under_review', 'in_review' => 'under_review', 'waitlisted' => 'waitlist', 'accepted' => 'decision_made',
             'offered' => 'decision_made', 'paid' => 'unfinished', 'cancelled' => 'closed', 'expired' => 'closed', 'other' => 'all'][$st]
-           ?? (in_array($st, array_merge(MAM_ADM_STAGES, ['open', 'all', 'waitlist', 'unfinished', 'unreleased', 'assess']), true) ? $st : 'open'));
+           ?? (in_array($st, array_merge(MAM_ADM_STAGES, MAM_CONSOLE_ADM_VIEWS), true) ? $st : 'open'));
     return ['type' => 'all', 'kind' => $kind, 'stage' => $stage] + array_diff_key($q, ['type' => 1, 'kind' => 1, 'stage' => 1]);
 }
 
@@ -784,6 +784,21 @@ function mam_console_admissions_kind_now(array $d): string {
     $type = (string) ($d['type'] ?? '');
     if ($type === 'all') return (string) ($d['all']['kind'] ?? '');
     return ['summer' => 'summer', 'scholarship' => 'scholarship'][$type] ?? 'student';
+}
+
+/** The Applications list's stage views beside the model's own stages (mam_adm_list). */
+const MAM_CONSOLE_ADM_VIEWS = ['open', 'all', 'waitlist', 'unfinished', 'unreleased', 'offer', 'assess'];
+
+/** How many open applications are past the promise for their stage (the "N overdue" chip), for one kind or all. */
+function mam_console_adm_overdue(string $kind = ''): int {
+    $w = "stage IN ('submitted','under_review','assessment','offer_accepted')";
+    $a = [];
+    if ($kind !== '') { $w .= ' AND kind = ?'; $a[] = $kind; }
+    $n = 0;
+    foreach (mam_db_all("SELECT id, stage, stage_at, submitted_at, created_at FROM admission_applications WHERE $w", $a) as $r) {
+        if (mam_adm_sla($r)['overdue']) $n++;
+    }
+    return $n;
 }
 
 function mam_console_admissions(array $q = []): array {
@@ -838,19 +853,36 @@ function mam_console_admissions(array $q = []): array {
         // One list across every way in, from the admissions model. Every write
         // posts to the adm_* handlers in admin/index.php (admission-model.php).
         $kind = (string) ($q['kind'] ?? '');
+        $kind = in_array($kind, MAM_ADM_KINDS, true) ? $kind : '';
         $astage = (string) ($q['stage'] ?? 'open');
+        $astage = in_array($astage, array_merge(MAM_ADM_STAGES, MAM_CONSOLE_ADM_VIEWS), true) ? $astage : 'open';
+        // The triage inbox (2026-11-30): sorted Overdue · New · Waiting by default,
+        // each row's waiting time toned against its stage's promise (mam_adm_sla),
+        // and "N overdue" a filter of its own (?due=overdue, over the open list).
+        $sort = in_array((string) ($q['sort'] ?? ''), ['newest', 'oldest'], true) ? (string) $q['sort'] : 'triage';
+        $due = (string) ($q['due'] ?? '') === 'overdue';
+        $rows = mam_console_try('adm.all.rows', fn() => mam_adm_list(['kind' => $kind, 'stage' => $due ? 'open' : $astage, 'q' => $search]), []);
+        foreach ($rows as &$r) $r['sla'] = mam_adm_sla($r);
+        unset($r);
+        if ($due) $rows = array_values(array_filter($rows, static fn($r) => $r['sla']['overdue']));
         $base['all'] = [
-            'kind' => in_array($kind, MAM_ADM_KINDS, true) ? $kind : '',
-            'stage' => in_array($astage, array_merge(MAM_ADM_STAGES, ['open', 'all', 'waitlist', 'unfinished', 'unreleased', 'assess']), true) ? $astage : 'open',
+            'kind' => $kind,
+            'stage' => $astage,
+            'sort' => $sort,
+            'due' => $due ? 'overdue' : '',
+            'overdue' => mam_console_try('adm.all.overdue', fn() => mam_console_adm_overdue($kind), 0),
             'counts' => $base['adm_counts'],
-            'rows' => mam_console_try('adm.all.rows', fn() => mam_adm_list(['kind' => $kind, 'stage' => $astage, 'q' => $search]), []),
+            'rows' => $rows,
+            'groups' => mam_adm_triage($rows, $sort),
             'detail' => null,
             'review' => mam_console_try('adm.all.review', fn() => mam_adm_review_list('open', 50), []),
             // Ticked rows (?sel[]=): the moves valid for EVERY one of them (admission-decide.php).
             'bulk' => !empty($q['sel']) && is_array($q['sel'])
                 ? mam_console_try('adm.all.bulk', fn() => mam_adm_bulk_actions(array_slice(array_map('intval', $q['sel']), 0, 200)), null) : null,
         ];
-        $aid = (int) ($q['app'] ?? 0) ?: (int) ($base['all']['rows'][0]['id'] ?? 0);
+        // With no record named, the card opens on the first row of the list as the
+        // office reads it — the top of the triage order, not the newest id.
+        $aid = (int) ($q['app'] ?? 0) ?: (int) ($base['all']['groups'][0]['rows'][0]['id'] ?? 0);
         if ($aid > 0) $base['all']['detail'] = mam_console_try('adm.all.card', fn() => mam_adm_card($aid), null);
         return $base;
     }

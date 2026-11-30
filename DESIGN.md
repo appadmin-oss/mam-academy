@@ -343,6 +343,22 @@ control scale and was not part of the pass.
   the switch knob moves by transform; the phone rail slides in on the
   drawer curve and closes instantly. ⌘K, filter menus, screen changes and
   lists do not animate. Reduced motion keeps colour and drops movement.
+- **The Applications inbox (2026-11-30).** The owner's "this admissions
+  page is not clean" was answered with NGG's inbox and standard inbox
+  practice: ONE toolbar row (kind segmented control, a Show menu, flag chips,
+  an "N overdue" chip in place of a prose banner, search); a list grouped
+  Overdue · New · Waiting with each row's waiting time toned against its
+  stage's promise (`mam_adm_sla`: neutral, warn at two thirds, bad past);
+  the open application as ONE card — header, a two-column summary with the
+  rest behind "More details", a dot stepper, readiness as "N of M ready"
+  with only the open items, and ONE action bar (`mam_adm_action_bar`: the
+  recommended move as the primary, three more, the rest in More, refused
+  moves listed there with their reason). A move opens a panel only when it
+  needs input; a toast says what happened and who was told. Keys j/k ·
+  Enter · x · 1–3 · s · ? (an overlay), never while typing. Below 1181px the
+  list and the application are two views; on a phone the action bar is
+  sticky above the safe area. Measured: the detail went from ~3,100px to
+  ~530–920px at 1440. Explanatory paragraphs moved into `title`s or out.
 - **Bans held.** No side bar (the rail's current area is a tint and a
   weight; a timetable event is a tint with a full border); no area eyebrow
   above the strip (the `<nav>`'s accessible name carries it); no card grid as

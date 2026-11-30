@@ -347,6 +347,115 @@ function mam_adm_stepper(array $h, ?array $d = null): array {
             'days' => $days, 'since' => $since, 'sla' => $final ? null : $sla, 'overdue' => $overdue && !$final, 'final' => $final];
 }
 
+/* ── The triage inbox (2026-11-30, the Applications screen) ───────────────── */
+
+/**
+ * How long an application has waited at its stage, against the promise for
+ * that stage — the inbox row's waiting time and tone, after NGG's crInboxSla:
+ * '' (fine), 'warn' at two thirds of the allowance, 'bad' once past it. The
+ * rules are the stepper's (mam_adm_stepper), read from the header alone so a
+ * 200-row list costs no extra query: the reply-by date while it is being read,
+ * MAM_ADM_STAGE_SLA for assessment and offer accepted. A decision waiting on
+ * the family, the waiting list and a final stage carry no tone.
+ */
+function mam_adm_sla(array $h, ?string $today = null): array {
+    $today = $today ?? mam_session_today();
+    $stage = (string) ($h['stage'] ?? '');
+    $since = substr((string) (($h['stage_at'] ?? '') ?: (($h['submitted_at'] ?? '') ?: ($h['created_at'] ?? ''))), 0, 10);
+    $days = $since !== '' ? max(0, (int) ((strtotime($today) - strtotime($since)) / 86400)) : 0;
+    $out = ['days' => $days, 'since' => $since, 'due' => null, 'overdue' => false, 'tone' => '',
+            'open' => !in_array($stage, ['enrolled', 'closed', 'draft'], true)];
+    if (!$out['open']) return $out;
+    if (in_array($stage, ['submitted', 'under_review'], true)) {
+        $start = substr((string) (($h['submitted_at'] ?? '') ?: (($h['created_at'] ?? '') ?: $today)), 0, 10);
+        $due = mam_adm_add_working_days($start, mam_adm_reply_days());
+        $over = $today > $due || ($stage === 'submitted' && $days > MAM_ADM_STAGE_SLA['submitted']);
+    } elseif (isset(MAM_ADM_STAGE_SLA[$stage])) {
+        $start = $since ?: $today;
+        $due = date('Y-m-d', strtotime($start . ' +' . MAM_ADM_STAGE_SLA[$stage] . ' days'));
+        $over = $days > MAM_ADM_STAGE_SLA[$stage];
+    } else {
+        return $out;
+    }
+    $span = max(1, (strtotime($due) - strtotime($start)) / 86400);
+    $used = (strtotime($today) - strtotime($start)) / 86400;
+    $out['due'] = $due;
+    $out['overdue'] = $over;
+    $out['tone'] = $over ? 'bad' : ($used >= $span * 0.66 ? 'warn' : '');
+    return $out;
+}
+
+/**
+ * Order the list and cut it into runs, as NGG's inbox does (crInboxSort /
+ * crInboxGroups). "triage" (the default) puts first what is costing somebody
+ * most — overdue, then new (nobody has started reading), then the longest
+ * waiting — and labels the runs Overdue · New · Waiting (a finished
+ * application, in the Enrolled, Closed or Everything views, is Done). "newest"
+ * and "oldest" are plain time, one run. Each row needs `sla` (mam_adm_sla).
+ * Empty runs are dropped.
+ */
+function mam_adm_triage(array $rows, string $sort = 'triage'): array {
+    $at = static fn(array $r) => (string) (($r['submitted_at'] ?? '') ?: ($r['created_at'] ?? ''));
+    if ($sort === 'newest' || $sort === 'oldest') {
+        usort($rows, static fn($a, $b) => $sort === 'newest' ? [$at($b), (int) $b['id']] <=> [$at($a), (int) $a['id']] : [$at($a), (int) $a['id']] <=> [$at($b), (int) $b['id']]);
+        return $rows ? [['key' => 'all', 'label' => '', 'rows' => $rows]] : [];
+    }
+    $run = static function (array $r): string {
+        if (empty($r['sla']['open'])) return 'done';
+        if (!empty($r['sla']['overdue'])) return 'overdue';
+        return (string) ($r['stage'] ?? '') === 'submitted' ? 'fresh' : 'waiting';
+    };
+    $rank = ['overdue' => 0, 'fresh' => 1, 'waiting' => 2, 'done' => 3];
+    usort($rows, static fn($a, $b) => [$rank[$run($a)], (string) ($a['sla']['since'] ?? ''), (int) $a['id']] <=> [$rank[$run($b)], (string) ($b['sla']['since'] ?? ''), (int) $b['id']]);
+    $g = [];
+    foreach ($rows as $r) $g[$run($r)][] = $r;
+    $out = [];
+    foreach (['overdue' => 'Overdue', 'fresh' => 'New', 'waiting' => 'Waiting', 'done' => 'Done'] as $k => $l) {
+        if (!empty($g[$k])) $out[] = ['key' => $k, 'label' => $l, 'rows' => $g[$k]];
+    }
+    return $out;
+}
+
+/** The order the action bar offers moves in after the primary: decisions first (NGG's 1 Accept · 2 Waitlist · 3 Reject), then the rest. */
+const MAM_ADM_BAR_ORDER = ['enrol', 'offer', 'approve', 'release', 'accept', 'waitlist', 'decline', 'assess', 'review', 'ask', 'duplicate', 'withdraw'];
+
+/**
+ * Split mam_adm_next_actions() into the card's action bar: ONE primary (the
+ * recommended move; with none, the decision this stage is heading for —
+ * enrol, offer or approve — even when it is refused, so its blocker is the
+ * first thing read), up to $n secondary buttons (allowed moves, in
+ * MAM_ADM_BAR_ORDER), and everything else for the More menu — allowed moves,
+ * then the refused ones, which stay LISTED with their reasons. Presentation
+ * only: what is allowed is still the server's answer, re-asked on submit.
+ */
+function mam_adm_action_bar(array $na, int $n = 3): array {
+    $by = [];
+    foreach ($na['actions'] as $a) $by[$a['key']] = $a;
+    $pos = array_flip(MAM_ADM_BAR_ORDER);
+    uasort($by, static fn($a, $b) => ($pos[$a['key']] ?? 99) <=> ($pos[$b['key']] ?? 99));
+    $primary = null;
+    if (!empty($na['primary']) && isset($by[$na['primary']])) {
+        $primary = $by[$na['primary']];
+    } else {
+        foreach (['enrol', 'offer', 'approve'] as $k) if (isset($by[$k])) { $primary = $by[$k]; break; }
+        if (!$primary) foreach ($by as $a) if ($a['enabled']) { $primary = $a; break; }
+    }
+    if ($primary) unset($by[$primary['key']]);
+    $secondary = [];
+    foreach ($by as $k => $a) {
+        if (count($secondary) >= $n) break;
+        if ($a['enabled']) { $secondary[] = $a; unset($by[$k]); }
+    }
+    $more = array_merge(array_values(array_filter($by, static fn($a) => $a['enabled'])), array_values(array_filter($by, static fn($a) => !$a['enabled'])));
+    return ['primary' => $primary, 'secondary' => $secondary, 'more' => $more];
+}
+
+/** Whether a move needs anything typed or chosen before it can go (else the button posts it at once). */
+function mam_adm_act_needs_form(array $a, string $kind): bool {
+    return in_array($a['composer'], ['offer', 'waitlist', 'decline', 'duplicate', 'withdraw', 'ask'], true)
+        || ($a['composer'] === 'enrol' && $kind === 'student');
+}
+
 /* ── The moves ───────────────────────────────────────────────────────────── */
 
 /** Who the family's letter goes to, in words. */

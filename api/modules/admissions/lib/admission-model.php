@@ -1507,6 +1507,9 @@ function mam_adm_list(array $f = []): array {
     elseif ($stage === 'unfinished') $w[] = "(h.stage = 'offer_accepted' OR (h.stage = 'decision_made' AND " . sprintf($cur, 'accepted_at') . " IS NOT NULL))";
     // Decided, not yet released to the family (decide ≠ release).
     elseif ($stage === 'unreleased') $w[] = sprintf($cur, 'held_at') . " IS NOT NULL AND " . sprintf($cur, 'released_at') . " IS NULL AND h.stage <> 'closed'";
+    // An offer out with the family: released (or never held), not answered yet.
+    elseif ($stage === 'offer') $w[] = "h.stage = 'decision_made' AND " . sprintf($cur, 'outcome') . " = 'offer' AND " . sprintf($cur, 'accepted_at') . " IS NULL AND ("
+        . sprintf($cur, 'held_at') . " IS NULL OR " . sprintf($cur, 'released_at') . " IS NOT NULL)";
     // A flag, not a stage: still open and the assessment has to place them.
     elseif ($stage === 'assess') $w[] = "h.stage NOT IN ('enrolled','closed') AND h.needs_assessment = 1";
     elseif (in_array($stage, MAM_ADM_STAGES, true)) { $w[] = 'h.stage = ?'; $a[] = $stage; }
@@ -1517,7 +1520,10 @@ function mam_adm_list(array $f = []): array {
         array_push($a, $like, $like, $like, $like, $like);
     }
     $limit = max(1, min(500, (int) ($f['limit'] ?? 200)));
-    $rows = mam_db_all('SELECT h.*, (SELECT outcome FROM admission_decisions d WHERE d.admission_id = h.id AND d.superseded_at IS NULL ORDER BY d.id DESC LIMIT 1) AS outcome
+    // `applying_for`: the first choice's course, or the instrument as written when it is not one (the inbox row's meta line).
+    $rows = mam_db_all('SELECT h.*, (SELECT outcome FROM admission_decisions d WHERE d.admission_id = h.id AND d.superseded_at IS NULL ORDER BY d.id DESC LIMIT 1) AS outcome,
+                               (SELECT COALESCE(c.name, ch.instrument_text) FROM application_choices ch LEFT JOIN courses c ON c.id = ch.course_id
+                                 WHERE ch.admission_id = h.id ORDER BY ch.choice_rank LIMIT 1) AS applying_for
                           FROM admission_applications h' . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY h.id DESC LIMIT ' . $limit, $a);
     foreach ($rows as &$r) {
         $r['stage_label'] = mam_adm_stage_label((string) $r['kind'], (string) $r['stage'], $r['closed_reason'] ?? null, $r['outcome'] ?? null);
@@ -1543,6 +1549,8 @@ function mam_adm_counts(): array {
     $s['waitlist'] = (int) (mam_db_row("SELECT COUNT(*) AS n FROM admission_applications h WHERE h.stage = 'decision_made' AND " . sprintf($cur, 'outcome') . " = 'waitlist'")['n'] ?? 0);
     $s['open'] = array_sum(array_diff_key($s, ['enrolled' => 1, 'closed' => 1, 'waitlist' => 1])) - $s['waitlist'];
     $s['unfinished'] = (int) (mam_db_row("SELECT COUNT(*) AS n FROM admission_applications h WHERE h.stage = 'offer_accepted' OR (h.stage = 'decision_made' AND " . sprintf($cur, 'accepted_at') . " IS NOT NULL)")['n'] ?? 0);
+    $s['offer'] = (int) (mam_db_row("SELECT COUNT(*) AS n FROM admission_applications h WHERE h.stage = 'decision_made' AND " . sprintf($cur, 'outcome') . " = 'offer' AND "
+        . sprintf($cur, 'accepted_at') . " IS NULL AND (" . sprintf($cur, 'held_at') . " IS NULL OR " . sprintf($cur, 'released_at') . " IS NOT NULL)")['n'] ?? 0);
     $s['assess'] = (int) (mam_db_row("SELECT COUNT(*) AS n FROM admission_applications WHERE stage NOT IN ('enrolled','closed') AND needs_assessment = 1")['n'] ?? 0);
     $s['unreleased'] = (int) (mam_db_row("SELECT COUNT(*) AS n FROM admission_applications h WHERE h.stage <> 'closed' AND " . sprintf($cur, 'held_at') . " IS NOT NULL AND " . sprintf($cur, 'released_at') . " IS NULL")['n'] ?? 0);
     return ['kind' => $k, 'stage' => $s, 'total' => array_sum($k)];

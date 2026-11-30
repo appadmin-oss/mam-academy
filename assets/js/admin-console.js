@@ -13,6 +13,9 @@
 
   var CFG = window.MAM_CONSOLE || { destinations: [], screen: '' };
   var root = document.documentElement;
+  /* The stylesheet's no-script fallbacks (a move's panel shown by its #anchor,
+     the "Show moves for the selected" button) switch off under this class. */
+  root.classList.add('ac-js');
 
   /* ── Preferences. A cookie, not a setting: one registrar's row density must
         not change another's console. Same-site, a year, no personal data. ─── */
@@ -343,7 +346,7 @@
   /* Filter chips (ac_facet) are <details>: they open with no script. This adds what a menu
      owes a keyboard and a pointer — Escape closes it and returns focus to the chip, a click
      outside closes it, and opening one closes any other. */
-  var facets = document.querySelectorAll('details.ac-facet');
+  var facets = document.querySelectorAll('details.ac-facet, details.ac-pop');
   Array.prototype.forEach.call(facets, function (d) {
     d.addEventListener('toggle', function () {
       if (d.open) Array.prototype.forEach.call(facets, function (o) { if (o !== d) o.open = false; });
@@ -377,7 +380,8 @@
      script the office writes the sentence; the server requires it either way. */
   Array.prototype.forEach.call(document.querySelectorAll('textarea[data-ac-sentence-target]'), function (ta) {
     var form = ta.form; if (!form) return;
-    var filled = '';
+    /* The server pre-drafts the first reason's sentence; that one is ours to replace too. */
+    var filled = ta.getAttribute('data-ac-filled') || '';
     form.addEventListener('change', function (e) {
       var r = e.target;
       if (!r || r.name !== 'reason_code' || !r.hasAttribute('data-ac-sentence')) return;
@@ -400,4 +404,167 @@
     all.addEventListener('change', function () { boxes().forEach(function (x) { x.checked = all.checked; }); sync(); });
     form.addEventListener('change', function (e) { if (e.target && e.target.name === name) sync(); });
   });
+
+  /* ── The Applications inbox (partials/admin-console/_admissions-all.php) ──
+     Everything here is enhancement over links and forms that already work:
+     a move's panel opens in place instead of by #anchor; the bulk bar follows
+     the ticks; a toast clears itself; and the keys — j/k to move, Enter to
+     open, x to select, 1–3 for the first moves, s to search, ? for the list —
+     which never fire while somebody is typing. */
+  function typingIn(t) {
+    if (!t) return false;
+    if (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true;
+    return t.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset)$/i.test(t.type || '');
+  }
+
+  /* Move panels: one open at a time, opened by any [data-ac-panel] that names it. */
+  var panelFrom = null;
+  function openPanel(id, from) {
+    var p = document.getElementById(id);
+    if (!p) return false;
+    if (!p.classList.contains('ac-act-panel')) {           // a fix that is not a panel: go to it
+      p.scrollIntoView({ block: 'center' });
+      var f0 = p.matches('details') ? p.querySelector('summary') : p.querySelector('button, a, input');
+      if (p.matches('details')) p.open = true;
+      if (f0) f0.focus();
+      return true;
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('.ac-act-panel.is-open'), function (o) { if (o !== p) o.classList.remove('is-open'); });
+    p.classList.add('is-open');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ac-panel]'), function (b) {
+      if (b.closest('.ac-actbar')) b.setAttribute('aria-expanded', String(b.getAttribute('data-ac-panel') === id));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('details.ac-pop[open]'), function (d) { d.open = false; });
+    panelFrom = from || null;
+    p.scrollIntoView({ block: 'nearest' });
+    var field = p.querySelector('input:not([type=hidden]):not([type=radio]):not([type=checkbox]), textarea, select, input[type=radio]:checked');
+    (field || p).focus({ preventScroll: true });
+    return true;
+  }
+  function closePanels() {
+    var open = document.querySelectorAll('.ac-act-panel.is-open');
+    if (!open.length) return false;
+    Array.prototype.forEach.call(open, function (o) { o.classList.remove('is-open'); });
+    Array.prototype.forEach.call(document.querySelectorAll('.ac-actbar [data-ac-panel]'), function (b) { b.setAttribute('aria-expanded', 'false'); });
+    if (panelFrom && document.contains(panelFrom)) panelFrom.focus();
+    panelFrom = null;
+    return true;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.ac-actbar [data-ac-panel]'), function (b) {
+    b.setAttribute('role', 'button'); b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', b.getAttribute('data-ac-panel'));
+  });
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-ac-panel], [data-ac-panel-close]');
+    if (!t) return;
+    if (t.hasAttribute('data-ac-panel-close')) { e.preventDefault(); closePanels(); return; }
+    var id = t.getAttribute('data-ac-panel');
+    var p = document.getElementById(id);
+    if (p && p.classList.contains('ac-act-panel') && p.classList.contains('is-open') && t.closest('.ac-actbar')) { e.preventDefault(); closePanels(); return; }
+    if (openPanel(id, t.closest('.ac-pop') ? null : t)) e.preventDefault();
+  });
+  if (/^#adm-act-/.test(location.hash)) openPanel(location.hash.slice(1), null);
+
+  /* The toast clears itself; an error is a banner and stays. */
+  Array.prototype.forEach.call(document.querySelectorAll('[data-ac-toast]'), function (t) {
+    var close = function () { t.hidden = true; };
+    var x = t.querySelector('[data-ac-toast-close]'); if (x) x.addEventListener('click', close);
+    var timer = setTimeout(close, 6000);
+    t.addEventListener('mouseenter', function () { clearTimeout(timer); });
+    t.addEventListener('focusin', function () { clearTimeout(timer); });
+  });
+
+  var inbox = document.querySelector('[data-adm-inbox]');
+  if (inbox) {
+    /* The bulk bar: the server says which moves are open for EVERY ticked row. */
+    var selForm = document.getElementById('admSel');
+    var bulkBar = inbox.querySelector('[data-adm-bulk]');
+    var bulkSeq = 0, bulkTimer = null;
+    var ticks = function () { return Array.prototype.filter.call(selForm ? selForm.elements : [], function (el) { return el.name === 'sel[]' && el.checked; }); };
+    var refreshBulk = function () {
+      if (!selForm || !bulkBar) return;
+      var n = ticks().length, mine = ++bulkSeq;
+      if (!n) { bulkBar.classList.add('is-idle'); bulkBar.innerHTML = ''; return; }
+      bulkBar.classList.remove('is-idle');
+      bulkBar.innerHTML = '<strong class="ac-inbox-bulkn">' + n + ' selected</strong><span class="ac-sub">Finding the moves open for all of them…</span>';
+      var q = new URLSearchParams(new FormData(selForm)).toString();
+      fetch(location.pathname + '?' + q, { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.text() : null; })
+        .then(function (html) {
+          if (mine !== bulkSeq || html == null) return;
+          var got = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-adm-bulk]');
+          if (got) bulkBar.innerHTML = got.innerHTML;
+        })
+        .catch(function () { /* the bar keeps its count; the pick button still works */ });
+    };
+    /* The boxes belong to the form by its id (form="admSel") but sit in the rows,
+       so their change bubbles through the list, not the form. */
+    inbox.addEventListener('change', function (e) {
+      if (!e.target || e.target.name !== 'sel[]') return;
+      clearTimeout(bulkTimer); bulkTimer = setTimeout(refreshBulk, 180);
+    });
+    if (bulkBar) bulkBar.addEventListener('click', function (e) {
+      if (!e.target.closest('[data-adm-bulk-clear]')) return;
+      e.preventDefault();
+      ticks().forEach(function (cb) { cb.checked = false; });
+      refreshBulk();
+    });
+
+    /* The ? overlay: a real dialog — focus in, Tab trapped, Escape out, focus back. */
+    var keys = document.getElementById('ac-keys'), keysFrom = null;
+    var keysBtn = inbox.querySelector('[data-ac-keys-open]');
+    if (keysBtn) keysBtn.hidden = false;
+    var openKeys = function () {
+      if (!keys || !keys.hidden) return;
+      keysFrom = document.activeElement; keys.hidden = false;
+      var c = keys.querySelector('[data-ac-keys-close]'); if (c) c.focus();
+    };
+    var closeKeys = function () {
+      if (!keys || keys.hidden) return false;
+      keys.hidden = true; if (keysFrom && keysFrom.focus) keysFrom.focus();
+      return true;
+    };
+    if (keysBtn) keysBtn.addEventListener('click', openKeys);
+    if (keys) {
+      keys.addEventListener('click', function (e) { if (e.target === keys || e.target.closest('[data-ac-keys-close]')) closeKeys(); });
+      keys.addEventListener('keydown', function (e) {
+        if (e.key !== 'Tab') return;
+        var f = keys.querySelectorAll('button:not([disabled]), a[href]');
+        if (!f.length) return;
+        if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+        else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+      });
+    }
+
+    var rows = function () { return Array.prototype.slice.call(inbox.querySelectorAll('[data-adm-row]')); };
+    var cursorRow = function () {
+      var r = rows();
+      var a = document.activeElement && document.activeElement.closest && document.activeElement.closest('[data-adm-row]');
+      return a || inbox.querySelector('[data-adm-row].is-selected') || null;
+    };
+    var moveCursor = function (d) {
+      var r = rows(); if (!r.length) return;
+      var c = cursorRow(), i = c ? r.indexOf(c) : -1;
+      var next = r[Math.max(0, Math.min(r.length - 1, i < 0 ? 0 : i + d))];
+      var link = next.querySelector('.ac-inbox-link');
+      if (link) { link.focus({ preventScroll: true }); next.scrollIntoView({ block: 'nearest' }); }
+    };
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { if (closeKeys() || closePanels()) e.preventDefault(); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey || typingIn(e.target)) return;
+      if (keys && !keys.hidden) return;
+      if (e.key === '?') { e.preventDefault(); openKeys(); return; }
+      if (e.key === 'j' || e.key === 'k') { e.preventDefault(); moveCursor(e.key === 'j' ? 1 : -1); return; }
+      if (e.key === 'x') {
+        var c = cursorRow(), cb = c && c.querySelector('.ac-inbox-tick');
+        if (cb) { e.preventDefault(); cb.checked = !cb.checked; cb.dispatchEvent(new Event('change', { bubbles: true })); }
+        return;
+      }
+      if (e.key === 's') { var sb = document.querySelector('[data-adm-search]'); if (sb) { e.preventDefault(); sb.focus(); sb.select(); } return; }
+      if (/^[1-3]$/.test(e.key)) {
+        var btn = document.querySelector('.ac-inbox-detail [data-ac-key="' + e.key + '"]');
+        if (btn && !btn.disabled) { e.preventDefault(); btn.click(); }
+      }
+    });
+  }
 })();

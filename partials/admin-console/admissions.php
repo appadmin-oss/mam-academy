@@ -10,15 +10,32 @@ $tc     = $d['types'] ?? [];
 <?php ac_head('Applications',
     'Year-round, summer and the MAM Scholars Initiative · '
     . ((int) ($tc['programme'] ?? 0) + (int) ($tc['summer'] ?? 0) + (int) ($tc['scholarship'] ?? 0)) . ' applications',
-    '<a class="ac-btn" href="' . ac_h(ac_url('admissions', ['type' => 'all', 'stage' => 'submitted'])) . '">Needs a first look</a>'
-    . '<a class="ac-btn" href="' . ac_h(ac_url('funnel')) . '">Where they stop</a>'); ?>
+    '<a class="ac-btn ac-btn--ghost" href="' . ac_h(ac_url('funnel')) . '">Where they stop</a>'); ?>
 
-<?php if ((int) ($d['stale'] ?? 0) > 0): ?>
-  <?php ac_banner('warn', 'fa-clock',
-    '<strong>' . (int) $d['stale'] . ' past the five-day promise.</strong> That is a staffing figure, not an '
-    . 'applicant-quality figure — the applicants have not got worse, the queue has got longer.',
-    '<a class="ac-btn ac-btn--sm" href="' . ac_h(ac_url('admissions', ['type' => 'all', 'stage' => 'submitted'])) . '">Open them</a>'); ?>
-<?php endif; ?>
+<?php
+  /* ONE kind control (2026-11-30): the admissions model's list, every way in,
+     as a segmented control. The old intake row (All applications · Year-round ·
+     Needs assessment · Summer · Scholars) filtered by kind a second time; its
+     addresses map onto this one (mam_console_admissions_query), and "Needs
+     assessment" — a flag, not a kind — is a chip beside the Show menu. The
+     inbox (_admissions-all.php) draws it in its one toolbar row; an old record
+     screen draws it above its own list. The five-day banner is the inbox's
+     "N overdue" chip now. */
+  $kindSeg = static function () use ($d, $type): void {
+      $kc = $d['adm_counts'] ?? ['kind' => [], 'total' => 0];
+      $kindNow = mam_console_admissions_kind_now($d);
+      $kindStage = $type === 'all' ? (string) ($d['all']['stage'] ?? 'open') : 'open'; ?>
+    <nav class="ac-seg ac-kindseg" aria-label="Kind">
+      <?php foreach (['' => 'All', 'student' => 'Year-round', 'summer' => 'Summer', 'scholarship' => 'Scholars', 'instructor' => 'Faculty'] as $k => $label):
+        $n = $k === '' ? (int) ($kc['total'] ?? 0) : (int) ($kc['kind'][$k] ?? 0); ?>
+        <a href="<?= ac_h(ac_url('admissions', array_filter(['type' => 'all', 'kind' => $k, 'stage' => $kindStage], static fn($v) => $v !== ''))) ?>"
+           <?= $kindNow === $k ? 'aria-current="true"' : '' ?>><?= ac_h($label) ?><span class="ac-segn"><?= $n ?></span></a>
+      <?php endforeach; ?>
+    </nav>
+  <?php };
+?>
+
+<?php if ($type === 'all'): include __DIR__ . '/_admissions-all.php'; return; endif; ?>
 
 <?php if ($type === '' || $type === 'assess'): ?>
 <div class="ac-toolbar">
@@ -44,22 +61,7 @@ $tc     = $d['types'] ?? [];
 <?php endif; ?>
 
 <div class="ac-toolbar">
-<div class="ac-tabs" aria-label="Kind">
-  <?php
-    /* ONE kind row (2026-11-30): the admissions model's list, every way in.
-       The old intake row (All applications · Year-round · Needs assessment ·
-       Summer · Scholars) filtered by kind a second time; its addresses map
-       onto this one (mam_console_admissions_query), and "Needs assessment" —
-       a flag, not a kind — is on the stage row. */
-    $kc = $d['adm_counts'] ?? ['kind' => [], 'total' => 0];
-    $kindNow = mam_console_admissions_kind_now($d);
-    $kindStage = $type === 'all' ? (string) ($d['all']['stage'] ?? 'open') : 'open';
-    foreach (['' => 'All applications', 'student' => 'Year-round', 'summer' => 'Summer', 'scholarship' => 'Scholars Initiative', 'instructor' => 'Faculty'] as $k => $label):
-      $n = $k === '' ? (int) ($kc['total'] ?? 0) : (int) ($kc['kind'][$k] ?? 0); ?>
-    <a class="ac-tab" href="<?= ac_h(ac_url('admissions', array_filter(['type' => 'all', 'kind' => $k, 'stage' => $kindStage], static fn($v) => $v !== ''))) ?>"
-       <?= $kindNow === $k ? 'aria-current="true"' : '' ?>><?= ac_h($label) ?><span class="ac-tabn"><?= $n ?></span></a>
-  <?php endforeach; ?>
-</div>
+  <?php $kindSeg(); ?>
   <?php if ($type === 'summer' || $type === 'scholarship'): ?>
     <form method="get" class="ac-searchform" role="search">
       <input type="hidden" name="v" value="admissions">
@@ -70,8 +72,6 @@ $tc     = $d['types'] ?? [];
     </form>
   <?php endif; ?>
 </div>
-
-<?php if ($type === 'all'): include __DIR__ . '/_admissions-all.php'; return; endif; ?>
 <?php if ($type === 'summer'): include __DIR__ . '/_admissions-summer.php'; return; endif; ?>
 <?php if ($type === 'scholarship'): include __DIR__ . '/_admissions-scholarship.php'; return; endif; ?>
 

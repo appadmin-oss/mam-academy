@@ -1,122 +1,218 @@
 <?php
 /**
- * The guided decision panel (admission-decide.php, schema v117) — drawn on
- * every admissions card: All applications, Year-round, Summer, the Scholars
+ * The guided decision (admission-decide.php, schema v117), drawn on every
+ * admissions card: the Applications inbox, Year-round, Summer, the Scholars
  * Initiative and Faculty. It replaced a "Move to: Choose the next step…"
- * select and a reason box.
+ * select; on 2026-11-30 its seven always-open move cards became ONE action
+ * bar, after NGG's inbox and the inbox practice it follows (one primary, a
+ * short row, the rest in a menu; a form only when a move needs input).
  *
  * The SERVER decides what is shown: the stepper, the readiness checklist and
- * the moves all come from mam_adm_next_actions(). This file only lays them
- * out: the recommended move first and open, the other allowed moves as
- * closed composers, the refused ones listed with their reason and where to
- * fix it. Every form posts `adm_act` (or a fix) to admin/index.php, which asks
- * the server again before doing anything.
+ * the moves all come from mam_adm_next_actions(), and mam_adm_action_bar()
+ * splits them into the primary (the recommended move), up to three secondary
+ * buttons and a More menu where the refused moves stay LISTED with their
+ * reasons. Every form posts `adm_act` (or a fix) to admin/index.php, which
+ * asks the server again before doing anything.
  *
- * ac_adm_decide($admId, $screen, $back, $self):
+ * ac_adm_decide($admId, $screen, $back, $self, $bare):
  *   $screen  the console screen the forms return to (admissions | faculty)
  *   $back    which list: all | year | summer | scholarship | faculty
  *   $self    the current page's params, for the "ask for a suggestion" link
+ *   $bare    true inside a card that already names the application (the
+ *            inbox); false draws its own "Decide" card (the record screens)
  */
 declare(strict_types=1);
 
-function ac_adm_decide(int $admId, string $screen, string $back, array $self = []): void {
+function ac_adm_decide(int $admId, string $screen, string $back, array $self = [], bool $bare = false): void {
     $na = mam_console_try('adm.decide.' . $admId, fn() => mam_adm_next_actions($admId), null);
     if (!$na) return;
     $h = mam_adm_get($admId);
     $kind = (string) $h['kind'];
     $hidden = ['adm' => $admId, '_back' => $back];
     $st = $na['stepper'];
-    $byKey = [];
-    foreach ($na['actions'] as $a) $byKey[$a['key']] = $a;
-    $fixHref = static fn(array $fix) => isset($fix['screen']) ? ac_url((string) $fix['screen'], (array) ($fix['params'] ?? [])) : '#adm-act-' . $admId . '-' . $fix['act'];
+    $bar = mam_adm_action_bar($na);
+    $pid = static fn(string $key) => 'adm-act-' . $admId . '-' . $key;
+    $fixLink = static function (?array $fix) use ($pid): string {
+        if (!$fix) return '';
+        if (isset($fix['screen'])) return '<a href="' . ac_h(ac_url((string) $fix['screen'], (array) ($fix['params'] ?? []))) . '">' . ac_h($fix['label']) . '</a>';
+        return '<a href="#' . ac_h($pid((string) $fix['act'])) . '" data-ac-panel="' . ac_h($pid((string) $fix['act'])) . '">' . ac_h($fix['label']) . '</a>';
+    };
+    if (!$bare) ac_card_open('Decide', !empty($st['final']) ? $st['label'] : $st['label'] . ' · ' . $st['days'] . ' day' . ($st['days'] === 1 ? '' : 's') . ' at this stage',
+        $st['overdue'] ? ac_pill('Overdue', 'bad') : '');
+    $cur = 0;
+    foreach ($st['steps'] as $i => $s) if ($s['state'] === 'current' || $s['state'] === 'outcome') $cur = $i + 1;
     ?>
-  <?php ac_card_open('Decide', !empty($st['final']) ? $st['label'] : $st['label'] . ' · ' . $st['days'] . ' day' . ($st['days'] === 1 ? '' : 's') . ' at this stage',
-      $st['overdue'] ? ac_pill('Overdue', 'bad') : ''); ?>
-    <div class="ac-cardbody ac-dec">
-      <ol class="ac-steps" aria-label="Stages of this application">
-        <?php foreach ($st['steps'] as $s): ?>
-          <li class="ac-step is-<?= ac_h($s['state']) ?>"<?= $s['state'] === 'current' ? ' aria-current="step"' : '' ?>>
-            <span class="ac-step-dot" aria-hidden="true"><?php if ($s['state'] === 'done'): ?><i class="fa-solid fa-check"></i><?php elseif ($s['state'] === 'outcome'): ?><i class="fa-solid fa-xmark"></i><?php endif; ?></span>
-            <span class="ac-step-label"><?= ac_h($s['label']) ?><?php if ($s['state'] !== 'upcoming'): ?><span class="ac-vh"> (<?= ['done' => 'done', 'outcome' => 'final outcome'][$s['state']] ?? 'now' ?>)</span><?php endif; ?></span>
-          </li>
-        <?php endforeach; ?>
-      </ol>
-      <?php if ($st['sla']): ?>
-        <p class="ac-dec-sla<?= $st['overdue'] ? ' is-overdue' : '' ?>"><i class="fa-solid <?= $st['overdue'] ? 'fa-clock' : 'fa-calendar' ?>" aria-hidden="true"></i> <?= ac_h($st['sla']) ?></p>
-      <?php endif; ?>
-
-      <?php if ($na['readiness']): ?>
-        <h3 class="ac-dec-h">Ready to decide?</h3>
-        <ul class="ac-ready">
-          <?php foreach ($na['readiness'] as $it):
-            $icon = ['ok' => 'fa-circle-check', 'todo' => 'fa-circle-exclamation', 'wait' => 'fa-hourglass-half', 'na' => 'fa-circle-minus'][$it['state']] ?? 'fa-circle';
-            $word = ['ok' => 'Done', 'todo' => 'To do', 'wait' => 'Waiting', 'na' => 'Not needed'][$it['state']] ?? ''; ?>
-            <li class="ac-ready-item is-<?= ac_h($it['state']) ?>">
-              <i class="fa-solid <?= ac_h($icon) ?>" aria-hidden="true"></i>
-              <div class="ac-ready-main">
-                <span class="ac-ready-label"><?= ac_h($it['label']) ?> <span class="ac-ready-state"><?= ac_h($word) ?></span></span>
-                <span class="ac-sub"><?= ac_h($it['detail']) ?></span>
-                <?php if ($it['fix']): ?>
-                  <?php if (($it['fix']['act'] ?? '') === 'identity'): ?>
-                    <?php ac_form('adm_act', $screen, $hidden + ['act' => 'identity'], 'class="ac-row ac-mt-sm" onsubmit="return confirm(' . ac_h(json_encode('Release the hold? Only if you have checked this application is for the same person who already holds the email.')) . ')"'); ?>
-                      <button type="submit" class="ac-btn ac-btn--sm">Release the hold: same person</button>
-                    <?php ac_form_end(); ?>
-                  <?php elseif (($it['fix']['act'] ?? '') === 'waiver'): ?>
-                    <?php ac_form('adm_act', $screen, $hidden + ['act' => 'waiver'], 'class="ac-row ac-mt-sm"'); ?>
-                      <input class="ac-input ac-input--sm ac-grow" name="reason" maxlength="500" required aria-label="Why the registration fee is waived" placeholder="Why it is waived (kept on the application)">
-                      <button type="submit" class="ac-btn ac-btn--sm">Record the waiver</button>
-                    <?php ac_form_end(); ?>
-                  <?php else: ?>
-                    <a class="ac-ready-fix" href="<?= ac_h($fixHref($it['fix'])) ?>"><?= ac_h($it['fix']['label']) ?></a>
-                  <?php endif; ?>
-                <?php endif; ?>
-              </div>
+    <div class="ac-dec<?= $bare ? '' : ' ac-cardbody' ?>">
+      <div class="ac-dec-track">
+        <ol class="ac-steps" aria-label="Stages of this application">
+          <?php foreach ($st['steps'] as $s): ?>
+            <li class="ac-step is-<?= ac_h($s['state']) ?>"<?= $s['state'] === 'current' ? ' aria-current="step"' : '' ?> title="<?= ac_h($s['label']) ?>">
+              <span class="ac-step-dot" aria-hidden="true"><?php if ($s['state'] === 'done'): ?><i class="fa-solid fa-check"></i><?php elseif ($s['state'] === 'outcome'): ?><i class="fa-solid fa-xmark"></i><?php endif; ?></span>
+              <span class="ac-step-label"><?= ac_h($s['label']) ?><?php if ($s['state'] !== 'upcoming'): ?><span class="ac-vh"> (<?= ['done' => 'done', 'outcome' => 'final outcome'][$s['state']] ?? 'now' ?>)</span><?php endif; ?></span>
             </li>
           <?php endforeach; ?>
-        </ul>
+        </ol>
+        <p class="ac-dec-now"><?php if ($cur > 0 && empty($st['final'])): ?>Step <?= $cur ?> of <?= count($st['steps']) ?> · <?php endif; ?><strong><?= ac_h($st['label']) ?></strong>
+          <?php if (!$bare && $st['sla']): ?><span class="ac-dec-sla<?= $st['overdue'] ? ' is-overdue' : '' ?>"> · <?= ac_h($st['sla']) ?></span><?php endif; ?></p>
+      </div>
+
+      <?php if ($na['readiness']):
+        $open = array_values(array_filter($na['readiness'], static fn($it) => in_array($it['state'], ['todo', 'wait'], true)));
+        $done = array_values(array_filter($na['readiness'], static fn($it) => !in_array($it['state'], ['todo', 'wait'], true)));
+        $total = count($na['readiness']); ?>
+        <div class="ac-ready-box">
+          <div class="ac-ready-sum">
+            <span><strong><?= count($done) ?> of <?= $total ?></strong> ready</span>
+            <?= ac_meter((int) round(count($done) * 100 / max(1, $total)), $open ? 'warn' : 'good') ?>
+          </div>
+          <?php if ($open): ?>
+            <ul class="ac-ready">
+              <?php foreach ($open as $it): ?>
+                <li class="ac-ready-item is-<?= ac_h($it['state']) ?>" id="<?= ac_h($pid((string) ($it['fix']['act'] ?? $it['key']))) ?>-fix">
+                  <i class="fa-solid <?= $it['state'] === 'wait' ? 'fa-hourglass-half' : 'fa-circle-exclamation' ?>" aria-hidden="true"></i>
+                  <div class="ac-ready-main">
+                    <span class="ac-ready-label"><?= ac_h($it['label']) ?><span class="ac-vh"> — <?= $it['state'] === 'wait' ? 'waiting' : 'to do' ?></span></span>
+                    <span class="ac-sub"><?= ac_h($it['detail']) ?></span>
+                  </div>
+                  <?php if ($it['fix']): ?>
+                    <?php if (($it['fix']['act'] ?? '') === 'identity'): ?>
+                      <?php ac_form('adm_act', $screen, $hidden + ['act' => 'identity'], 'class="ac-ready-fixform" id="' . $pid('identity') . '" onsubmit="return confirm(' . ac_h(json_encode('Release the hold? Only if you have checked this application is for the same person who already holds the email.')) . ')"'); ?>
+                        <button type="submit" class="ac-btn ac-btn--sm">Same person: release</button>
+                      <?php ac_form_end(); ?>
+                    <?php elseif (($it['fix']['act'] ?? '') === 'waiver'): ?>
+                      <details class="ac-pop ac-ready-fixform" id="<?= ac_h($pid('waiver')) ?>">
+                        <summary class="ac-btn ac-btn--sm">Record a waiver</summary>
+                        <div class="ac-pop-menu is-end">
+                          <?php ac_form('adm_act', $screen, $hidden + ['act' => 'waiver'], 'class="ac-pop-form"'); ?>
+                            <label class="ac-field"><span class="ac-label">Why it is waived</span>
+                              <input class="ac-input ac-input--sm" name="reason" maxlength="500" required></label>
+                            <button type="submit" class="ac-btn ac-btn--sm ac-btn--primary">Record the waiver</button>
+                          <?php ac_form_end(); ?>
+                        </div>
+                      </details>
+                    <?php else: ?>
+                      <span class="ac-ready-fix"><?= $fixLink($it['fix']) ?></span>
+                    <?php endif; ?>
+                  <?php endif; ?>
+                </li>
+              <?php endforeach; ?>
+            </ul>
+          <?php endif; ?>
+          <?php if ($done): ?>
+            <details class="ac-more ac-ready-done">
+              <summary><?= $open ? 'Show the ' . count($done) . ' ready' : 'Show all ' . count($done) ?></summary>
+              <ul class="ac-ready is-done">
+                <?php foreach ($done as $it): ?>
+                  <li class="ac-ready-item is-<?= ac_h($it['state']) ?>">
+                    <i class="fa-solid <?= $it['state'] === 'na' ? 'fa-circle-minus' : 'fa-circle-check' ?>" aria-hidden="true"></i>
+                    <span class="ac-ready-label"><?= ac_h($it['label']) ?><span class="ac-vh"> — <?= $it['state'] === 'na' ? 'not needed' : 'done' ?></span></span>
+                    <span class="ac-sub"><?= ac_h($it['detail']) ?></span>
+                  </li>
+                <?php endforeach; ?>
+              </ul>
+            </details>
+          <?php endif; ?>
+        </div>
       <?php endif; ?>
 
       <?php if (mam_adm_ai_available($h)): ac_adm_suggestion($h, $self); endif; ?>
 
       <?php if (!$na['actions']): ?>
-        <p class="ac-note ac-mt"><?= ac_h((string) $na['why_none']) ?></p>
-      <?php else: ?>
-        <h3 class="ac-dec-h">Next</h3>
-        <?php if (!$na['primary'] && $na['why_none']): ?><p class="ac-note"><?= ac_h($na['why_none']) ?></p><?php endif; ?>
-        <div class="ac-dec-list">
-          <?php foreach ($na['actions'] as $a): ?>
-            <?php if (!$a['enabled']): ?>
-              <div class="ac-dec-act is-off" id="adm-act-<?= (int) $admId ?>-<?= ac_h($a['key']) ?>">
-                <div class="ac-dec-sum">
-                  <span class="ac-dec-verb"><?= ac_h($a['label']) ?></span>
-                  <span class="ac-sub"><?= ac_h($a['consequence']) ?></span>
-                </div>
-                <ul class="ac-dec-blockers" aria-label="Why <?= ac_h(lcfirst($a['label'])) ?> is not open">
-                  <?php foreach ($a['blockers'] as $b): ?>
-                    <li><i class="fa-solid fa-ban" aria-hidden="true"></i> <?= ac_h($b['text']) ?><?php if (!empty($b['fix'])): ?> · <a href="<?= ac_h($fixHref($b['fix'])) ?>"><?= ac_h($b['fix']['label']) ?></a><?php endif; ?></li>
-                  <?php endforeach; ?>
-                </ul>
-                <button type="button" class="ac-btn ac-btn--sm" disabled><?= ac_h($a['label']) ?></button>
+        <p class="ac-dec-none"><?= ac_h((string) $na['why_none']) ?></p>
+      <?php else:
+        $p = $bar['primary'];
+        $keyN = 0; ?>
+        <?php if ($p && !$p['recommended'] && $na['why_none'] && $p['enabled']): ?><p class="ac-dec-none"><?= ac_h($na['why_none']) ?></p><?php endif; ?>
+        <div class="ac-actbar" role="group" aria-label="Moves">
+          <?php if ($p) ac_adm_bar_btn($p, $kind, $screen, $hidden, $pid, 'ac-btn ac-btn--primary', (string) ++$keyN, $p['enabled'] ? '' : $pid('blocked')); ?>
+          <?php foreach ($bar['secondary'] as $a) ac_adm_bar_btn($a, $kind, $screen, $hidden, $pid, ($a['key'] === 'decline' ? 'ac-btn ac-btn--danger' : 'ac-btn') . ' is-sec', $keyN < 3 ? (string) ++$keyN : ''); ?>
+          <?php if ($bar['more'] || $bar['secondary']): ?>
+            <?php /* On a phone the bar keeps the primary and More; the secondary moves are
+                     the first entries of More there (.ac-pop-phone), so the bar is one row. */ ?>
+            <details class="ac-pop ac-actmore<?= $bar['more'] ? '' : ' is-phone-only' ?>">
+              <summary class="ac-btn">More <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+              <div class="ac-pop-menu is-end">
+                <?php foreach ($bar['secondary'] as $a) ac_adm_bar_btn($a, $kind, $screen, $hidden, $pid, 'ac-pop-opt ac-pop-phone', '', '', false); ?>
+                <?php foreach ($bar['more'] as $a): ?>
+                  <?php if ($a['enabled']): ?>
+                    <?php ac_adm_bar_btn($a, $kind, $screen, $hidden, $pid, 'ac-pop-opt', ''); ?>
+                  <?php else: ?>
+                    <div class="ac-pop-off" id="<?= ac_h($pid($a['key'])) ?>">
+                      <span class="ac-pop-offt"><?= ac_h($a['label']) ?></span>
+                      <ul class="ac-dec-blockers" aria-label="Why <?= ac_h(lcfirst($a['label'])) ?> is not open">
+                        <?php foreach ($a['blockers'] as $b): ?><li><?= ac_h($b['text']) ?><?php if (!empty($b['fix'])): ?> · <?= $fixLink($b['fix']) ?><?php endif; ?></li><?php endforeach; ?>
+                      </ul>
+                    </div>
+                  <?php endif; ?>
+                <?php endforeach; ?>
               </div>
-            <?php else: ?>
-              <details class="ac-dec-act<?= $a['recommended'] ? ' is-rec' : '' ?>" id="adm-act-<?= (int) $admId ?>-<?= ac_h($a['key']) ?>"<?= $a['recommended'] ? ' open' : '' ?>>
-                <summary class="ac-dec-sum">
-                  <span class="ac-dec-verb"><?= ac_h($a['label']) ?><?php if ($a['recommended']): ?> <?= ac_pill('Recommended', 'accent') ?><?php endif; ?></span>
-                  <span class="ac-sub"><?= ac_h($a['consequence']) ?></span>
-                  <?php if ($a['recommended'] && $a['why'] !== ''): ?><span class="ac-dec-why">Why: <?= ac_h($a['why']) ?></span><?php endif; ?>
-                </summary>
-                <?php foreach ($a['cautions'] as $c): ?><p class="ac-dec-caution"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <?= ac_h($c) ?></p><?php endforeach; ?>
-                <?php ac_adm_composer($a, $h, $na, $screen, $hidden); ?>
-              </details>
-            <?php endif; ?>
-          <?php endforeach; ?>
+            </details>
+          <?php endif; ?>
         </div>
+        <?php if ($p && !$p['enabled']): ?>
+          <ul class="ac-dec-blockers" id="<?= ac_h($pid('blocked')) ?>" aria-label="Why <?= ac_h(lcfirst($p['label'])) ?> is not open">
+            <?php foreach ($p['blockers'] as $b): ?><li><i class="fa-solid fa-ban" aria-hidden="true"></i> <?= ac_h($b['text']) ?><?php if (!empty($b['fix'])): ?> · <?= $fixLink($b['fix']) ?><?php endif; ?></li><?php endforeach; ?>
+          </ul>
+        <?php elseif ($p && $p['recommended'] && $p['why'] !== ''): ?>
+          <p class="ac-dec-why"><?= ac_h($p['why']) ?></p>
+        <?php endif; ?>
+
+        <?php /* A move that needs input opens ONE panel under the bar: what it does in
+                 one line, then its form. Without the script a panel is shown by its
+                 #anchor (:target); with it, by the button. */
+          foreach ($na['actions'] as $a):
+            if (!$a['enabled'] || !mam_adm_act_needs_form($a, $kind)) continue; ?>
+          <section class="ac-act-panel" id="<?= ac_h($pid($a['key'])) ?>" aria-labelledby="<?= ac_h($pid($a['key'])) ?>-h" tabindex="-1">
+            <div class="ac-act-panel-head">
+              <h3 id="<?= ac_h($pid($a['key'])) ?>-h"><?= ac_h($a['label']) ?></h3>
+              <a class="ac-btn ac-btn--ghost ac-btn--icon" href="#adm-dec-<?= (int) $admId ?>" data-ac-panel-close aria-label="Close <?= ac_h(lcfirst($a['label'])) ?>"><i class="fa-solid fa-xmark" aria-hidden="true"></i></a>
+            </div>
+            <p class="ac-act-conseq"><?= ac_h($a['consequence']) ?></p>
+            <?php foreach ($a['cautions'] as $c): ?><p class="ac-dec-caution"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <?= ac_h($c) ?></p><?php endforeach; ?>
+            <?php ac_adm_composer($a, $h, $na, $screen, $hidden); ?>
+          </section>
+        <?php endforeach; ?>
       <?php endif; ?>
     </div>
-  <?php ac_card_close('The server decides which moves are open and checks again when you press one. A person always decides; nothing here moves an application on its own.'); ?>
+  <?php if (!$bare) ac_card_close();
+}
+
+/**
+ * One move on the action bar or in its More menu: a disabled button (refused),
+ * a link that opens the move's panel (it needs input), or a one-button form
+ * that posts it at once (it needs none). A move that writes to the family, or
+ * makes an account, asks once before it goes; `data-ac-key` is its number key.
+ */
+function ac_adm_bar_btn(array $a, string $kind, string $screen, array $hidden, callable $pid, string $cls, string $key, string $describedBy = '', bool $withId = true): void {
+    $k = $key !== '' ? ' data-ac-key="' . ac_h($key) . '" aria-keyshortcuts="' . ac_h($key) . '"' : '';
+    $kbd = $key !== '' ? '<kbd class="ac-kbd ac-kbd--btn" aria-hidden="true">' . ac_h($key) . '</kbd>' : '';
+    if (!$a['enabled']) {
+        echo '<button type="button" class="' . ac_h($cls) . '" disabled' . ($describedBy !== '' ? ' aria-describedby="' . ac_h($describedBy) . '"' : '') . '>' . ac_h($a['label']) . '</button>';
+        return;
+    }
+    if (mam_adm_act_needs_form($a, $kind)) {
+        echo '<a class="' . ac_h($cls) . '" href="#' . ac_h($pid($a['key'])) . '" data-ac-panel="' . ac_h($pid($a['key'])) . '" title="' . ac_h($a['consequence']) . '"' . $k . '>'
+            . ac_h($a['label']) . $kbd . '</a>';
+        return;
+    }
+    $ask = in_array($a['key'], ['assess', 'release', 'approve', 'enrol'], true)
+        ? ' onsubmit="return confirm(' . ac_h(json_encode($a['label'] . '? ' . $a['consequence'])) . ')"' : '';
+    ac_form('adm_act', $screen, $hidden + ['act' => $a['key']], 'class="ac-actform"' . ($withId ? ' id="' . ac_h($pid($a['key'])) . '"' : '') . $ask);
+    echo '<button type="submit" class="' . ac_h($cls) . '" title="' . ac_h($a['consequence']) . '"' . $k . '>' . ac_h($a['label']) . $kbd . '</button>';
+    ac_form_end();
+}
+
+/** How the family is told: now, held for a release, or quietly (no letter). */
+function ac_adm_send_choice(): void { ?>
+  <fieldset class="ac-dec-send">
+    <legend class="ac-label">Tell the family</legend>
+    <label title="Email the letter and show it on their status page"><input type="radio" name="send" value="now" checked> Email now</label>
+    <label title="Decide now, release later — alone or with others. The family sees nothing until then."><input type="radio" name="send" value="hold"> Hold to release</label>
+    <label title="Show it on the status page and send no letter: you are telling them another way."><input type="radio" name="send" value="quiet"> No letter</label>
+  </fieldset>
 <?php }
 
-/** One move's form. */
+/** One move's form (only the moves that need input reach here). */
 function ac_adm_composer(array $a, array $h, array $na, string $screen, array $hidden): void {
     $kind = (string) $h['kind'];
     $id = (int) $h['id'];
@@ -149,102 +245,87 @@ function ac_adm_composer(array $a, array $h, array $na, string $screen, array $h
                       <?php endforeach; ?></select></label>
                   <?php endif; ?>
                 </div>
-                <p class="ac-hint">Filled in from <?= ac_h($pv['source'] !== '' ? $pv['source'] : 'nothing yet — choose the course') ?>.
-                  <?php $co = $pv['cohort']; if ($co): ?>
-                    Class: <strong><?= ac_h($co['title'] ?: 'a new class') ?></strong> —
-                    <?= ac_h($co['new'] ? 'not made yet; it is made on enrolment.' : ($co['capacity'] === null ? 'no seat limit.' : $co['left'] . ' of ' . $co['capacity'] . ' seats left.')) ?>
-                  <?php endif; ?></p>
+                <?php $co = $pv['cohort']; if ($co): ?>
+                  <p class="ac-hint" title="Filled in from <?= ac_h($pv['source'] !== '' ? $pv['source'] : 'nothing yet — choose the course') ?>">Class: <strong><?= ac_h($co['title'] ?: 'a new class') ?></strong> ·
+                    <?= ac_h($co['new'] ? 'made on enrolment' : ($co['capacity'] === null ? 'no seat limit' : $co['left'] . ' of ' . $co['capacity'] . ' seats left')) ?></p>
+                <?php endif; ?>
                 <?php if ($pv['alternatives']): ?>
                   <fieldset class="ac-dec-codes ac-mt">
-                    <legend class="ac-label">That class is full. Offer a class with room instead</legend>
+                    <legend class="ac-label" title="The letter says it is a different class; the family can answer that they would rather wait for their first choice.">That class is full. Offer a class with room</legend>
                     <?php foreach ($pv['alternatives'] as $i => $alt): ?>
                       <label class="ac-dec-code"><input type="radio" name="cohort_id" value="<?= (int) $alt['id'] ?>"<?= $i === 0 ? ' checked' : '' ?>> <?= ac_h($alt['words']) ?></label>
                     <?php endforeach; ?>
                     <label class="ac-dec-code"><input type="radio" name="cohort_id" value="0"> The placement above (refused while it is full)</label>
                   </fieldset>
-                  <p class="ac-hint">The letter says it is a different class, and the family can answer “we would rather wait for our first choice” — that puts them on its waiting list.</p>
                 <?php endif; ?>
-              <?php endif; ?>
-              <?php if ($kind !== 'instructor'): ?>
-                <div class="ac-grid ac-grid--3 ac-dec-grid ac-mt">
-                  <label class="ac-field" for="<?= $f ?>-aid"><span class="ac-label">Aid with the offer</span>
-                    <select class="ac-select" id="<?= $f ?>-aid" name="aid_kind"><option value="">None</option>
-                      <option value="scholarship">Scholarship</option><option value="bursary">Bursary</option>
-                      <option value="sibling">Sibling discount</option><option value="waiver">Fee waiver</option></select></label>
-                  <label class="ac-field" for="<?= $f ?>-pct"><span class="ac-label">Aid, % of the fee</span>
-                    <input class="ac-input" id="<?= $f ?>-pct" name="aid_pct" inputmode="decimal" placeholder="e.g. 50"></label>
-                  <label class="ac-field" for="<?= $f ?>-amt"><span class="ac-label">or an amount, USD</span>
-                    <input class="ac-input" id="<?= $f ?>-amt" name="aid_amount" inputmode="decimal" placeholder="e.g. 120.00"></label>
-                </div>
               <?php endif; ?>
               <?php if ($pv && $pv['takes_response']): ?>
                 <label class="ac-field ac-mt" for="<?= $f ?>-exp"><span class="ac-label">Held until</span>
-                  <input class="ac-input ac-dec-date" type="date" id="<?= $f ?>-exp" name="expires_at" value="<?= ac_h((string) $pv['expires_at']) ?>" min="<?= ac_h(mam_session_today()) ?>" required>
-                  <span class="ac-hint">The family accepts or declines on the status page by this date; after it the offer lapses and they are told. Default <?= (int) mam_adm_offer_days() ?> days (setting <code>admissions_offer_days</code>).</span></label>
+                  <input class="ac-input ac-dec-date" type="date" id="<?= $f ?>-exp" name="expires_at" value="<?= ac_h((string) $pv['expires_at']) ?>" min="<?= ac_h(mam_session_today()) ?>" required
+                    title="After this date an unanswered offer lapses and the family is told. Default <?= (int) mam_adm_offer_days() ?> days (setting admissions_offer_days)."></label>
+              <?php endif; ?>
+              <?php if ($kind !== 'instructor'): ?>
+                <details class="ac-more ac-mt">
+                  <summary>Add aid</summary>
+                  <div class="ac-grid ac-grid--3 ac-dec-grid">
+                    <label class="ac-field" for="<?= $f ?>-aid"><span class="ac-label">Aid</span>
+                      <select class="ac-select" id="<?= $f ?>-aid" name="aid_kind"><option value="">None</option>
+                        <option value="scholarship">Scholarship</option><option value="bursary">Bursary</option>
+                        <option value="sibling">Sibling discount</option><option value="waiver">Fee waiver</option></select></label>
+                    <label class="ac-field" for="<?= $f ?>-pct"><span class="ac-label">% of the fee</span>
+                      <input class="ac-input" id="<?= $f ?>-pct" name="aid_pct" inputmode="decimal" placeholder="e.g. 50"></label>
+                    <label class="ac-field" for="<?= $f ?>-amt"><span class="ac-label">or USD</span>
+                      <input class="ac-input" id="<?= $f ?>-amt" name="aid_amount" inputmode="decimal" placeholder="e.g. 120.00"></label>
+                  </div>
+                </details>
               <?php endif; ?>
               <label class="ac-field ac-mt" for="<?= $f ?>-line"><span class="ac-label">A line for the family (optional)</span>
-                <textarea class="ac-textarea" id="<?= $f ?>-line" name="reason" rows="2" maxlength="2000" placeholder="Shown with the offer. Leave empty for none."></textarea></label>
+                <textarea class="ac-textarea" id="<?= $f ?>-line" name="reason" rows="2" maxlength="2000" placeholder="Goes with the offer letter"></textarea></label>
               <?php if ($pv): ?>
-                <div class="ac-dec-quote">
-                  <span class="ac-label">The fee</span>
-                  <p><?= ac_h($pv['quote']['words']) ?></p>
-                  <p class="ac-sub">For the placement filled in above, before any aid you add here; the invoice applies aid in its own order (a sibling discount comes off after the rest).</p>
-                </div>
-                <?php ac_adm_letter($pv['letter']); ?>
+                <p class="ac-hint" title="For the placement above, before any aid added here; the invoice applies aid in its own order (a sibling discount comes off after the rest).">Fee: <?= ac_h($pv['quote']['words']) ?></p>
               <?php endif; ?>
-              <fieldset class="ac-dec-codes ac-mt">
-                <legend class="ac-label">Tell the family</legend>
-                <label class="ac-dec-code"><input type="radio" name="send" value="now" checked> Now — email the letter and show it on their status page</label>
-                <label class="ac-dec-code"><input type="radio" name="send" value="hold"> Hold it — release later, alone or with others (the family sees nothing until then)</label>
-                <label class="ac-dec-code"><input type="radio" name="send" value="quiet"> File quietly — show it on the status page, send no letter (you are telling them another way)</label>
-              </fieldset>
+              <?php ac_adm_send_choice(); ?>
+              <?php if ($pv) ac_adm_letter($pv['letter']); ?>
               <?= $btn($a['label']) ?>
             <?php ac_form_end();
             return;
         case 'waitlist':
             ac_form('adm_act', $screen, $hid, 'class="ac-dec-form"'); ?>
-              <p class="ac-note">They would be <strong>number <?= (int) mam_adm_waitlist_position($h) ?></strong> on the waiting list<?= in_array($kind, ['student', 'summer'], true) ? ' for this course' : '' ?>, in the order it was joined.</p>
-              <label class="ac-field ac-mt" for="<?= $f ?>-line"><span class="ac-label">A line for the family (optional)</span>
-                <textarea class="ac-textarea" id="<?= $f ?>-line" name="reason" rows="2" maxlength="2000"></textarea></label>
+              <label class="ac-field" for="<?= $f ?>-line"><span class="ac-label">A line for the family (optional)</span>
+                <textarea class="ac-textarea" id="<?= $f ?>-line" name="reason" rows="2" maxlength="2000" placeholder="Goes with the waiting-list letter"></textarea></label>
+              <?php ac_adm_send_choice(); ?>
               <?php ac_adm_letter(mam_adm_letter_preview($h, 'waitlist', [])); ?>
-              <fieldset class="ac-dec-codes ac-mt">
-                <legend class="ac-label">Tell the family</legend>
-                <label class="ac-dec-code"><input type="radio" name="send" value="now" checked> Now — email the letter and show it on their status page</label>
-                <label class="ac-dec-code"><input type="radio" name="send" value="hold"> Hold it — release later, alone or with others (the family sees nothing until then)</label>
-                <label class="ac-dec-code"><input type="radio" name="send" value="quiet"> File quietly — show it on the status page, send no letter (you are telling them another way)</label>
-              </fieldset>
               <?= $btn($a['label']) ?>
             <?php ac_form_end();
             return;
         case 'decline':
             $first = mam_admissions_first_word((string) $h['applicant_name'], 'them');
             $who = (string) ($h['relationship'] ?? '') === 'guardian' ? $first : 'you';
+            $codes = mam_adm_decline_codes($kind);
+            $k0 = (string) array_key_first($codes);
+            $s0 = str_replace('{who}', $who, (string) ($codes[$k0]['sentence'] ?? ''));
             ac_form('adm_act', $screen, $hid, 'class="ac-dec-form"'); ?>
               <fieldset class="ac-dec-codes">
                 <legend class="ac-label">Why</legend>
-                <?php foreach (mam_adm_decline_codes($kind) as $k => $c): $sentence = str_replace('{who}', $who, $c['sentence']); ?>
-                  <label class="ac-dec-code"><input type="radio" name="reason_code" value="<?= ac_h($k) ?>" required data-ac-sentence="<?= ac_h($sentence) ?>"> <?= ac_h($c['label']) ?></label>
+                <?php foreach ($codes as $k => $c): $sentence = str_replace('{who}', $who, $c['sentence']); ?>
+                  <label class="ac-dec-code"><input type="radio" name="reason_code" value="<?= ac_h($k) ?>" required data-ac-sentence="<?= ac_h($sentence) ?>"<?= $k === $k0 ? ' checked' : '' ?>> <?= ac_h($c['label']) ?></label>
                 <?php endforeach; ?>
               </fieldset>
-              <label class="ac-field ac-mt" for="<?= $f ?>-why"><span class="ac-label">What the family reads (required)</span>
-                <textarea class="ac-textarea" id="<?= $f ?>-why" name="reason" rows="3" maxlength="2000" required data-ac-sentence-target
-                  placeholder="Choosing a reason above fills in a sentence you can change. It is emailed in these words."></textarea></label>
-              <label class="ac-dec-code ac-mt"><input type="checkbox" name="send" value="quiet"> File quietly — send no letter (you have told them another way). A refusal is never held: it closes the application.</label>
-              <p class="ac-hint">Never in bulk: each family gets its own reason.</p>
+              <label class="ac-field ac-mt" for="<?= $f ?>-why"><span class="ac-label">What the family reads</span>
+                <textarea class="ac-textarea" id="<?= $f ?>-why" name="reason" rows="3" maxlength="2000" required data-ac-sentence-target data-ac-filled="<?= ac_h($s0) ?>"><?= ac_h($s0) ?></textarea></label>
+              <label class="ac-dec-code ac-mt" title="A refusal is never held, and never made in bulk: each family gets its own reason."><input type="checkbox" name="send" value="quiet"> No letter — you have told them another way</label>
               <?= $btn($a['label'], 'ac-btn ac-btn--danger') ?>
             <?php ac_form_end();
             return;
         case 'duplicate':
             ac_form('adm_act', $screen, $hid, 'class="ac-dec-form"'); ?>
               <fieldset class="ac-dec-codes">
-                <legend class="ac-label">Which application carries on?</legend>
+                <legend class="ac-label">Which one carries on? This one (<?= ac_h((string) $h['reference']) ?>) closes.</legend>
                 <?php foreach (mam_adm_possible_duplicates($h) as $i => $dup): ?>
                   <label class="ac-dec-code"><input type="radio" name="keep" value="<?= (int) $dup['id'] ?>" required<?= $i === 0 ? ' checked' : '' ?>>
-                    <?= ac_h(ac_join([(string) $dup['reference'], mam_adm_kind_short((string) $dup['kind']), mam_adm_stage_label((string) $dup['kind'], (string) $dup['stage']),
-                        $dup['basis'] === 'person' ? 'the same person' : 'same name, birth date and email'])) ?></label>
+                    <?= ac_h(ac_join([(string) $dup['reference'], mam_adm_kind_short((string) $dup['kind']), mam_adm_stage_label((string) $dup['kind'], (string) $dup['stage'])])) ?></label>
                 <?php endforeach; ?>
               </fieldset>
-              <p class="ac-hint">This one (<?= ac_h((string) $h['reference']) ?>) closes; the one you choose carries on. Two different people? Record that on the All applications card instead.</p>
               <label class="ac-field ac-mt" for="<?= $f ?>-note"><span class="ac-label">Note for the record (optional)</span>
                 <input class="ac-input" id="<?= $f ?>-note" name="note" maxlength="500"></label>
               <?= $btn('Close this one as a duplicate') ?>
@@ -252,7 +333,7 @@ function ac_adm_composer(array $a, array $h, array $na, string $screen, array $h
             return;
         case 'enrol':
             ac_form('adm_act', $screen, $hid, 'class="ac-dec-form"'); ?>
-              <label class="ac-field"><span class="ac-label"><input type="checkbox" name="confirm_enrol" value="1"<?= $kind === 'student' ? ' required' : '' ?>> I have checked the payment and the class</span></label>
+              <label class="ac-dec-code"><input type="checkbox" name="confirm_enrol" value="1"<?= $kind === 'student' ? ' required' : '' ?>> I have checked the payment and the class</label>
               <?= $btn($a['label']) ?>
             <?php ac_form_end();
             return;
@@ -268,14 +349,11 @@ function ac_adm_composer(array $a, array $h, array $na, string $screen, array $h
               <label class="ac-field" for="<?= $f ?>-msg"><span class="ac-label">What you need from them</span>
                 <textarea class="ac-textarea" id="<?= $f ?>-msg" name="message" rows="3" maxlength="2000" required minlength="5"
                   placeholder="For example: please send a clearer photo, and tell us which days after school suit you."></textarea></label>
-              <p class="ac-hint">Emailed in these words with where the application stands, and kept in its history. Nothing is decided.</p>
-              <?= $btn('Send the question', 'ac-btn') ?>
+              <?= $btn('Send the question', 'ac-btn ac-btn--primary') ?>
             <?php ac_form_end();
             return;
-        default: // confirm, approve, release
+        default: // confirm, approve, release: posted from the bar's own button
             ac_form('adm_act', $screen, $hid, 'class="ac-dec-form"'); ?>
-              <label class="ac-field" for="<?= $f ?>-note"><span class="ac-label">Note for the record (optional)</span>
-                <input class="ac-input" id="<?= $f ?>-note" name="note" maxlength="500"></label>
               <?= $btn($a['label']) ?>
             <?php ac_form_end();
     }
@@ -283,7 +361,7 @@ function ac_adm_composer(array $a, array $h, array $na, string $screen, array $h
 
 /** The family's letter, as it will read. */
 function ac_adm_letter(array $l): void { ?>
-  <details class="ac-dec-letter ac-mt">
+  <details class="ac-more ac-dec-letter ac-mt">
     <summary>Preview the letter to <?= ac_h($l['to'] ?? 'the family') ?></summary>
     <div class="ac-dec-letterbody">
       <p class="ac-strong"><?= ac_h($l['subject'] ?? '') ?></p>
@@ -300,7 +378,7 @@ function ac_adm_suggestion(array $h, array $self): void {
   <div class="ac-dec-suggest">
     <?php if (!$asked): ?>
       <a class="ac-btn ac-btn--sm" href="<?= ac_h(ac_url((string) ($self['v'] ?? 'admissions'), array_diff_key($self, ['v' => 1]) + ['suggest' => (int) $h['id']])) ?>">Ask for a placement suggestion</a>
-      <span class="ac-sub">Optional. Sends the application’s answers, without the name or email, to the configured AI provider.</span>
+      <?php /* Optional: sends the answers, without the name or email, to the configured AI provider. */ ?>
     <?php else: $s = mam_console_try('adm.ai.' . $h['id'], fn() => mam_adm_ai_suggestion($h, $me ? (int) $me : null), null); ?>
       <p class="ac-dec-h">Suggestion — not a decision</p>
       <?php if (!$s || !$s['ok']): ?>
