@@ -460,6 +460,23 @@ fix and checked after it (screenshots in the working notes, not committed).
   "Reference: pending"; the instructor home uses one 12-hour clock; the
   sign-in button has its fill back.
 
+### 5.y The portals' classic dashboards are retired (2026-11-30)
+
+- **Student** (`test_student_classic_retired.php`) and **instructor**
+  (`test_instructor_classic_retired.php`) `classic.html` are now redirects
+  that forward their `#tab` through ONE map in each portal's app. Every
+  capability has a v2 screen with one read provider; inventories, deliberate
+  drops and owner decisions in `docs/design/2026-08-portal-redesign/BUILD-NOTES-{student,instructor}-classic-retirement.md`.
+- **Teaching (§2.2), finished on the instructor side:** the session-scoped
+  routes (register, bulk register, check-in QR) ask `mam_teaches_session()`, so
+  a cover takes the register they were booked for; the class timetable asks the
+  new `mam_teaches_class()` (a session cover does not move or cancel the class's
+  other sessions); gradebook writes ask the new `mam_teaches_enrolment()`; and
+  the marking sheet and every write after it ask one rule,
+  `mam_iportal_may_mark()`.
+- The instructor's series preview and create both come from `mam_sched_slots()`;
+  announcements are screened by `mam_space_screen()` (`mam_lms_announce()`).
+
 ## 6. Decisions waiting on the owner ⚖️
 
 1. **Billing currency per family** (invoices default to USD while every card

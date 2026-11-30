@@ -26,11 +26,10 @@ hosting behind Cloudflare.
 - `portal/{student,instructor,parent}/index.html` — the three redesigned
   portals (note the **parent/guardian portal**), all on `portal-v2.css` with
   their apps in `assets/js/portal-{student,instructor,guardian}.js`;
-  `portal/{login,signup,reset,choose}.html`. The instructor's **legacy**
-  dashboard survives beside its redesign as `portal/instructor/classic.html`
-  (it still serves tabs the redesign has not rebuilt). The student's
-  `portal/student/classic.html` was RETIRED on 2026-11-30 and only redirects
-  — see "The student classic dashboard is retired".
+  `portal/{login,signup,reset,choose}.html`. Both portals' legacy
+  `classic.html` dashboards were RETIRED on 2026-11-30 and only redirect —
+  see "The student classic dashboard is retired" and "The instructor classic
+  dashboard is retired".
 - `assets/js/` — `config.js` (the `MAM_API` client + `MAM_CONFIG`), `portal.js`
   (shared portal kit `P.*`), `main.js`, `tools.js` (studio), etc.
 - `api/` — front controller `api/index.php` → `lib/router.php`; the libs in
@@ -1050,7 +1049,7 @@ is why it kept getting rediscovered. Roughly a third of the system.
   `portal/parent/index.html` is class-only markup with its app in
   `assets/js/portal-guardian.js`, styled by `assets/css/portal-v2.css` — which is
   **scoped under `[data-portal="v2"]`** so it can coexist with
-  `main.css`/`portal.css`, still loaded by the three `classic.html` dashboards.
+  `main.css`/`portal.css` (loaded now only by the sign-in pages — login, signup, reset, choose — since both `classic.html` dashboards were retired).
   **Load exactly one palette per page.** Routes:
   `/parent/{dashboard,children,child,consent,reports,appeal,fees,plan,bursary,makeup,threads,thread-post,channels}`.
   Guardians link via `parent_links` (admin `?v=guardians`) and now carry an **access
@@ -1579,14 +1578,12 @@ portal uses, extended with an `.i-*` block. **Load exactly one palette per
 page.** Build notes + the open questions:
 `docs/design/2026-08-portal-redesign/BUILD-NOTES-instructor.md`.
 
-⚠️ **The legacy dashboard is NOT retired.** `portal/instructor/classic.html` is
-the old 13-tab surface and still serves the six destinations the redesign has
-not rebuilt (classes, sessions, assignments, gradebook, analytics, announce,
-handbook, account). It is linked from the v2 More sheet as "Everything else"
-and links back. (The admin's own legacy dashboard was retired outright on
-2026-11-19; the portals' `classic.html` surfaces were not.) `test_portal_forms.php`,
-`test_instructor_worklist.php` and `test_dashboard_nulls.php` assert against
-THAT file and follow it.
+⛔ **The legacy dashboard is RETIRED (2026-11-30).** `portal/instructor/classic.html`
+is a ~30-line page that forwards its `#tab` to v2; see "The instructor classic
+dashboard is retired" below. The guarantees `test_portal_forms.php`,
+`test_instructor_worklist.php`, `test_dashboard_nulls.php`,
+`test_instructor_portal_ui.php` and `test_attendance.php` held against it (or
+its routes) were MOVED to the v2 surface, not deleted.
 
 Four things worth keeping:
 
@@ -1623,6 +1620,53 @@ at all); and every write goes through one helper that reports what actually
 happened — never an optimistic tick, which on a register is the one thing that
 cannot afford one.
 
+### The instructor classic dashboard is retired (2026-11-30 — `test_instructor_classic_retired.php`)
+
+Inventory, drops, fixes and owner decisions:
+`docs/design/2026-08-portal-redesign/BUILD-NOTES-instructor-classic-retirement.md`.
+
+- **Eleven provider screens added** (`MAM_IPORTAL_HOME_OF` says where each
+  sits): More › `classes` → `cohort` (timetable, one session, a weekly series,
+  syllabus + propose) → `session` (register, check-in code, clock, move,
+  remind, call link, held/cancelled, lesson record, progress reports);
+  `assignments` → `handins` (a SET per press, `?set=` key; "Mark it" opens the
+  existing audio-only marking sheet; "Ask for another go"; notes at m:ss);
+  `gradebook` → `grades` (the marks THIS teacher gave + the outcome, never the
+  weighted total or grade letter); `analytics` (formative: the notice first,
+  ordered by NAME, averages withheld below `MAM_ANALYTICS_MIN_ROSTER`, no
+  at-risk names); `notices`; `account`; Students › `record`. Client-only `qr`
+  and `handbook` (`<template>`). Home's queue gained progress reports owed
+  (grouped by class) and a temporary password (boot lands on Account).
+- **One map for old links: `LEGACY_HASH`**; boot and `hashchange` resolve
+  through it, and `hashchange` compares the WHOLE hash (Back from
+  `session/1` to `session/2` used to be ignored).
+- ⚠️ **teaching.php gained three questions — ask them, don't re-derive:**
+  `mam_teaches_enrolment()` (assess / rubrics / assessments asked "does the
+  enrolment name me", so a class lead saw students they could not mark);
+  `mam_teaching_role()` / `mam_teaches_class()` — a cover booked for ONE
+  session is `'session'`, reaches that session (register, QR, clock, notes,
+  reports — the session routes now ask `mam_teaches_session()`), and is NOT
+  the class: `instructor/sessions` asks `mam_teaches_class()`, because
+  `mam_teaches()` is true for such a cover on the day. And
+  `mam_iportal_may_mark()` is the ONE marking rule for the sheet and every
+  write after it (feedback / markers / feedback-draft asked "did you write the
+  assignment").
+- **Series:** `mam_lms_bulk_sessions_plan()` runs `mam_sched_slots()` for both
+  the preview ("Check the dates": free · clash · already meets · holiday) and the
+  create. Sessions are made with NO mode — they inherit the class's.
+- **Announcements** go through `mam_lms_announce()`, screened by
+  `mam_space_screen()`: a phone number, email, link or "talk elsewhere" is
+  refused with the reason (422 `held` + `message`); safeguarding words reach
+  the officer.
+- Forms are real `<form data-form>`s (one `submit` listener, `FORMS`); other
+  actions are `data-act` (`ACTS`). `write()` puts failures beside the control
+  (`inlineErr`, `WORDS`). The QR is drawn into a detached canvas and shown as
+  our own `<img>`, so qrcodejs's inline styles never reach the page.
+- Dropped on purpose (reasons in the notes): `instructor/dashboard`,
+  `instructor/feedback-draft` (AI comment on a performance), bulk accept,
+  remedial/reject outcomes, grade letter / total %, at-risk names, week grid,
+  per-session Google link, roster CSV, pins, KPI tiles / Chart.js doughnut.
+
 ## The student portal v2 (`portal/student/`) — the 2026-09 redesign
 
 The third and last portal onto the redesign, and **the one place to read for
@@ -1636,7 +1680,7 @@ the `.s-*` block of `assets/css/portal-v2.css`.
 
 ⚠️ **All three portals now share `portal-v2.css` and one a11y key.** Load
 exactly one palette per page: `main.css`/`portal.css` are the warm dark set and
-the three `classic.html` dashboards load them. The `mam-guardian-a11y` key is
+only the sign-in pages load them now (both `classic.html` dashboards are redirects). The `mam-guardian-a11y` key is
 deliberately shared — it is one person's preference about their own eyes, not a
 per-portal setting, and a student who is also a guardian would otherwise set
 larger text twice and wonder which one took.
@@ -1756,11 +1800,8 @@ These are in the `.p-*` block and bite **all three** portals:
   putting the value in the attribute — a fractional `data-pct` matches no rule.
   One integer step is finer than a bar renders (1% is 5.6px at the 560px
   desktop cap), so the table costs nothing. `test_student_portal_ui.php` sweeps
-  all three portals for both routes in one group; the instructor's
-  `classic.html` is exempt as a matter of SCOPE (hundreds of pre-redesign
-  attributes, to be retired rather than rewritten), and a test pins the one
-  thing added to it — the back-strip — as a class. The student's retired
-  redirect page carries no style attribute at all.
+  all three portals for both routes in one group; both retired `classic.html`
+  redirect pages carry no style attribute (and no back-strip) at all.
 - ⚠️ **`--gold-bright` is a FILL, not a text colour.** `portal.css` says so in
   its own light-theme block and gives the exact figure: 2.94:1 on
   `--bg-surface`, against WCAG 1.4.3's 4.5:1. The back-strip's link landed on
