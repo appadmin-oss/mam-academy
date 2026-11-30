@@ -272,7 +272,7 @@ foreach ($CN_states as $st) {
     t_ok(mam_console_status_label($st) !== '' && mam_console_status_label($st) !== $st, "'{$st}' has a phrase, not its stored value");
 }
 $CN_adm = (string) file_get_contents(dirname(__DIR__, 2) . '/admin/index.php');
-t_ok(strpos($CN_adm, "(int)(\$_POST['app'] ?? 0)") !== false, 'app_status reads the `app` field the console decision card posts');
+t_ok(strpos($CN_adm, "\$admId = (int) (\$_POST['adm'] ?? 0);") !== false, 'adm_act reads the `adm` field the console decision card posts');
 
 t_group('console — the return hook is bound to the real screen list');
 

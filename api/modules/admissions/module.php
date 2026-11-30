@@ -27,6 +27,9 @@ return [
         'admission-model',
         'admission-convert',
         'admission-copy',
+        // The guided decision (schema v117): readiness, the stage stepper, the
+        // moves allowed from here, the family's answer to an offer, its expiry.
+        'admission-decide',
         'funnel',
         'referrals',
     ],

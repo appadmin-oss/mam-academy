@@ -774,6 +774,8 @@ function mam_adm_decision_insert(int $admId, string $outcome, array $d = []): in
         'reason_for_family' => isset($d['reason']) && trim((string) $d['reason']) !== '' ? mb_substr(trim((string) $d['reason']), 0, 2000) : null,
         'decided_by' => mam_adm_actor($d['by'] ?? null), 'decided_at' => $now,
         'expires_at' => $d['expires_at'] ?? null, 'source' => $d['source'] ?? 'office',
+        'held_at' => !empty($d['hold']) ? $now : null,
+        'reason_code' => isset($d['reason_code']) && trim((string) $d['reason_code']) !== '' ? mb_substr(trim((string) $d['reason_code']), 0, 32) : null,
     ]);
 }
 
@@ -833,6 +835,11 @@ function mam_adm_decide(int $id, array $d, ?int $by = null): array {
         $decisionId = mam_adm_decision_insert($id, $outcome, $placement + [
             'aid_kind' => $aid !== '' ? $aid : null, 'aid_pct' => $pct, 'aid_amount' => $amt,
             'aid_note' => trim((string) ($d['aid_note'] ?? '')) ?: null, 'reason' => $reason, 'by' => $by,
+            'reason_code' => ($d['reason_code'] ?? '') !== '' ? $d['reason_code'] : null,
+            // Decide ≠ release (admission-decide.php): a held offer or waiting-list
+            // place is recorded but not shown or sent until a person releases it.
+            // A refusal closes the application, so it is never held.
+            'hold' => !empty($d['hold']) && $outcome !== 'decline',
             'expires_at' => mam_id_date((string) ($d['expires_at'] ?? '')), 'source' => 'office']);
         $res = mam_adm_transition($id, $to, ['actor' => $by, 'reason' => $reason !== '' ? $reason : null, 'outcome' => $outcome,
             'closed_reason' => $outcome === 'decline' ? 'declined' : null, 'notify' => false, 'what' => 'decision']);
@@ -842,7 +849,8 @@ function mam_adm_decide(int $id, array $d, ?int $by = null): array {
         throw $e;
     }
     mam_audit('admission_decision', 'admission', $id, ['outcome' => $outcome, 'decision' => $decisionId, 'aid' => $aid ?: null, 'by' => $by]);
-    $notice = (($d['notify'] ?? true) !== false) ? mam_adm_notify($id, 'decision_' . $outcome, $res['event_id']) : null;
+    $held = !empty($d['hold']) && $outcome !== 'decline';
+    $notice = (($d['notify'] ?? true) !== false && !$held) ? mam_adm_notify($id, 'decision_' . $outcome, $res['event_id']) : null;
     return ['ok' => true, 'changed' => true, 'from' => $from, 'to' => $to, 'decision_id' => $decisionId,
             'emailed' => (bool) ($notice['sent'] ?? false), 'notice' => $notice];
 }
@@ -951,6 +959,16 @@ function mam_adm_contact(array $h): array {
 /** Queue a notification and try to send it now. Returns ['id','sent','to']. Never throws. */
 function mam_adm_notify(int $id, string $template, ?int $eventId = null): ?array {
     try {
+        // One decision letter per family per day: the same letter sent (or still
+        // being retried) in the last 24 hours is not sent again on a rapid re-decision (Slate refuses a second
+        // decision email within a day). A DIFFERENT outcome is a correction and goes.
+        if (strncmp($template, 'decision_', 9) === 0
+            && mam_db_row("SELECT 1 FROM admission_notices WHERE admission_id = ? AND template = ? AND status IN ('sent','queued','failed') AND created_at >= ?",
+                [$id, $template, date('Y-m-d H:i:s', time() - 86400)])) {
+            $nid = (int) mam_db_insert('admission_notices', ['admission_id' => $id, 'event_id' => $eventId, 'template' => $template, 'status' => 'skipped',
+                'last_error' => 'sent_within_24h']);
+            return ['id' => $nid, 'sent' => false, 'to' => null, 'skipped' => 'sent_within_24h'];
+        }
         $nid = (int) mam_db_insert('admission_notices', ['admission_id' => $id, 'event_id' => $eventId, 'template' => $template, 'status' => 'queued']);
         return mam_adm_notice_send($nid);
     } catch (Throwable $e) {
@@ -1040,6 +1058,8 @@ function mam_adm_notice_message(array $h, string $tpl, array $c, ?array $d): arr
                 ? $p('We would like to offer you a place on the MAM Academy faculty.') . $p('Because you would be teaching children, the offer is completed by safer-recruitment checks: we take up your references and confirm your clearances before any teaching begins. We will contact you about each step.')
                 : ($kind === 'scholarship'
                     ? $p('The committee has offered ' . $e($who) . ' an award from the ' . $e(MAM_SCHOLARS_NAME) . '.') . ($d && $d['aid_kind'] ? $p('The award: ' . $e(mam_adm_aid_label($d)) . '.') : '')
+                      . $p('Please accept or decline it on the status page' . (!empty($d['expires_at']) ? ' by <strong>' . $e(mam_adm_date_words($d['expires_at'])) . '</strong>' : '') . '.')
+                      . mam_email_button((function_exists('mam_adm_offer_link') ? mam_adm_offer_link($h) : '') ?: mam_admissions_url('/status?ref=' . rawurlencode($ref)), 'Accept or decline the award')
                     : $p('We are delighted to offer ' . $e($who) . ' a place on ' . $e($prog) . '.'));
             break;
         case 'decision_waitlist':
@@ -1058,10 +1078,24 @@ function mam_adm_notice_message(array $h, string $tpl, array $c, ?array $d): arr
                 : $p(ucfirst($e($who)) . $is . ' enrolled on ' . $e($prog) . '.') . $p('If an account was made, a separate email carries the link to choose its password. The timetable appears in the portal.');
             break;
         case 'closed_withdrawn':
+            if ($d && ($d['response'] ?? '') === 'declined') {
+                // The family turned the offer down (admission-decide.php).
+                $subject = 'You declined the offer';
+                $body .= $p('Thank you for telling us. The offer for ' . $e($who) . ' is declined and the application is closed, so the place can go to someone on the waiting list.')
+                    . $why($d['response_note'] ?? null) . $p('You are welcome to apply again at any time.');
+                break;
+            }
             $subject = 'Your application is closed';
             $body .= $p('This application is now closed as withdrawn.') . $why(mam_adm_last_reason((int) $h['id'])) . $p('You are welcome to apply again at any time.');
             break;
         case 'closed_expired':
+            if ($d && $d['outcome'] === 'offer' && !empty($d['expires_at'])) {
+                // An offer nobody answered by its date (mam_adm_offer_expiry_sweep).
+                $subject = 'The offer has lapsed';
+                $body .= $p('We offered ' . $e($who) . ' a place and held it until ' . $e(mam_adm_date_words($d['expires_at'])) . '. We did not hear back by then, so the offer has lapsed and the place goes to someone else.')
+                    . $p('If this is a mistake, reply to this email straight away and we will see what we can do. You are welcome to apply again.');
+                break;
+            }
             $subject = 'Your application has lapsed';
             $body .= $p('This application lapsed because it was not completed in time.') . $p('You are welcome to apply again; nothing you paid is lost without our telling you.');
             break;
@@ -1230,8 +1264,9 @@ function mam_adm_next(array $h, ?array $d = null): array {
                     $out['text'] = 'Pay invoice ' . $inv['public_ref'] . ' in the family portal to hold the place.';
                     $out['action'] = $act('Open the family portal', '/portal/login');
                 } else {
-                    $out['text'] = 'A place is offered. Pay the tuition to hold it; the timetable follows.';
-                    $out['action'] = $act('Pay tuition', '/tuition?ref=' . rawurlencode($ref));
+                    // The family answers the offer first (admission-decide.php); paying follows.
+                    $out['text'] = 'A place is offered. Accept or decline it here; once it is accepted, paying the tuition holds it and the timetable follows.';
+                    $out['action'] = $act('Accept or decline the offer', '/status?ref=' . rawurlencode($ref));
                 }
                 if (!empty($d['expires_at'])) { $out['by'] = (string) $d['expires_at']; $out['text'] .= ' The offer is held until ' . mam_adm_date_words($d['expires_at']) . '.'; }
             } elseif ($kind === 'summer') {
@@ -1240,14 +1275,30 @@ function mam_adm_next(array $h, ?array $d = null): array {
                 if ($start !== '') $out['by'] = $start;
             } elseif ($kind === 'scholarship') {
                 $out['text'] = 'The committee has offered an award' . ($d && $d['aid_kind'] ? ' (' . mam_adm_aid_label($d) . ')' : '') . '.';
+                $out['action'] = $act('Accept or decline the award', '/status?ref=' . rawurlencode($ref));
                 if (!empty($d['expires_at'])) { $out['by'] = (string) $d['expires_at']; $out['text'] .= ' Please reply by ' . mam_adm_date_words($d['expires_at']) . '.'; }
             } else {
                 $out['text'] = 'An offer is made. We will contact you about references and checks before any teaching begins.';
             }
             break;
         case 'offer_accepted':
-            $out['text'] = $kind === 'scholarship' ? 'The award is accepted. It is applied to the fee invoice when the place is confirmed.'
-                : 'Thank you. We are placing ' . $who . ' in a class; the timetable appears in the portal.';
+            if ($kind === 'scholarship') {
+                $out['text'] = 'The award is accepted. It is applied to the fee invoice when the place is confirmed.';
+                break;
+            }
+            // The next step after a yes is money, through the paths that already
+            // exist: the placement's invoice once it is issued, else /tuition.
+            $inv = !empty($h['fee_invoice_id']) ? mam_db_row('SELECT public_ref FROM fee_invoices WHERE id = ?', [(int) $h['fee_invoice_id']]) : null;
+            $paid = $kind === 'student' && (!empty($row['status']) && $row['status'] === 'paid');
+            if ($inv) {
+                $out['text'] = 'Thank you for accepting. Pay invoice ' . $inv['public_ref'] . ' in the family portal; the timetable follows.';
+                $out['action'] = $act('Open the family portal', '/portal/login');
+            } elseif ($kind === 'student' && !$paid) {
+                $out['text'] = 'Thank you for accepting. Pay the tuition to hold the place; once it is paid we place ' . $who . ' in a class and the timetable appears in the portal.';
+                $out['action'] = $act('Pay tuition', '/tuition?ref=' . rawurlencode($ref));
+            } else {
+                $out['text'] = 'Thank you. We are placing ' . $who . ' in a class; the timetable appears in the portal.';
+            }
             break;
         case 'enrolled':
             $out['text'] = $kind === 'instructor' ? 'Welcome to the faculty. Sign in to the instructor portal.' : ucfirst($who) . ($minor ? ' is' : ' are') . ' enrolled. Sign in to the portal to see the timetable.';
@@ -1286,6 +1337,13 @@ function mam_adm_next(array $h, ?array $d = null): array {
  */
 function mam_adm_status_view(array $h): array {
     $d = mam_adm_decision((int) $h['id']);
+    // A decision taken but not released yet is not the family's to see: until a
+    // person releases it, the application reads as still under review.
+    if ($d && !empty($d['held_at']) && empty($d['released_at'])) {
+        $h = ['stage' => 'under_review', 'closed_reason' => null, 'stage_at' => $d['decided_at']] + $h;
+        $h['stage'] = 'under_review'; $h['closed_reason'] = null;
+        $d = null;
+    }
     $kind = (string) $h['kind'];
     $row = mam_adm_source_row((string) $h['source_table'], (int) $h['source_id']) ?? [];
     $name = trim((string) $h['applicant_name']);
@@ -1320,7 +1378,9 @@ function mam_adm_status_view(array $h): array {
         foreach ([['courses', 'course_id'], ['levels', 'level_id'], ['programs', 'programme_id']] as [$t, $c]) {
             if (!empty($d[$c])) { $r = mam_db_row("SELECT name FROM $t WHERE id = ?", [(int) $d[$c]]); if ($r) $place[] = (string) $r['name']; }
         }
-        $view['offer'] = ['placement' => implode(' · ', $place), 'aid' => mam_adm_aid_label($d), 'expires' => mam_adm_date_words($d['expires_at'] ?? null)];
+        $view['offer'] = ['placement' => implode(' · ', $place), 'aid' => mam_adm_aid_label($d), 'expires' => mam_adm_date_words($d['expires_at'] ?? null),
+            'response' => (string) ($d['response'] ?? '') ?: (!empty($d['accepted_at']) ? 'accepted' : ''),
+            'fee' => function_exists('mam_adm_offer_fee_words') ? mam_adm_offer_fee_words($h, $d) : ''];
     }
     return $view;
 }
@@ -1359,7 +1419,13 @@ function mam_adm_status_lookup(string $reference, string $email): ?array {
         if (!empty($row[$k])) $mails[] = strtolower(trim((string) $row[$k]));
     }
     if (!in_array($mail, $mails, true)) return null;
-    return mam_adm_status_view($h);
+    $view = mam_adm_status_view($h);
+    // Only someone who proved the reference AND an email may answer an offer:
+    // the token is handed out here and nowhere else (admission-decide.php).
+    if (isset($view['offer']) && function_exists('mam_adm_family_can_respond') && mam_adm_family_can_respond($h)) {
+        $view['offer']['respond'] = mam_adm_respond_block($h);
+    }
+    return $view;
 }
 
 /**
@@ -1411,7 +1477,15 @@ function mam_adm_list(array $f = []): array {
     $kind = (string) ($f['kind'] ?? '');
     if (in_array($kind, MAM_ADM_KINDS, true)) { $w[] = 'h.kind = ?'; $a[] = $kind; }
     $stage = (string) ($f['stage'] ?? '');
-    if ($stage === 'open') $w[] = "h.stage NOT IN ('enrolled','closed')";
+    $cur = "(SELECT %s FROM admission_decisions d WHERE d.admission_id = h.id AND d.superseded_at IS NULL ORDER BY d.id DESC LIMIT 1)";
+    // Open = what needs the office: a waiting-list place has left the reviewers'
+    // queue (it has its own tab), as Slate moves a waitlisted file out of the bins.
+    if ($stage === 'open') $w[] = "h.stage NOT IN ('enrolled','closed') AND NOT (h.stage = 'decision_made' AND " . sprintf($cur, 'outcome') . " = 'waitlist')";
+    elseif ($stage === 'waitlist') $w[] = "h.stage = 'decision_made' AND " . sprintf($cur, 'outcome') . " = 'waitlist'";
+    // Accepted, not yet a learner (NGG's "unfinished").
+    elseif ($stage === 'unfinished') $w[] = "(h.stage = 'offer_accepted' OR (h.stage = 'decision_made' AND " . sprintf($cur, 'accepted_at') . " IS NOT NULL))";
+    // Decided, not yet released to the family (decide ≠ release).
+    elseif ($stage === 'unreleased') $w[] = sprintf($cur, 'held_at') . " IS NOT NULL AND " . sprintf($cur, 'released_at') . " IS NULL AND h.stage <> 'closed'";
     elseif (in_array($stage, MAM_ADM_STAGES, true)) { $w[] = 'h.stage = ?'; $a[] = $stage; }
     $q = trim((string) ($f['q'] ?? ''));
     if ($q !== '') {
@@ -1426,6 +1500,12 @@ function mam_adm_list(array $f = []): array {
         $r['stage_label'] = mam_adm_stage_label((string) $r['kind'], (string) $r['stage'], $r['closed_reason'] ?? null, $r['outcome'] ?? null);
         $r['kind_short'] = mam_adm_kind_short((string) $r['kind']);
         $r['duplicates'] = count(mam_adm_possible_duplicates($r));
+        // "Already ours" and how many times before (NGG): the address is on a
+        // person the academy already has; earlier applications by the same learner.
+        $mail = (string) ($r['applicant_email'] ?: $r['guardian_email']);
+        $r['known'] = $mail !== '' && (bool) mam_db_row("SELECT 1 FROM users WHERE LOWER(email) = ? AND role IN ('student','parent') LIMIT 1", [strtolower($mail)]);
+        $r['earlier'] = (int) (mam_db_row('SELECT COUNT(*) AS n FROM admission_applications WHERE id < ? AND ((applicant_person_id IS NOT NULL AND applicant_person_id = ?)
+                                             OR (applicant_email <> \'\' AND applicant_email = ?))', [(int) $r['id'], (int) ($r['applicant_person_id'] ?? 0), (string) $r['applicant_email']])['n'] ?? 0);
     }
     unset($r);
     return $rows;
@@ -1436,7 +1516,11 @@ function mam_adm_counts(): array {
     $k = []; $s = [];
     foreach (mam_db_all('SELECT kind, COUNT(*) AS n FROM admission_applications GROUP BY kind') as $r) $k[(string) $r['kind']] = (int) $r['n'];
     foreach (mam_db_all('SELECT stage, COUNT(*) AS n FROM admission_applications GROUP BY stage') as $r) $s[(string) $r['stage']] = (int) $r['n'];
-    $s['open'] = array_sum(array_diff_key($s, ['enrolled' => 1, 'closed' => 1]));
+    $cur = "(SELECT %s FROM admission_decisions d WHERE d.admission_id = h.id AND d.superseded_at IS NULL ORDER BY d.id DESC LIMIT 1)";
+    $s['waitlist'] = (int) (mam_db_row("SELECT COUNT(*) AS n FROM admission_applications h WHERE h.stage = 'decision_made' AND " . sprintf($cur, 'outcome') . " = 'waitlist'")['n'] ?? 0);
+    $s['open'] = array_sum(array_diff_key($s, ['enrolled' => 1, 'closed' => 1, 'waitlist' => 1])) - $s['waitlist'];
+    $s['unfinished'] = (int) (mam_db_row("SELECT COUNT(*) AS n FROM admission_applications h WHERE h.stage = 'offer_accepted' OR (h.stage = 'decision_made' AND " . sprintf($cur, 'accepted_at') . " IS NOT NULL)")['n'] ?? 0);
+    $s['unreleased'] = (int) (mam_db_row("SELECT COUNT(*) AS n FROM admission_applications h WHERE h.stage <> 'closed' AND " . sprintf($cur, 'held_at') . " IS NOT NULL AND " . sprintf($cur, 'released_at') . " IS NULL")['n'] ?? 0);
     return ['kind' => $k, 'stage' => $s, 'total' => array_sum($k)];
 }
 

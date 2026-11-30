@@ -191,46 +191,15 @@ $tc     = $d['types'] ?? [];
         <?php ac_card_close('The family is sent an acknowledgement, not a receipt. Only the second person\'s check settles it — an account, the placement and a numbered receipt follow from that.'); ?>
       <?php endif; ?>
 
-      <?php ac_card_open('Decision'); ?>
-        <div class="ac-cardbody">
-          <?php ac_form('app_status', 'admissions', ['app' => (int) $detail['id']]); ?>
-            <div class="ac-grid">
-              <label class="ac-field">
-                <span class="ac-label">Move to</span>
-                <?php
-                  // Offer only the moves the state machine allows from here, so a
-                  // choice that would be refused is never on the list. `expired`
-                  // is the sweep's to set, not a person's. Paid and Enrolled are
-                  // not decisions (decisions.php): they made an account and an ID
-                  // card with no course. Money is recorded when it arrives, and a
-                  // student is enrolled with Complete the enrolment below.
-                  $cur = (string) $detail['status'];
-                  $legal = array_values(array_intersect(mam_admissions_transitions()[$cur] ?? [], MAM_ADMISSIONS_DECISIONS));
-                ?>
-                <?php if (!$legal): ?>
-                  <span class="ac-sub">Final — <?= ac_h(mam_console_status_label($cur)) ?>. Nothing further to decide.</span>
-                <?php else: ?>
-                <select class="ac-select" name="status" required>
-                  <option value="">Choose the next step…</option>
-                  <?php foreach (mam_console_status_vocabulary() as $v): if (!in_array($v['stored'], $legal, true)) continue; ?>
-                    <option value="<?= ac_h($v['stored']) ?>"><?= ac_h($v['shown']) ?></option>
-                  <?php endforeach; ?>
-                </select>
-                <?php endif; ?>
-              </label>
-              <label class="ac-field">
-                <span class="ac-label">Reason the family can read</span>
-                <textarea class="ac-textarea" name="reason" rows="3" maxlength="255"
-                  placeholder="Required for “Not this intake” — it is emailed to the family in these words. Kept in the history either way."></textarea>
-              </label>
-            </div>
-            <div class="ac-row ac-mt">
-              <button type="submit" class="ac-btn ac-btn--primary">Save the decision</button>
-              <span class="ac-hint">Now: <?= ac_h(mam_console_status_label((string) $detail['status'])) ?>. An offer, a waiting-list place or a refusal is emailed to <?= ac_h(!empty($detail['contact']['guardian']) ? 'the guardian' : 'the applicant') ?>.</span>
-            </div>
-          <?php ac_form_end(); ?>
-        </div>
-      <?php ac_card_close(); ?>
+      <?php /* The guided decision (admission-decide.php): the stepper, what is
+               ready and what is not, and the moves the server allows from here —
+               it replaced a "Move to" select. Every move posts `adm_act`, which
+               re-checks and goes through mam_adm_decide / mam_adm_transition. */
+        $admIdY = (int) mam_console_try('adm.ensure.' . (int) $detail['id'], fn() => mam_adm_ensure('applications', (int) $detail['id']), 0);
+        if ($admIdY > 0) {
+            require_once __DIR__ . '/_admissions-decide.php';
+            ac_adm_decide($admIdY, 'admissions', 'year', ['v' => 'admissions', 'stage' => $stage, 'type' => $type, 'app' => (int) $detail['id']]);
+        } ?>
 
       <?php /* ── Student management: owner, Auditer placement, confirmation copy ──
          Three forms on the existing handlers (app_assign, record_placement,

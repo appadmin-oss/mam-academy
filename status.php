@@ -60,6 +60,16 @@ $stStyle = <<<'CSS'
 .st-reason p{font-size:16px !important}
 .st-reason strong{display:block;margin-bottom:4px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#8A5208}
 .st-offer{display:grid;gap:4px;margin-top:12px;font-size:15px;color:#3E342B}
+.st-answer{margin-top:16px;padding-top:16px;border-top:1px solid #E6DED2}
+.st-answer-h{margin:0 0 6px;font-size:17px;font-weight:700;color:#211A13}
+.st-answer-acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.st-btn--ghost{background:#FFFFFF;color:#211A13;border:2px solid #211A13}
+.st-btn--danger{background:#B0361C;color:#FFFFFF;margin-top:12px}
+.st-decline{margin-top:4px}
+.st-decline[hidden],.st-answer-err[hidden]{display:none}
+.st-field textarea{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #CFC3B3;background:#FFFFFF;color:#211A13;font:inherit;font-size:16px}
+.st-field textarea:focus{outline:3px solid #2563EB;outline-offset:1px;border-color:#211A13}
+.st-answer-err{margin:12px 0 0 !important;padding:12px 14px;border-radius:12px;border:2px solid #B0361C;font-size:16px !important;color:#211A13 !important}
 .st-tl{list-style:none;margin:12px 0 0;padding:0}
 .st-tl li{position:relative;display:flex;gap:14px;padding:0 0 18px}
 .st-tl li:last-child{padding-bottom:0}

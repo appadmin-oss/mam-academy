@@ -371,6 +371,23 @@
     upd();
   });
 
+  /* The decline composer (admissions): choosing a reason code fills in its
+     sentence for the family, which stays editable. A sentence the office has
+     typed is never overwritten — only one this script put there. Without the
+     script the office writes the sentence; the server requires it either way. */
+  Array.prototype.forEach.call(document.querySelectorAll('textarea[data-ac-sentence-target]'), function (ta) {
+    var form = ta.form; if (!form) return;
+    var filled = '';
+    form.addEventListener('change', function (e) {
+      var r = e.target;
+      if (!r || r.name !== 'reason_code' || !r.hasAttribute('data-ac-sentence')) return;
+      if (ta.value.trim() !== '' && ta.value !== filled) return;
+      filled = r.getAttribute('data-ac-sentence') || '';
+      ta.value = filled;
+      if (!filled) ta.focus();
+    });
+  });
+
   Array.prototype.forEach.call(document.querySelectorAll('[data-ac-checkall]'), function (all) {
     var form = all.form; if (!form) return;
     var name = all.getAttribute('data-ac-checkall');

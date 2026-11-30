@@ -724,9 +724,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         // like app_status and enrol_complete (converting an INSTRUCTOR needs
         // `users`, like faculty_app_status — see the override below). Running the
         // copy writes the whole model, so it is configuration-level.
-        'adm_decide' => 'admissions', 'adm_transition' => 'admissions', 'adm_convert' => 'admissions',
-        'adm_close_duplicate' => 'admissions', 'adm_not_duplicate' => 'admissions', 'adm_accept_offer' => 'admissions',
+        'adm_not_duplicate' => 'admissions',
         'adm_review_decide' => 'admissions', 'adm_copy_run' => 'settings',
+        // The guided decision (admission-decide.php, v117): one move from the
+        // card's next-actions list, re-checked by the server before it runs, and
+        // the bulk-safe moves on many at once. Approving a teacher needs `users`
+        // (the override below), as on the faculty screen.
+        'adm_act' => 'admissions', 'adm_bulk' => 'admissions',
         'save_settings' => 'settings',
         'save_email_branding' => 'settings',
         'save_promo_banner' => 'settings',
@@ -749,8 +753,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         // which meant "allowed for every tier": deny-by-default (below) needs
         // them named. Each cap is one a manager already holds, so managers
         // keep exactly the access they had — except the money cases below.
-        'app_status' => 'admissions', 'app_bulk_status' => 'admissions', 'app_note' => 'admissions',
-        'app_assign' => 'admissions', 'resend_confirmation' => 'admissions', 'summer_set_status' => 'admissions',
+        'app_bulk_status' => 'admissions', 'app_note' => 'admissions',
+        'app_assign' => 'admissions', 'resend_confirmation' => 'admissions',
         'course_approve' => 'enrollments', 'student_course_assign' => 'enrollments',
         'course_promote' => 'enrollments', 'waitlist_promote' => 'enrollments',
         'store_order_status' => 'store_orders', 'msg_status' => 'messages',
@@ -770,11 +774,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     // transfer — not the `admissions` cap that moves an application along.
     $requiredCap = $actionCaps[$action] ?? null;
     $postedStatus = (string) ($_POST['status'] ?? '');
-    if (in_array($action, ['app_status', 'app_bulk_status'], true) && in_array($postedStatus, ['paid', 'enrolled'], true)) $requiredCap = 'fees';
-    if ($action === 'summer_set_status' && $postedStatus === 'enrolled') $requiredCap = 'fees';
+    if ($action === 'app_bulk_status' && in_array($postedStatus, ['paid', 'enrolled'], true)) $requiredCap = 'fees';
     // Taking on a teacher is the faculty screen's authority, whichever screen asks.
-    if ($action === 'adm_convert' && function_exists('mam_adm_get')
-        && (string) (mam_adm_get((int) ($_POST['adm'] ?? 0))['kind'] ?? '') === 'instructor') $requiredCap = 'users';
+    if ($action === 'adm_act' && ($_POST['act'] ?? '') === 'approve') $requiredCap = 'users';
     if ($requiredCap !== null && $adminUser && !mam_admin_can($adminUser, $requiredCap)) {
         header('Location: ?err=' . urlencode('Your admin level does not permit that action.')); exit;
     }
@@ -1068,63 +1070,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
         mam_audit('app_bulk_status', 'application', null, ['status' => $status, 'ok' => $ok, 'skipped' => $skip]);
         header('Location: ?v=applications&ok=' . urlencode("Updated {$ok} application(s) to “{$status}”" . ($skip ? " · {$skip} skipped (not allowed from their stage)" : '') . '.')); exit;
-    }
-
-    if ($action === 'app_status') {
-        // The console's decision card posts `app`; older forms posted `id`.
-        $id = (int)($_POST['id'] ?? 0) ?: (int)($_POST['app'] ?? 0);
-        $status = (string)($_POST['status'] ?? '');
-        // Preserve the detail-card context when the change came from it.
-        $back = ((int)($_POST['app'] ?? 0)) ? '&app=' . (int)$_POST['app'] : '';
-        if (!$id || $status === '') {
-            // Never a bare "Saved." for a decision that did not happen.
-            header('Location: ?v=applications' . $back . '&err=' . urlencode($id ? 'Choose a status to move this application to.' : 'Application not found.'));
-            exit;
-        }
-        /* A decision (decisions.php): the state machine, the reason a refusal
-           must carry, and the email to the family. 'paid' and 'enrolled' are not
-           decisions and are refused here: they used to make a portal account and
-           an ID card with NO course — a student nobody was teaching. A payment is
-           recorded when the money arrives; a student is enrolled with Complete the
-           enrolment, which places them in a class. */
-        try {
-            $res = mam_admissions_decide($id, $status, ((int)($adminUser['id'] ?? 0)) ?: null, (string)($_POST['reason'] ?? ''));
-        } catch (RuntimeException $e) {
-            header('Location: ?v=applications' . $back . '&err=' . urlencode(mam_admissions_decide_refusal($e->getMessage())));
-            exit;
-        }
-        $label = $status;
-        foreach (mam_console_status_vocabulary() as $v) { if ($v['stored'] === $status) { $label = $v['shown']; break; } }
-        $mailNote = in_array($status, MAM_ADMISSIONS_DECISIONS_MAILED, true) && $res['changed']
-            ? ($res['emailed'] ? ' The family has been emailed.' : ' The email to the family did not send — check Mail on System health.')
-            : '';
-        header('Location: ?v=applications' . $back . '&ok=' . urlencode('Decision saved: ' . $label . '.' . $mailNote));
-        exit;
-    }
-
-    // Summer programme: update an application's status, and issue the ID card
-    // when it transitions to 'enrolled'. Server-form twin of the JS route
-    // POST /api/admin/summer/status. (The old inline ?v=summer handler called
-    // three non-existent helpers and sent the CSRF token under the wrong field
-    // name, so status updates 403'd and no card was ever minted.)
-    if ($action === 'summer_set_status') {
-        // The ONE implementation (decisions.php, mam_summer_set_status), shared
-        // with POST /api/admin/summer/status: the state machine — this form used
-        // to write any status over any other — the refusal reason, the identity
-        // hold, the real enrolment, the invitations, the ID card and the email.
-        $sid   = (int)($_POST['id'] ?? 0);
-        $sst   = trim((string)($_POST['status'] ?? ''));
-        $back  = '?v=summer&type=summer&app=' . $sid;
-        if (!$sid || !in_array($sst, ['submitted', 'confirmed', 'waitlisted', 'enrolled', 'cancelled', 'rejected'], true)) {
-            header('Location: ' . $back . '&err=' . urlencode('Could not update status — pick a valid status.')); exit;
-        }
-        try {
-            $res = mam_summer_set_status($sid, $sst, ((int)($adminUser['id'] ?? 0)) ?: null, (string)($_POST['reason'] ?? ''),
-                ['identity_confirmed' => !empty($_POST['identity_confirmed'])]);
-        } catch (RuntimeException $e) {
-            header('Location: ' . $back . '&err=' . urlencode(mam_summer_refusal($e->getMessage()))); exit;
-        }
-        header('Location: ' . $back . '&' . ($res['ok'] ? 'ok' : 'err') . '=' . urlencode($res['message'])); exit;
     }
 
     // Admissions pipeline (A2): internal notes + assignee. Both are operational
@@ -3040,71 +2985,67 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     // account and an ID card and stopped — no course, no class, no teacher — so
     // the academy had five applications marked accepted/enrolled against one
     // course enrolment. The status was a label, not an outcome.
-    /* ── The admissions model (schema v115): one list across every kind ──────
-       Every write goes through admission-model.php / admission-convert.php —
-       the stage machine, the decision, the family's letter, the conversion —
-       and keeps the old status columns in step. Back to the unified list,
-       on the application acted on. */
-    if (in_array($action, ['adm_decide', 'adm_transition', 'adm_convert', 'adm_close_duplicate', 'adm_not_duplicate', 'adm_accept_offer'], true)) {
-        $admId = (int) ($_POST['adm'] ?? 0);
+    /* ── The guided decision (admission-decide.php, v117) ────────────────────
+       The card draws mam_adm_next_actions(); each composer posts its move here
+       as `act`. mam_adm_act() asks the same question again before doing it, so
+       a refused move (a blocker, a stage that moved since the page was drawn)
+       is refused here too, and it does the move through mam_adm_decide /
+       mam_adm_transition / mam_admission_convert / mam_faculty_set_status —
+       there is no second implementation in this handler. `_back` names the
+       list the card was on, so the operator lands where they were. */
+    if ($action === 'adm_act' || $action === 'adm_bulk') {
         $me = ((int) ($adminUser['id'] ?? 0)) ?: null;
+        $admId = (int) ($_POST['adm'] ?? 0);
+        $h = $admId > 0 ? mam_adm_get($admId) : null;
+        $backTo = (string) ($_POST['_back'] ?? 'all');
+        $src = $h ? (int) $h['source_id'] : 0;
+        $back = [
+            'year' => '?v=applications&app=' . $src,
+            'summer' => '?v=applications&type=summer&app=' . $src,
+            'scholarship' => '?v=applications&type=scholarship&app=' . $src,
+            'faculty' => '?v=faculty&app=' . $src,
+        ][$backTo] ?? '?v=applications&type=all&app=' . $admId;
+        if ($action === 'adm_bulk') {
+            $ids = array_map('intval', (array) ($_POST['ids'] ?? []));
+            try {
+                $r = mam_adm_bulk($ids, (string) ($_POST['act'] ?? ''), $me);
+            } catch (RuntimeException $e) {
+                header('Location: ?v=applications&type=all&err=' . urlencode(mam_adm_act_refusal($e->getMessage()))); exit;
+            }
+            $msg = $r['done'] . ' updated.' . ($r['skipped'] ? ' ' . count($r['skipped']) . ' not changed — ' . implode(' ', array_slice($r['skipped'], 0, 3)) : '');
+            header('Location: ?v=applications&type=all&' . ($r['done'] ? 'ok' : 'err') . '=' . urlencode($msg)); exit;
+        }
+        try {
+            if (!$h) throw new RuntimeException('not_found');
+            $r = mam_adm_act($admId, (string) ($_POST['act'] ?? ''), [
+                'course' => $_POST['course'] ?? '', 'level' => $_POST['level'] ?? '', 'programme' => $_POST['programme'] ?? '',
+                'aid_kind' => $_POST['aid_kind'] ?? '', 'aid_pct' => $_POST['aid_pct'] ?? '', 'aid_amount' => $_POST['aid_amount'] ?? '',
+                'aid_note' => $_POST['aid_note'] ?? '', 'expires_at' => $_POST['expires_at'] ?? '',
+                'reason' => (string) ($_POST['reason'] ?? ''), 'reason_code' => (string) ($_POST['reason_code'] ?? ''),
+                'note' => (string) ($_POST['note'] ?? ''), 'keep' => (int) ($_POST['keep'] ?? 0),
+                'send' => (string) ($_POST['send'] ?? 'now'), 'cohort_id' => (int) ($_POST['cohort_id'] ?? 0),
+                'message' => (string) ($_POST['message'] ?? ''),
+                'identity_confirmed' => !empty($_POST['identity_confirmed']), 'confirm_enrol' => !empty($_POST['confirm_enrol']),
+                // The fee invoice is issued only by an admin who may issue invoices.
+                'invoice' => !$adminUser || mam_admin_can($adminUser, 'fees'),
+            ], $me);
+        } catch (RuntimeException $e) {
+            header('Location: ' . $back . '&err=' . urlencode(mam_adm_act_refusal($e->getMessage()))); exit;
+        }
+        header('Location: ' . $back . '&' . ($r['ok'] ? 'ok' : 'err') . '=' . urlencode($r['message'])); exit;
+    }
+    // Two open applications that are NOT the same learner: recorded, and the pair is not shown again.
+    if ($action === 'adm_not_duplicate') {
+        $admId = (int) ($_POST['adm'] ?? 0);
         $back = '?v=applications&type=all&app=' . $admId;
         try {
+            if (!$adminUser || empty($adminUser['id'])) throw new RuntimeException('note_required');
             if (!mam_adm_get($admId)) throw new RuntimeException('not_found');
-            if ($action === 'adm_decide') {
-                $r = mam_adm_decide($admId, [
-                    'outcome' => (string) ($_POST['outcome'] ?? ''), 'reason' => (string) ($_POST['reason'] ?? ''),
-                    'course' => trim((string) ($_POST['course'] ?? '')) ?: null, 'level' => trim((string) ($_POST['level'] ?? '')) ?: null,
-                    'programme' => trim((string) ($_POST['programme'] ?? '')) ?: null,
-                    'aid_kind' => trim((string) ($_POST['aid_kind'] ?? '')), 'aid_pct' => trim((string) ($_POST['aid_pct'] ?? '')),
-                    'aid_amount' => trim((string) ($_POST['aid_amount'] ?? '')), 'aid_note' => (string) ($_POST['aid_note'] ?? ''),
-                    'expires_at' => trim((string) ($_POST['expires_at'] ?? '')),
-                ], $me);
-                $msg = !$r['changed'] ? 'No change: that decision is already in force.'
-                    : 'Decision saved.' . ($r['emailed'] ? ' The family has been emailed.' : ' The letter did not send — it is queued and retried; check Mail on System health.');
-            } elseif ($action === 'adm_transition') {
-                $to = (string) ($_POST['to'] ?? '');
-                $r = mam_adm_transition($admId, $to, ['actor' => $me, 'reason' => (string) ($_POST['reason'] ?? ''),
-                    'closed_reason' => $to === 'closed' ? (string) ($_POST['closed_reason'] ?? '') : null]);
-                $msg = !$r['changed'] ? 'No change.' : 'Moved.' . (!empty($r['notice']) ? ($r['notice']['sent'] ? ' The family has been emailed.' : ' The letter is queued and retried.') : '');
-            } elseif ($action === 'adm_accept_offer') {
-                mam_adm_accept_offer($admId, $me);
-                $msg = 'Recorded: the family accepted the offer.';
-            } elseif ($action === 'adm_close_duplicate') {
-                $of = (int) ($_POST['of'] ?? 0);
-                mam_adm_close_duplicate($admId, $of, $me, (string) ($_POST['note'] ?? ''));
-                $msg = 'Closed as a duplicate. The other application carries on and the family was told.';
-            } elseif ($action === 'adm_not_duplicate') {
-                if (!$me) throw new RuntimeException('note_required');
-                mam_adm_not_duplicate($admId, (int) ($_POST['of'] ?? 0), (string) ($_POST['note'] ?? ''), $me);
-                $msg = 'Recorded: two different applications. The pair is not shown again.';
-            } else {
-                $h = mam_adm_get($admId);
-                $ov = [];
-                if (!empty($_POST['identity_confirmed'])) $ov['identity_confirmed'] = true;
-                if ((string) $h['kind'] === 'student') {
-                    // The same two guards as Complete the enrolment: confirmed, and
-                    // the registration fee paid or waived on the record.
-                    if (empty($_POST['confirm_enrol'])) throw new RuntimeException('confirm_required');
-                    $feeApp = mam_db_row('SELECT * FROM applications WHERE id = ?', [(int) $h['source_id']]);
-                    if ($feeApp && !mam_enrol_fee_settled($feeApp)) {
-                        $why = trim((string) ($_POST['waiver_reason'] ?? ''));
-                        if (empty($_POST['waive_fee']) || $why === '') throw new RuntimeException('fee_unpaid');
-                        mam_enrol_record_waiver((int) $h['source_id'], $me, $why);
-                    }
-                }
-                $r = mam_admission_convert($admId, ['overrides' => $ov, 'actor' => $me, 'via' => 'console',
-                    'invoice' => !$adminUser || mam_admin_can($adminUser, 'fees')]);
-                $steps = implode(' · ', array_map(fn ($st) => ($st['ok'] ? '' : '⚠ ') . $st['detail'], $r['steps']));
-                if (!$r['ok']) { header('Location: ' . $back . '&err=' . urlencode(trim(($r['error'] ?? 'Not converted.') . ' ' . $steps))); exit; }
-                $msg = 'Enrolled. ' . $steps . ($r['emailed'] ? ' The family has been emailed.' : '');
-            }
+            mam_adm_not_duplicate($admId, (int) ($_POST['of'] ?? 0), (string) ($_POST['note'] ?? ''), (int) $adminUser['id']);
         } catch (RuntimeException $e) {
-            $say = ['confirm_required' => 'Tick the confirmation first: it says you have checked the payment and the class.',
-                    'fee_unpaid' => 'The registration fee has not been paid. To enrol anyway, tick “Waive the registration fee” and say why — the waiver is recorded on the application.'];
-            header('Location: ' . $back . '&err=' . urlencode($say[$e->getMessage()] ?? mam_adm_review_refusal($e->getMessage()))); exit;
+            header('Location: ' . $back . '&err=' . urlencode(mam_adm_review_refusal($e->getMessage()))); exit;
         }
-        header('Location: ' . $back . '&ok=' . urlencode($msg)); exit;
+        header('Location: ' . $back . '&ok=' . urlencode('Recorded: two different applications. The pair is not shown again.')); exit;
     }
     if ($action === 'adm_review_decide') {
         $rid = (int) ($_POST['id'] ?? 0);

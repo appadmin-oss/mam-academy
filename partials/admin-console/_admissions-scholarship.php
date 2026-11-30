@@ -63,6 +63,13 @@ $schLabel = ['submitted' => 'Received', 'reviewing' => 'With the committee', 'aw
           <?php endforeach; ?>
         </div>
       <?php ac_card_close('An award is recorded on the student\'s member record (student type: scholarship), which exempts them from billing.'); ?>
+      <?php /* The committee's decision, through the admissions model (admission-decide.php):
+               an award is an offer the applicant accepts or declines on /status. */
+        $admIdC = (int) mam_console_try('adm.ensure.c' . (int) $cd['id'], fn() => mam_adm_ensure('scholarship_applications', (int) $cd['id']), 0);
+        if ($admIdC > 0) {
+            require_once __DIR__ . '/_admissions-decide.php';
+            ac_adm_decide($admIdC, 'admissions', 'scholarship', ['v' => 'admissions', 'type' => 'scholarship', 'app' => (int) $cd['id']]);
+        } ?>
     <?php endif; ?>
   </div>
 </div>

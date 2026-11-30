@@ -242,25 +242,11 @@ function mam_adm_convert_invoice(array $h, ?array $d, int $studentId, ?int $coho
         $r = mam_db_row('SELECT public_ref FROM fee_invoices WHERE id = ?', [(int) $fresh['fee_invoice_id']]);
         return ['invoice_id' => (int) $fresh['fee_invoice_id'], 'detail' => 'Already invoiced (' . ($r['public_ref'] ?? '#' . $fresh['fee_invoice_id']) . ').'] + $step;
     }
-    $kind = (string) $h['kind'];
-    $row = mam_adm_source_row((string) $h['source_table'], (int) $h['source_id']) ?? [];
-    $amount = 0.0; $label = '';
-    if ($kind === 'student') {
+    if ((string) $h['kind'] === 'student') {
         $why = mam_adm_tuition_on_application((int) $h['source_id']);
         if ($why !== null) return ['detail' => $why] + $step;
-        $ov = mam_adm_decision_overrides($d);
-        $lv = (string) ($ov['level'] ?? $row['level'] ?? '');
-        $pathway = mam_adm_price_programme($ov['programme'] ?? null, (string) ($row['pathway'] ?? ''));
-        try {
-            $price = mam_compute_application_price(['programme' => $pathway, 'level' => $lv !== '' ? $lv : 'precert',
-                'mode' => (string) ($row['mode'] ?? 'onsite'), 'extraCourses' => (int) ($row['extra_courses'] ?? 0)]);
-            $amount = (float) ($price['total'] ?? 0);
-        } catch (Throwable $e) { $amount = 0.0; }
-        $label = 'Tuition — ' . trim(mam_admissions_programme_label($pathway) . ($lv !== '' ? ', ' . $lv : ''));
-    } elseif ($kind === 'summer') {
-        $amount = (float) ($row['fee_snapshot_usd'] ?? 0);
-        $label = 'Tuition — ' . mam_adm_programme_label($h) . ' ' . ((int) ($row['session_year'] ?? 0) ?: date('Y'));
     }
+    ['amount' => $amount, 'label' => $label] = mam_adm_tuition_figure($h, $d);
     if ($amount <= 0) return ['detail' => 'No invoice issued: there is no tuition figure for this placement.'] + $step;
     try {
         $inv = mam_fee_invoice_open($studentId, null, $by, ['currency' => 'USD', 'note' => 'Placement for ' . $h['reference']]);
@@ -274,6 +260,34 @@ function mam_adm_convert_invoice(array $h, ?array $d, int $studentId, ?int $coho
         mam_log('warn', 'admission_invoice_failed', ['admission' => (int) $h['id'], 'err' => $e->getMessage()]);
         return ['ok' => false, 'detail' => 'The invoice could not be issued (' . $e->getMessage() . ') — issue it from Invoices.'] + $step;
     }
+}
+
+/**
+ * The tuition a placement is billed (USD) and the invoice line's label: the
+ * ONE figure, read by the conversion's invoice and by the offer composer's
+ * quote (admission-decide.php), so the office previews what the family is
+ * billed. $d is the decision (or a draft of one); its placement overrides the
+ * application's. ['amount' => float, 'label' => string]; 0 when there is none.
+ */
+function mam_adm_tuition_figure(array $h, ?array $d): array {
+    $kind = (string) $h['kind'];
+    $row = mam_adm_source_row((string) $h['source_table'], (int) $h['source_id']) ?? [];
+    $amount = 0.0; $label = '';
+    if ($kind === 'student') {
+        $ov = mam_adm_decision_overrides($d);
+        $lv = (string) ($ov['level'] ?? $row['level'] ?? '');
+        $pathway = mam_adm_price_programme($ov['programme'] ?? null, (string) ($row['pathway'] ?? ''));
+        try {
+            $price = mam_compute_application_price(['programme' => $pathway, 'level' => $lv !== '' ? $lv : 'precert',
+                'mode' => (string) ($row['mode'] ?? 'onsite'), 'extraCourses' => (int) ($row['extra_courses'] ?? 0)]);
+            $amount = (float) ($price['total'] ?? 0);
+        } catch (Throwable $e) { $amount = 0.0; }
+        $label = 'Tuition — ' . trim(mam_admissions_programme_label($pathway) . ($lv !== '' ? ', ' . $lv : ''));
+    } elseif ($kind === 'summer') {
+        $amount = (float) ($row['fee_snapshot_usd'] ?? 0);
+        $label = 'Tuition — ' . mam_adm_programme_label($h) . ' ' . ((int) ($row['session_year'] ?? 0) ?: date('Y'));
+    }
+    return ['amount' => $amount, 'label' => $label];
 }
 
 /** Apply the decision's aid to a fresh invoice, by its own mechanism. Returns a phrase, or ''. */

@@ -4421,3 +4421,15 @@ CREATE TABLE IF NOT EXISTS fee_doc_series (
   CONSTRAINT chk_feedoc_last CHECK (last_no >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO schema_version (version) VALUES (116) ON DUPLICATE KEY UPDATE version = version;
+
+-- v117 — the guided decision (admission-decide.php): a refusal's reason code
+-- beside the family's sentence, and the family's answer to an offer (accepted /
+-- declined / expired), when, and through which surface.
+ALTER TABLE admission_decisions ADD COLUMN reason_code VARCHAR(32) NULL;
+ALTER TABLE admission_decisions ADD COLUMN response VARCHAR(12) NULL;
+ALTER TABLE admission_decisions ADD COLUMN responded_at DATETIME NULL;
+ALTER TABLE admission_decisions ADD COLUMN response_via VARCHAR(12) NULL;
+ALTER TABLE admission_decisions ADD COLUMN response_note TEXT NULL;
+ALTER TABLE admission_decisions ADD COLUMN held_at DATETIME NULL;
+ALTER TABLE admission_decisions ADD COLUMN released_at DATETIME NULL;
+INSERT INTO schema_version (version) VALUES (117) ON DUPLICATE KEY UPDATE version = version;

@@ -369,10 +369,10 @@ t_ok($AM_bk['all']['rows'] && !array_diff(array_column($AM_bk['all']['rows'], 'k
 $AM_card = mam_adm_card((int) $AM_hd1['id']);
 t_ok($AM_card && isset($AM_card['family_view']['timeline']) && is_array($AM_card['decisions']), 'the card shows what the family sees and the decisions');
 $AM_idx = $AM_src('admin/index.php');
-foreach (['adm_decide' => 'admissions', 'adm_transition' => 'admissions', 'adm_convert' => 'admissions', 'adm_close_duplicate' => 'admissions', 'adm_copy_run' => 'settings'] as $AM_act => $AM_cap) {
+foreach (['adm_act' => 'admissions', 'adm_bulk' => 'admissions', 'adm_not_duplicate' => 'admissions', 'adm_copy_run' => 'settings'] as $AM_act => $AM_cap) {
     t_ok(str_contains($AM_idx, "'$AM_act' => '$AM_cap'"), "$AM_act is in the deny-by-default capability table ($AM_cap)");
 }
-t_ok(str_contains($AM_idx, "=== 'instructor') \$requiredCap = 'users';"), 'taking on a teacher needs users, whichever screen asks');
+t_ok(str_contains($AM_idx, "\$action === 'adm_act' && (\$_POST['act'] ?? '') === 'approve') \$requiredCap = 'users';"), 'taking on a teacher needs users, whichever screen asks');
 $AM_part = $AM_src('partials/admin-console/_admissions-all.php');
 t_ok(!preg_match('/<\?=\s*\(string\)/', $AM_part) && !preg_match('/<\?= \$r\[/', $AM_part), 'no raw value is printed without ac_h()');
 
@@ -391,8 +391,7 @@ t_group('admissions model — the Year-round, Summer and Faculty screens write t
 
 $AM_idx2 = $AM_src('admin/index.php');
 $AM_handler = static fn(string $a) => substr($AM_idx2, (int) strpos($AM_idx2, "if (\$action === '$a')"), 2600);
-foreach (['app_status' => 'mam_admissions_decide(', 'app_bulk_status' => 'mam_admissions_decide(', 'summer_set_status' => 'mam_summer_set_status(',
-          'faculty_app_status' => 'mam_faculty_set_status(', 'app_delete' => 'mam_admissions_cancel('] as $AM_a => $AM_fn) {
+foreach (['app_bulk_status' => 'mam_admissions_decide(', 'faculty_app_status' => 'mam_faculty_set_status(', 'app_delete' => 'mam_admissions_cancel('] as $AM_a => $AM_fn) {
     $AM_hs = $AM_handler($AM_a);
     t_ok(str_contains($AM_hs, $AM_fn), "$AM_a calls $AM_fn");
     t_ok(!str_contains($AM_hs, 'mam_adm_follow(') && !preg_match("/mam_db_update\\('(applications|summer_applications|instructor_applications)'/", $AM_hs)

@@ -115,7 +115,7 @@ $UX_total = (int) (mam_db_row('SELECT COUNT(*) n FROM applications')['n'] ?? 0);
 t_eq(array_sum(array_column($UX_stg, 'n')), $UX_total, 'the chips add up to the number of applications');
 $UX_adm = ux_code($UX_root . '/partials/admin-console/admissions.php');
 t_ok(str_contains($UX_adm, "ac_status((string) \$r['status'], mam_console_status_label((string) \$r['status']))"), 'the list pills use the same label map');
-t_ok(str_contains($UX_adm, 'Now: <?= ac_h(mam_console_status_label('), 'and so does the detail\'s "Now:"');
+t_ok(str_contains(ux_code($UX_root . '/partials/admin-console/_admissions-decide.php'), "\$st['label']"), 'and the detail names the stage in the family\'s words, from the stepper');
 
 t_group('ux 19 — a consent nobody answered reads "Not answered yet", not "Declined"');
 

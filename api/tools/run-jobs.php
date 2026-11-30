@@ -126,6 +126,15 @@ $step('admission_copy', function () {
         $r['mode'], $r['delta']['applications'] ?? 0, $r['notes']['followed'] ?? 0, $r['after']['review_open'] ?? 0, $r['notices_retried'] ?? 0);
 });
 
+// Offers the family did not answer by the date written into them close as
+// expired, with a letter (admission-decide.php). Only a date a person set is
+// acted on; an offer with no date never lapses, and summer places (which take
+// no answer) are never swept.
+$step('admission_offer_expiry', function () {
+    if (!function_exists('mam_adm_offer_expiry_sweep')) return;
+    printf("offers     : lapsed and closed %d\n", mam_adm_offer_expiry_sweep());
+});
+
 // NDPA retention. Gated twice on purpose: the `data_retention` automation says
 // whether to scan at all, and `dp_retention_mode` (shipped as `report`) says
 // whether anything is allowed to act on the result. In `report` this line prints

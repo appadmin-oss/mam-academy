@@ -64,35 +64,15 @@ $sumLabel = ['submitted' => 'Received', 'confirmed' => 'Place confirmed', 'waitl
         </div>
       <?php ac_card_close(); ?>
 
-      <?php ac_card_open('Decision'); ?>
-        <div class="ac-cardbody">
-          <?php if ($sd['hold_text']): ?>
-            <?php ac_banner('bad', 'fa-user-lock', ac_h((string) $sd['hold_text'])); ?>
-          <?php endif; ?>
-          <?php if (!$sd['legal']): ?>
-            <p class="ac-sub">Final — <?= ac_h($sumLabel[(string) $sd['status']] ?? (string) $sd['status']) ?>. Nothing further to decide.</p>
-          <?php else: ?>
-            <?php ac_form('summer_set_status', 'admissions', ['id' => (int) $sd['id']]); ?>
-              <div class="ac-grid">
-                <label class="ac-field"><span class="ac-label">Move to</span>
-                  <select class="ac-select" name="status" required>
-                    <option value="">Choose the next step…</option>
-                    <?php foreach ($sd['legal'] as $st): ?><option value="<?= ac_h($st) ?>"><?= ac_h($sumLabel[$st] ?? $st) ?></option><?php endforeach; ?>
-                  </select></label>
-                <label class="ac-field"><span class="ac-label">Reason the family can read</span>
-                  <textarea class="ac-textarea" name="reason" rows="3" maxlength="2000" placeholder="Required for “Not offered” — it is emailed in these words."></textarea></label>
-              </div>
-              <?php if ($sd['hold_text']): ?>
-                <label class="ac-field ac-mt"><span class="ac-label"><input type="checkbox" name="identity_confirmed" value="1"> I have checked: this is the same person who already holds this email</span></label>
-              <?php endif; ?>
-              <div class="ac-row ac-mt">
-                <button type="submit" class="ac-btn ac-btn--primary">Save the decision</button>
-                <span class="ac-hint">A confirmed place, a waiting-list place, a refusal and an enrolment are emailed to <?= ac_h(mam_summer_contact($sd)['guardian'] ? 'the guardian' : 'the applicant') ?>.</span>
-              </div>
-            <?php ac_form_end(); ?>
-          <?php endif; ?>
-        </div>
-      <?php ac_card_close('Enrolling needs the fees capability: it makes accounts and a class place.'); ?>
+      <?php if ($sd['hold_text']): ?>
+        <?php ac_banner('bad', 'fa-user-lock', ac_h((string) $sd['hold_text'])); ?>
+      <?php endif; ?>
+      <?php /* The guided decision (admission-decide.php), as on every admissions card. */
+        $admIdS = (int) mam_console_try('adm.ensure.s' . (int) $sd['id'], fn() => mam_adm_ensure('summer_applications', (int) $sd['id']), 0);
+        if ($admIdS > 0) {
+            require_once __DIR__ . '/_admissions-decide.php';
+            ac_adm_decide($admIdS, 'admissions', 'summer', ['v' => 'admissions', 'type' => 'summer', 'app' => (int) $sd['id']]);
+        } ?>
     <?php endif; ?>
   </div>
 </div>

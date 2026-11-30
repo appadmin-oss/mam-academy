@@ -130,39 +130,37 @@ $facLabel = static fn(string $s): string => mam_faculty_app_status_label($s);
         </div>
       <?php ac_card_close(); ?>
 
-      <?php ac_card_open('Decision'); ?>
-        <div class="ac-cardbody">
-          <?php if (!$fd['legal']): ?>
-            <p class="ac-sub">Nothing further to decide.</p>
-          <?php else: ?>
-            <?php ac_form('faculty_app_status', 'faculty', ['app_id' => (int) $fd['id']]); ?>
-              <div class="ac-grid">
-                <label class="ac-field">
-                  <span class="ac-label">Move to</span>
-                  <select class="ac-select" name="status" required>
-                    <option value="">Choose the next step…</option>
-                    <?php foreach ($fd['legal'] as $st): ?>
-                      <option value="<?= ac_h($st) ?>"><?= ac_h($st === (string) $fd['status'] ? 'Approve again (retry the account)' : $facLabel($st)) ?></option>
-                    <?php endforeach; ?>
-                  </select>
-                </label>
-                <label class="ac-field">
-                  <span class="ac-label">Reason the candidate can read</span>
-                  <textarea class="ac-textarea" name="reason" rows="3" maxlength="2000"
-                    placeholder="Required to decline — it is emailed to the candidate in these words. Kept in the history either way."></textarea>
-                </label>
-              </div>
-              <div class="ac-row ac-mt"><button type="submit" class="ac-btn ac-btn--primary ac-btn--sm">Save</button></div>
-            <?php ac_form_end(); ?>
-          <?php endif; ?>
-          <?php if ((string) $fd['status'] === 'approved' && ($fd['subjects'] ?? [])): ?>
-            <div class="ac-row ac-mt">
-              <?php ac_action_btn('faculty_assign_subjects', 'faculty', ['app_id' => (int) $fd['id']],
-                  'Accept what they can teach', 'ac-btn ac-btn--sm', 'Record these subjects as what this instructor may teach?'); ?>
-            </div>
-          <?php endif; ?>
-        </div>
-      <?php ac_card_close('The panel emails the candidate a time for the interview; there is no booking page for instructors. Approving makes the account and sends an invitation and a welcome letter; declining sends the reason.'); ?>
+      <?php /* The guided decision (admission-decide.php): interview → approve / decline,
+               through the admissions model. Approving is mam_faculty_set_status's
+               one implementation and needs the users capability. */
+        $admIdF = (int) mam_console_try('adm.ensure.f' . (int) $fd['id'], fn() => mam_adm_ensure('instructor_applications', (int) $fd['id']), 0);
+        if ($admIdF > 0) {
+            require_once __DIR__ . '/_admissions-decide.php';
+            ac_adm_decide($admIdF, 'faculty', 'faculty', ['v' => 'faculty', 'app' => (int) $fd['id']]);
+        } ?>
+      <?php $st = (string) $fd['status']; if ($st === 'approved' || $st === 'declined'): ?>
+        <?php ac_card_open($st === 'approved' ? 'After approval' : 'Reopen'); ?>
+          <div class="ac-cardbody">
+            <?php if ($st === 'declined' && in_array('reviewing', $fd['legal'], true)): ?>
+              <?php ac_form('faculty_app_status', 'faculty', ['app_id' => (int) $fd['id'], 'status' => 'reviewing'], 'class="ac-row"'); ?>
+                <button type="submit" class="ac-btn ac-btn--sm">Reopen for the panel</button>
+                <span class="ac-hint">Back to “with the faculty panel”. No email.</span>
+              <?php ac_form_end(); ?>
+            <?php endif; ?>
+            <?php if ($st === 'approved'): ?>
+              <?php ac_form('faculty_app_status', 'faculty', ['app_id' => (int) $fd['id'], 'status' => 'approved'], 'class="ac-row"'); ?>
+                <button type="submit" class="ac-btn ac-btn--sm">Approve again (retry the account)</button>
+              <?php ac_form_end(); ?>
+              <?php if ($fd['subjects'] ?? []): ?>
+                <div class="ac-row ac-mt">
+                  <?php ac_action_btn('faculty_assign_subjects', 'faculty', ['app_id' => (int) $fd['id']],
+                      'Accept what they can teach', 'ac-btn ac-btn--sm', 'Record these subjects as what this instructor may teach?'); ?>
+                </div>
+              <?php endif; ?>
+            <?php endif; ?>
+          </div>
+        <?php ac_card_close('The panel emails the candidate a time for the interview; there is no booking page for instructors.'); ?>
+      <?php endif; ?>
     <?php endif; ?>
   </div>
 </div>

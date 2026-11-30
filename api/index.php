@@ -86,6 +86,9 @@ $r->post('/scholarship/apply',  $f('scholarship-apply.php'),  [mw_csrf(), mw_rat
 $r->get ('/scholarship/status', $f('scholarship-status.php'), [mw_rate_limit('scholarship_status', 30, 600)]);
 // Public applicant status lookup (reference + matching email; rate-limited).
 $r->get ('/application/status', $f('application/status.php'), [mw_rate_limit('app_status', 30, 600)]);
+// The family answers an offer (admission-decide.php): the token comes only from a
+// status lookup that proved the reference and an email. CSRF + rate-limited.
+$r->post('/application/offer', $f('application/offer.php'), [mw_csrf(), mw_rate_limit('app_offer', 10, 600)]);
 // Summer Programme — public application form + status lookup.
 // First-party headshot storage. Public because applicants are not signed in when
 // they register; CSRF + a tight rate limit + GD re-encoding are the controls.
@@ -334,6 +337,9 @@ $r->group('/parent', function (MamRouter $r) use ($f) {
     $r->post('/fee-query',    $f('parent/fee-query.php'),    [mw_csrf(), mw_role('parent'), mw_rate_limit('fee_query', 20, 3600)]);
     $r->get ('/bursary', $f('parent/bursary.php'), [mw_role('parent')]);
     $r->post('/bursary', $f('parent/bursary.php'), [mw_csrf(), mw_role('parent'), mw_rate_limit('bursary', 5, 3600)]);
+    // Offers on a child's application, answered in the portal (admission-decide.php).
+    $r->get ('/offers',  $f('parent/offers.php'),  [mw_role('parent')]);
+    $r->post('/offers',  $f('parent/offers.php'),  [mw_csrf(), mw_role('parent'), mw_rate_limit('parent_offer', 10, 600)]);
     $r->get ('/makeup',  $f('parent/makeup.php'),  [mw_role('parent')]);
     // Threads + how the academy reaches a family.
     $r->get ('/threads',      $f('parent/threads.php'),     [mw_role('parent')]);

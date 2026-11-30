@@ -47,7 +47,10 @@ function mam_admissions_transitions(): array {
         'submitted'  => ['in_review', 'accepted', 'waitlisted', 'paid', 'enrolled', 'cancelled', 'expired'],
         'in_review'  => ['accepted', 'waitlisted', 'paid', 'enrolled', 'cancelled', 'expired'],
         'waitlisted' => ['in_review', 'accepted', 'paid', 'enrolled', 'cancelled', 'expired'],
-        'accepted'   => ['paid', 'enrolled', 'cancelled', 'expired'],
+        // waitlisted: the family answered an offer of a different class with "we
+        // would rather wait for our first choice", or the office moved an offer
+        // back to the waiting list (admission-decide.php).
+        'accepted'   => ['waitlisted', 'paid', 'enrolled', 'cancelled', 'expired'],
         // in_review: a refunded tuition payment returns the application to the
         // office (mam_payment_refund_apply), rather than overwriting the status.
         'paid'       => ['in_review', 'accepted', 'enrolled', 'cancelled'],

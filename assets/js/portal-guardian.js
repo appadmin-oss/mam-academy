@@ -196,6 +196,31 @@
       });
     }
 
+    /* An offer of a place (admission-decide.php): the placement, the fee, the
+       date it is held until, and Accept / Decline. The server lists only the
+       applications this guardian made or holds a guardianship for, and sends a
+       token only while the offer can still be answered. */
+    (S.offers || []).forEach(function (o) {
+      var f = o.offer || {};
+      var r = f.respond;
+      out.push('<section class="p-card is-thread" data-offer-card="' + esc(o.reference) + '">'
+        + '<h2 class="p-label">' + esc(o.stage_label || 'Place offered') + '</h2>'
+        + '<p class="p-title">' + esc(o.first_name ? o.first_name + ' · ' : '') + esc(o.programme || '') + '</p>'
+        + '<div class="p-body">'
+        + (f.placement ? 'Place: ' + esc(f.placement) + '<br>' : '')
+        + (f.fee ? 'Fee: ' + esc(f.fee) + '<br>' : '')
+        + (f.aid ? 'Aid: ' + esc(f.aid) + '<br>' : '')
+        + (f.expires && r ? 'Please answer by ' + esc(f.expires) + '.' : esc((o.next && o.next.text) || ''))
+        + '</div>'
+        + (r ? '<span class="p-actions"><button type="button" class="p-action" data-offer="' + esc(o.reference) + '" data-offer-answer="accept">' + esc(r.accept) + '</button>'
+             + (r.wait ? '<button type="button" class="p-action p-outline" data-offer="' + esc(o.reference) + '" data-offer-answer="wait">' + esc(r.wait) + '</button>' : '')
+             + '<button type="button" class="p-action p-outline" data-offer="' + esc(o.reference) + '" data-offer-answer="decline">' + esc(r.decline) + '</button></span>'
+             + '<p class="p-err" data-offer-err="' + esc(o.reference) + '" role="alert" hidden></p>'
+           : (o.next && o.next.action && /^\/(?!\/)/.test(o.next.action.href)
+              ? '<a class="p-action" href="' + esc(o.next.action.href) + '">' + esc(o.next.action.label) + '</a>' : ''))
+        + '</section>');
+    });
+
     /* "This week" — a report released, a consent to decide, the next class. */
     var week = [];
     (d.this_week || []).forEach(function (w) {
@@ -1351,8 +1376,27 @@
       + '[data-thread],[data-reply],[data-consent],[data-channel],[data-plan],[data-pay],'
       + '[data-appeal],[data-ask],[data-bursary],[data-new-thread],[data-compose-cancel],[data-print],[data-transfer-open],[data-transfer-send],'
       + '[data-text-size],[data-theme-set],[data-toggle],[data-qsend],[data-qcode],[data-qrespond],[data-child-reset],'
-      + '[data-fees-jump],[data-retry],#signOut');
+      + '[data-fees-jump],[data-retry],[data-offer],#signOut');
     if (!t) return;
+
+    /* Answer an offer (POST /api/parent/offers). A decline is asked twice. */
+    if (t.hasAttribute('data-offer')) {
+      e.preventDefault();
+      var oref = t.getAttribute('data-offer'), oans = t.getAttribute('data-offer-answer');
+      var off = (S.offers || []).filter(function (x) { return x.reference === oref; })[0];
+      if (!off || !off.offer || !off.offer.respond) return;
+      if (oans === 'decline' && !window.confirm('Decline the offer? The place goes to someone else, and the application closes.')) return;
+      var oerr = document.querySelector('[data-offer-err="' + oref + '"]');
+      if (oerr) { oerr.hidden = true; oerr.textContent = ''; }
+      write(t, API.request('parent/offers', { method: 'POST', body: { ref: oref, token: off.offer.respond.token, response: oans } }), function (r) {
+        S.offers = (S.offers || []).map(function (x) { return x.reference === oref ? (r.application || x) : x; });
+        toast(oans === 'accept' ? 'Accepted — thank you. The next step is on the card.' : (oans === 'wait' ? 'You are on the waiting list for your first choice.' : 'Declined. We have emailed you to confirm.'), 'good');
+        renderDashboard();
+      }).catch(function (err) {
+        if (oerr) { oerr.textContent = (err && err.body && err.body.message) || 'Your answer was not saved.'; oerr.hidden = false; }
+      });
+      return;
+    }
 
     /* Reset my child's password (POST /api/parent/child-reset). The server
        checks the scope and mints a single-use LINK — no password is made,
@@ -1724,6 +1768,12 @@
       }
 
       renderSwitcher();
+      /* Offers on a child's application, answered on Home. Best effort: a
+         failure here must not stop the portal loading. */
+      API.request('parent/offers', { method: 'GET' }).then(function (o) {
+        S.offers = (o && o.offers) || [];
+        if (S.offers.length && S.screen === 'dashboard') renderDashboard();
+      }).catch(function () { S.offers = []; });
       /* Back from the gateway. Ask the academy — never the address bar — whether
          it went through: `?paid=` only says which charge to ask about. The query
          is dropped first so a refresh does not ask again. */

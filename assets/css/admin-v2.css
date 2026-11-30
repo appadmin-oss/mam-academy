@@ -1517,6 +1517,82 @@
 [data-admin="v2"] .ac-facet-opt[aria-current="true"] { font-weight: 700; color: var(--ac-ink); }
 [data-admin="v2"] .ac-facet-clear { border-top: 1px solid var(--ac-line); border-radius: 0 0 var(--ac-r) var(--ac-r); margin-top: var(--ac-sp-1); color: var(--ac-ink-4); }
 
+/* ══ THE GUIDED DECISION (admissions card, 2026-11-30 — admission-decide.php) ══
+   The stepper, the readiness checklist and the moves. The server says what is
+   open; these rules only lay it out. The recommended move is a <details> that
+   starts open, marked by a full accent border (never a bar down one side); a
+   refused move is a plain block with its reasons, its button disabled. */
+[data-admin="v2"] .ac-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[data-admin="v2"] .ac-dec { display: flex; flex-direction: column; gap: var(--ac-sp-3); }
+[data-admin="v2"] .ac-dec-h { margin: var(--ac-sp-2) 0 0; font-size: var(--ac-fs-meta); font-weight: 700; color: var(--ac-ink-2); }
+[data-admin="v2"] .ac-steps { display: flex; margin: 0; padding: 0; list-style: none; counter-reset: none; }
+[data-admin="v2"] .ac-step { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--ac-sp-1); position: relative; text-align: center; }
+[data-admin="v2"] .ac-step::before { content: ""; position: absolute; top: 9px; left: -50%; width: 100%; height: 2px; background: var(--ac-line-3); }
+[data-admin="v2"] .ac-step:first-child::before { display: none; }
+[data-admin="v2"] .ac-step.is-done::before, [data-admin="v2"] .ac-step.is-current::before { background: var(--ac-ink); }
+[data-admin="v2"] .ac-step-dot {
+  position: relative; z-index: 1; width: 20px; height: 20px; border-radius: 50%; box-sizing: border-box;
+  border: 2px solid var(--ac-line-4); background: var(--ac-surface); color: var(--ac-on-ink);
+  display: inline-flex; align-items: center; justify-content: center; font-size: var(--ac-fs-caption);
+}
+[data-admin="v2"] .ac-step.is-done .ac-step-dot { background: var(--ac-ink); border-color: var(--ac-ink); }
+[data-admin="v2"] .ac-step.is-current .ac-step-dot { border-color: var(--ac-accent-d); background: var(--ac-accent-w); outline: 3px solid var(--ac-accent-w); }
+[data-admin="v2"] .ac-step-label { font-size: var(--ac-fs-caption); color: var(--ac-ink-4); line-height: 1.3; overflow-wrap: anywhere; }
+[data-admin="v2"] .ac-step.is-current .ac-step-label { color: var(--ac-ink); font-weight: 700; }
+[data-admin="v2"] .ac-dec-sla { margin: 0; font-size: var(--ac-fs-meta); color: var(--ac-ink-4); display: flex; gap: var(--ac-sp-2); align-items: baseline; }
+[data-admin="v2"] .ac-dec-sla.is-overdue { color: var(--ac-bad); font-weight: 600; }
+[data-admin="v2"] .ac-ready { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+[data-admin="v2"] .ac-ready-item { display: flex; gap: var(--ac-sp-3); align-items: flex-start; padding: var(--ac-sp-2) 0; border-bottom: 1px solid var(--ac-line); }
+[data-admin="v2"] .ac-ready-item:last-child { border-bottom: 0; }
+[data-admin="v2"] .ac-ready-item > i { margin-top: var(--ac-sp-1); font-size: var(--ac-fs-body); flex: none; }
+[data-admin="v2"] .ac-ready-item.is-ok > i { color: var(--ac-good); }
+[data-admin="v2"] .ac-ready-item.is-todo > i { color: var(--ac-bad); }
+[data-admin="v2"] .ac-ready-item.is-wait > i { color: var(--ac-warn); }
+[data-admin="v2"] .ac-ready-item.is-na > i { color: var(--ac-ink-5); }
+[data-admin="v2"] .ac-ready-main { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+[data-admin="v2"] .ac-ready-label { font-size: var(--ac-fs-body); font-weight: 600; color: var(--ac-ink); }
+[data-admin="v2"] .ac-ready-state { font-size: var(--ac-fs-caption); font-weight: 400; color: var(--ac-ink-4); }
+[data-admin="v2"] .ac-ready-fix { margin-top: var(--ac-sp-1); font-size: var(--ac-fs-meta); font-weight: 600; color: var(--ac-accent-d); }
+[data-admin="v2"] .ac-dec-list { display: flex; flex-direction: column; gap: var(--ac-sp-2); }
+[data-admin="v2"] .ac-dec-act { border: 1px solid var(--ac-line-2); border-radius: var(--ac-r-lg); background: var(--ac-surface); }
+[data-admin="v2"] .ac-dec-act.is-rec { border-color: var(--ac-accent-d); }
+[data-admin="v2"] .ac-dec-act.is-off { padding: var(--ac-sp-3) var(--ac-sp-4); background: var(--ac-sunken); display: flex; flex-direction: column; gap: var(--ac-sp-2); align-items: flex-start; }
+[data-admin="v2"] details.ac-dec-act > summary { list-style: none; cursor: pointer; padding: var(--ac-sp-3) var(--ac-sp-4); border-radius: var(--ac-r-lg); }
+[data-admin="v2"] details.ac-dec-act > summary::-webkit-details-marker { display: none; }
+[data-admin="v2"] details.ac-dec-act > summary:focus-visible { outline: 2px solid var(--ac-accent-d); outline-offset: 2px; }
+[data-admin="v2"] details.ac-dec-act[open] > summary { border-bottom: 1px solid var(--ac-line); border-radius: var(--ac-r-lg) var(--ac-r-lg) 0 0; }
+[data-admin="v2"] .ac-dec-sum { display: flex; flex-direction: column; gap: var(--ac-sp-1); }
+[data-admin="v2"] .ac-dec-verb { font-size: var(--ac-fs-title); font-weight: 700; color: var(--ac-ink); display: flex; gap: var(--ac-sp-2); align-items: center; flex-wrap: wrap; }
+[data-admin="v2"] .ac-dec-act.is-off .ac-dec-verb { color: var(--ac-ink-3); }
+[data-admin="v2"] .ac-dec-why { font-size: var(--ac-fs-meta); color: var(--ac-ink-2); }
+[data-admin="v2"] .ac-dec-blockers { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ac-sp-1); font-size: var(--ac-fs-meta); color: var(--ac-bad); }
+[data-admin="v2"] .ac-dec-blockers a { color: var(--ac-accent-d); font-weight: 600; }
+[data-admin="v2"] .ac-dec-caution { margin: var(--ac-sp-3) var(--ac-sp-4) 0; font-size: var(--ac-fs-meta); color: var(--ac-warn); }
+[data-admin="v2"] .ac-dec-form { padding: var(--ac-sp-3) var(--ac-sp-4) var(--ac-sp-4); }
+[data-admin="v2"] .ac-dec-date { max-width: 220px; }
+[data-admin="v2"] .ac-dec-codes { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: var(--ac-sp-2); }
+[data-admin="v2"] .ac-dec-code { display: flex; gap: var(--ac-sp-2); align-items: flex-start; font-size: var(--ac-fs-body); color: var(--ac-ink); line-height: 1.45; }
+[data-admin="v2"] .ac-dec-code input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--ac-accent-d); }
+[data-admin="v2"] .ac-dec-quote { margin-top: var(--ac-sp-3); padding: var(--ac-sp-3); border-radius: var(--ac-r); background: var(--ac-sunken); }
+[data-admin="v2"] .ac-dec-quote p { margin: var(--ac-sp-1) 0 0; font-size: var(--ac-fs-body); }
+[data-admin="v2"] .ac-dec-letter > summary { cursor: pointer; font-size: var(--ac-fs-meta); font-weight: 600; color: var(--ac-accent-d); }
+[data-admin="v2"] .ac-dec-letterbody { margin-top: var(--ac-sp-2); padding: var(--ac-sp-3) var(--ac-sp-4); border: 1px solid var(--ac-line-2); border-radius: var(--ac-r); max-width: 72ch; }
+[data-admin="v2"] .ac-dec-letterbody p { margin: 0 0 var(--ac-sp-2); font-size: var(--ac-fs-meta); line-height: 1.6; color: var(--ac-ink-2); }
+[data-admin="v2"] .ac-dec-suggest { padding: var(--ac-sp-3); border: 1px dashed var(--ac-line-4); border-radius: var(--ac-r); display: flex; flex-direction: column; gap: var(--ac-sp-1); align-items: flex-start; }
+[data-admin="v2"] .ac-dec-suggest p { margin: 0; }
+[data-admin="v2"] .ac-tickrow { display: flex; gap: var(--ac-sp-3); align-items: flex-start; min-width: 0; }
+[data-admin="v2"] .ac-tickrow > input { width: 18px; height: 18px; margin: var(--ac-sp-1) 0 0; flex: none; accent-color: var(--ac-accent-d); }
+[data-admin="v2"] .ac-tickrow-main { min-width: 0; flex: 1 1 auto; }
+[data-admin="v2"] .ac-bulkpick { display: flex; flex-wrap: wrap; gap: var(--ac-sp-2); align-items: center; padding: var(--ac-sp-3) var(--ac-sp-4); border-top: 1px solid var(--ac-line); }
+@media (max-width: 720px) {
+  [data-admin="v2"] .ac-steps { flex-direction: column; gap: var(--ac-sp-2); }
+  [data-admin="v2"] .ac-step { flex-direction: row; text-align: left; }
+  [data-admin="v2"] .ac-step::before { display: none; }
+  [data-admin="v2"] .ac-step-label { font-size: var(--ac-fs-meta); }
+  [data-admin="v2"] .ac-dec-grid { grid-template-columns: minmax(0, 1fr); }
+  [data-admin="v2"] .ac-dec-date { max-width: none; }
+}
+
 /* ══ MOTION (2026-11 design-system pass) ═════════════════════════════════════
    Emil Kowalski's rules, as the portals adopted them (DESIGN.md, "Motion"):
    motion answers a press and nothing else that happens a hundred times a day.
@@ -1556,6 +1632,7 @@
   [data-admin="v2"] .ac-strip-tab:hover { color: var(--ac-ink); }
   [data-admin="v2"] .ac-facet-chip:hover { border-color: var(--ac-ink-5); color: var(--ac-ink); }
   [data-admin="v2"] .ac-facet-opt:hover { background: var(--ac-sunken); color: var(--ac-ink); }
+  [data-admin="v2"] details.ac-dec-act > summary:hover { background: var(--ac-sunken); }
 }
 /* The stacked phone table keeps no row hover (a row is not a target). */
 @media (max-width: 720px) and (hover: hover) and (pointer: fine) {

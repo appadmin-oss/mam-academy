@@ -52,6 +52,7 @@
   }
 
   function render(a) {
+    current = a;
     var n = a.next || {};
     var stageCls = a.closed ? ' is-closed' : (a.stage === 'enrolled' || a.stage === 'offer_accepted' ? ' is-done' : '');
     var name = a.first_name ? (a.for_child ? a.first_name + '’s application' : a.first_name) : 'Your application';
@@ -72,8 +73,10 @@
       + (a.offer && (a.offer.placement || a.offer.aid || a.offer.expires)
           ? '<div class="st-offer">' + (a.offer.placement ? '<span><strong>Place:</strong> ' + esc(a.offer.placement) + '</span>' : '')
             + (a.offer.aid ? '<span><strong>Aid:</strong> ' + esc(a.offer.aid) + '</span>' : '')
-            + (a.offer.expires ? '<span><strong>Held until:</strong> ' + esc(a.offer.expires) + '</span>' : '') + '</div>'
+            + (a.offer.fee ? '<span><strong>Fee:</strong> ' + esc(a.offer.fee) + '</span>' : '')
+            + (a.offer.expires ? '<span><strong>' + (a.offer.response === 'accepted' ? 'Was held until' : 'Held until') + ':</strong> ' + esc(a.offer.expires) + '</span>' : '') + '</div>'
           : '')
+      + answer(a)
       + (n.action && n.action.href ? '<p style="margin-top:16px"><a class="st-btn" href="' + esc(safeHref(n.action.href)) + '">' + esc(n.action.label) + '</a></p>' : '')
       + (n.emailed ? '<p class="st-mailed">We emailed about this on ' + esc(words(n.emailed)) + '.</p>' : '')
       + '</section>';
@@ -104,6 +107,75 @@
     if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
     out.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  /* The family's answer to an offer (admission-decide.php). The server sends
+     `offer.respond` only to a lookup that proved the reference AND an email,
+     and only while the offer can still be answered; the token is bound to the
+     current offer. Declining asks once more, in words, before it is sent. */
+  function answer(a) {
+    var o = a.offer || {};
+    if (!o.respond || !o.respond.token) return '';
+    return '<div class="st-answer" id="stAnswer">'
+      + '<h3 class="st-answer-h">Your answer</h3>'
+      + '<p class="st-sub">Accepting holds the place while you pay; declining frees it for someone else. Either way we email you.</p>'
+      + '<div class="st-answer-acts">'
+      + '<button type="button" class="st-btn" data-answer="accept">' + esc(o.respond.accept || 'Accept the place') + '</button>'
+      + (o.respond.wait ? '<button type="button" class="st-btn st-btn--ghost" data-answer="wait">' + esc(o.respond.wait) + '</button>' : '')
+      + '<button type="button" class="st-btn st-btn--ghost" data-answer="decline-open" aria-expanded="false" aria-controls="stDecline">' + esc(o.respond.decline || 'Decline the place') + '</button>'
+      + '</div>'
+      + '<div class="st-decline" id="stDecline" hidden>'
+      + '<div class="st-field"><label for="stNote">Anything you want us to know (optional)</label>'
+      + '<textarea id="stNote" rows="3" maxlength="1000"></textarea></div>'
+      + '<button type="button" class="st-btn st-btn--danger" data-answer="decline">Yes, decline the offer</button>'
+      + '</div>'
+      + '<p class="st-answer-err" id="stAnswerErr" role="alert" hidden></p>'
+      + '</div>';
+  }
+
+  var csrf = null;
+  function token() {
+    if (csrf) return Promise.resolve(csrf);
+    return fetch('/api/csrf', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); }).then(function (j) { csrf = j && j.token; return csrf; });
+  }
+  function send(a, response, note, btn) {
+    var err = document.getElementById('stAnswerErr');
+    var label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Sending…';
+    if (err) { err.hidden = true; err.textContent = ''; }
+    function fail(msg) {
+      btn.disabled = false; btn.textContent = label;
+      if (err) { err.textContent = msg || 'Your answer was not saved. Please try again, or contact us.'; err.hidden = false; }
+    }
+    function post(t, retry) {
+      return fetch('/api/application/offer', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': t || '' },
+        body: JSON.stringify({ ref: a.reference, token: a.offer.respond.token, response: response, note: note || '' })
+      }).then(function (r) { return r.json().catch(function () { return {}; }); }).then(function (j) {
+        if (j && j.error === 'csrf_invalid' && retry) { csrf = null; return token().then(function (t2) { return post(t2, false); }); }
+        return j;
+      });
+    }
+    token().then(function (t) { return post(t, true); }).then(function (j) {
+      if (j && j.application) render(j.application);
+      else fail(j && j.message);
+    }).catch(function () { fail(); });
+  }
+  out.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-answer]') : null;
+    if (!b || !current) return;
+    var what = b.getAttribute('data-answer');
+    if (what === 'decline-open') {
+      var box = document.getElementById('stDecline');
+      if (box) { box.hidden = !box.hidden; b.setAttribute('aria-expanded', box.hidden ? 'false' : 'true'); if (!box.hidden) document.getElementById('stNote').focus(); }
+      return;
+    }
+    if (what === 'accept') send(current, 'accept', '', b);
+    if (what === 'wait') send(current, 'wait', '', b);
+    if (what === 'decline') send(current, 'decline', (document.getElementById('stNote') || {}).value, b);
+  });
+  var current = null;
 
   function notFound() {
     out.innerHTML = '<div class="st-not-found" role="alert">'

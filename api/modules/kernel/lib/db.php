@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 116;
+const MAM_SCHEMA_TARGET = 117;
 
 /**
  * Open (and cache) the PDO connection.
@@ -4769,6 +4769,25 @@ function mam_db_migrate(PDO $db): void {
               series   TEXT PRIMARY KEY,
               last_no  INTEGER NOT NULL DEFAULT 0 CHECK(last_no >= 0)
             );
+        ",
+        /* v117 — the guided decision (admission-decide.php). A decision records
+         * WHY a refusal was made as a code beside the sentence the family reads
+         * (reason_code), and an offer records the family's answer: response
+         * (accepted | declined | expired), when, and through which surface
+         * (status = the public /status page, portal = the guardian portal,
+         * office = recorded by staff, job = the nightly expiry). accepted_at
+         * stays the stamp everything older reads. held_at / released_at: a
+         * decision taken but not yet released to the family (decide ≠ release,
+         * as Slate separates them); NULL held_at = released when taken. Plain ADD COLUMNs: nullable,
+         * no defaults, safe on MySQL TEXT. */
+        117 => "
+            ALTER TABLE admission_decisions ADD COLUMN reason_code TEXT;
+            ALTER TABLE admission_decisions ADD COLUMN response TEXT;
+            ALTER TABLE admission_decisions ADD COLUMN responded_at TEXT;
+            ALTER TABLE admission_decisions ADD COLUMN response_via TEXT;
+            ALTER TABLE admission_decisions ADD COLUMN response_note TEXT;
+            ALTER TABLE admission_decisions ADD COLUMN held_at TEXT;
+            ALTER TABLE admission_decisions ADD COLUMN released_at TEXT;
         ",
     ];
 

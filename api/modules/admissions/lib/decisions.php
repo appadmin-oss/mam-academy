@@ -125,9 +125,17 @@ function mam_admissions_decision_message(array $app, string $status, ?string $re
     switch ($status) {
         case 'accepted':
             $subject = 'An offer from MAM Academy (' . $ref . ')';
+            // The offer's terms (placement, aid, the date it is held until) come
+            // from the current decision (admission-decide.php), so the letter
+            // says what the family will see on /status.
+            $terms = !empty($app['id']) && function_exists('mam_adm_offer_terms') ? mam_adm_offer_terms('applications', (int) $app['id']) : null;
             $body .= $p('We are delighted to offer ' . $h($who) . ' a place on ' . $h($prog) . '.')
-                . $p('To hold the place, pay the tuition. ' . ($g ? 'Their' : 'Your') . ' timetable and first lesson date follow once it is paid.')
-                . mam_email_button(mam_admissions_url('/tuition?ref=' . rawurlencode($ref)), 'Pay tuition to hold the place');
+                . ($terms && $terms['placement'] !== '' ? $p('The place: <strong>' . $h($terms['placement']) . '</strong>' . ($terms['aid'] !== '' ? ', with ' . $h(lcfirst($terms['aid'])) : '') . '.') : '')
+                . $p('Please accept or decline the offer on the status page' . ($terms && $terms['expires'] !== '' ? ' by <strong>' . $h($terms['expires']) . '</strong>' : '')
+                    . '. Once it is accepted, paying the tuition holds the place, and ' . ($g ? 'their' : 'your') . ' timetable and first lesson date follow.')
+                . ($terms && $terms['alternative'] ? $p('The class you first chose is full, so this is a different class with room. If you would rather wait for your first choice, say so on the same page and we will keep you on its waiting list.') : '')
+                // One tap: the link opens a page with the answer buttons; following it answers nothing.
+                . mam_email_button($terms && $terms['link'] !== '' ? $terms['link'] : $statusUrl, 'Accept or decline the offer');
             break;
         case 'waitlisted':
             $subject = 'You are on the MAM Academy waiting list (' . $ref . ')';

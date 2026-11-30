@@ -806,13 +806,16 @@ function mam_console_admissions(array $q = []): array {
         $astage = (string) ($q['stage'] ?? 'open');
         $base['all'] = [
             'kind' => in_array($kind, MAM_ADM_KINDS, true) ? $kind : '',
-            'stage' => in_array($astage, array_merge(MAM_ADM_STAGES, ['open', 'all']), true) ? $astage : 'open',
+            'stage' => in_array($astage, array_merge(MAM_ADM_STAGES, ['open', 'all', 'waitlist', 'unfinished', 'unreleased']), true) ? $astage : 'open',
             'counts' => mam_console_try('adm.all.counts', fn() => mam_adm_counts(), ['kind' => [], 'stage' => [], 'total' => 0]),
             'rows' => mam_console_try('adm.all.rows', fn() => mam_adm_list(['kind' => $kind, 'stage' => $astage, 'q' => $search]), []),
             'detail' => null,
             'review' => mam_console_try('adm.all.review', fn() => mam_adm_review_list('open', 50), []),
             'last_run' => mam_console_row('adm.all.run', 'SELECT * FROM admission_runs ORDER BY id DESC LIMIT 1'),
             'copy_mode' => mam_console_try('adm.all.mode', fn() => mam_adm_copy_mode(), 'report'),
+            // Ticked rows (?sel[]=): the moves valid for EVERY one of them (admission-decide.php).
+            'bulk' => !empty($q['sel']) && is_array($q['sel'])
+                ? mam_console_try('adm.all.bulk', fn() => mam_adm_bulk_actions(array_slice(array_map('intval', $q['sel']), 0, 200)), null) : null,
         ];
         $aid = (int) ($q['app'] ?? 0) ?: (int) ($base['all']['rows'][0]['id'] ?? 0);
         if ($aid > 0) $base['all']['detail'] = mam_console_try('adm.all.card', fn() => mam_adm_card($aid), null);

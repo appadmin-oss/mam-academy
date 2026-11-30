@@ -91,9 +91,11 @@ t_ok(str_contains(mam_application_status(mam_db_row('SELECT reference FROM appli
     '/status shows the reason, as the status vocabulary promised');
 t_eq($AF_throws(fn() => mam_admissions_decide($AF_wait, 'paid')), 'not_a_decision', '"paid" is not a decision');
 $AF_idx = $AF_src('admin/index.php');
-$AF_as = substr($AF_idx, (int) strpos($AF_idx, "if (\$action === 'app_status')"));
-$AF_as = substr($AF_as, 0, (int) strpos($AF_as, "if (\$action === 'summer_set_status')"));
-t_ok(str_contains($AF_as, 'mam_admissions_decide(') && str_contains($AF_as, 'mam_admissions_decide_refusal('), 'the console decision handler goes through mam_admissions_decide and says why a refusal failed');
+// Since the guided decision (2026-11-30) every admissions card posts `adm_act`, which
+// re-asks mam_adm_next_actions() and decides through mam_adm_decide (admission-decide.php).
+$AF_as = substr($AF_idx, (int) strpos($AF_idx, "if (\$action === 'adm_act' || \$action === 'adm_bulk')"));
+$AF_as = substr($AF_as, 0, (int) strpos($AF_as, "if (\$action === 'adm_not_duplicate')"));
+t_ok(str_contains($AF_as, 'mam_adm_act(') && str_contains($AF_as, 'mam_adm_act_refusal('), 'the console decision handler goes through mam_adm_act and says why a refusal failed');
 // Summer decisions too.
 $AF_s2 = (int) mam_db_insert('summer_applications', ['reference' => 'SUM-AFR' . strtoupper($AF_tag), 'first_name' => 'Rex', 'last_name' => 'Ray',
     'email' => "rex.$AF_tag@test.local", 'dob' => '2000-01-01', 'age_at_submission' => 26, 'discipline' => 'piano', 'session_year' => (int) date('Y'), 'status' => 'submitted', 'policy_agreed' => 1]);
@@ -143,7 +145,7 @@ t_ok(!str_contains($AF_src('api/routes/faculty-apply.php'), '/book') && !str_con
 t_group('admissions fix 5 — no course-less accounts; the Auditer placement uses the one enrolment path; a waiver is recorded');
 
 $AF_part = $AF_src('partials/admin-console/admissions.php');
-t_ok(str_contains($AF_part, 'array_intersect(mam_admissions_transitions()[$cur] ?? [], MAM_ADMISSIONS_DECISIONS)'), 'the Decision card offers decisions only');
+t_ok(str_contains($AF_part, 'ac_adm_decide(') && !str_contains($AF_part, 'Choose the next step'), 'the Decision card draws the moves the server allows, not a select of statuses');
 t_ok(!in_array('paid', MAM_ADMISSIONS_DECISIONS, true) && !in_array('enrolled', MAM_ADMISSIONS_DECISIONS, true), 'Paid and Enrolled are not on it');
 t_ok(!str_contains($AF_as, 'mam_ensure_student_user') && !str_contains($AF_as, 'mam_card_issue_for_user'), 'and a status change makes no account and no ID card');
 mam_automation_set('auditer_placement', true);
@@ -197,8 +199,8 @@ t_ok(!str_contains($AF_src('api/modules/finance/lib/payments.php'), "mam_db_upda
 /* ── 7 ─────────────────────────────────────────────────────────────────── */
 t_group('admissions fix 7 — summer is decided in the console, through one implementation, on the right capability');
 
-$AF_ss = substr($AF_idx, (int) strpos($AF_idx, "if (\$action === 'summer_set_status')"), 2500);
-t_ok(str_contains($AF_ss, 'mam_summer_set_status(') && !str_contains($AF_ss, "mam_db_update('summer_applications'"), 'the form twin calls the one implementation, never a raw write');
+t_ok(!str_contains($AF_idx, "\$action === 'summer_set_status'") && str_contains($AF_src('partials/admin-console/_admissions-summer.php'), "ac_adm_decide(\$admIdS, 'admissions', 'summer'"),
+    'the summer card decides through the guided decision (adm_act → mam_adm_decide), not a form twin');
 t_ok(str_contains($AF_src('api/routes/admin/summer.php'), 'mam_summer_set_status('), 'so does the JSON route');
 t_ok(str_contains($AF_src('api/index.php'), "\$r->post('/summer/status',  \$f('admin/summer.php'), [mw_csrf(), mw_admin_cap('admissions')]);"), 'the route needs `admissions`, not `view`');
 t_eq($AF_throws(fn() => mam_summer_set_status($AF_s2, 'submitted')), 'illegal_transition', 'the state machine is enforced (confirmed cannot go back to submitted)');
