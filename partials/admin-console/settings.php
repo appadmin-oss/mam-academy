@@ -95,6 +95,94 @@ $t = $d['tenant'] ?? [];
   </div>
 <?php ac_card_close('A blank number goes back to its default, never to zero, so a cleared price cannot make a programme free.'); ?>
 
+<?php /* The admissions policy (admission-policy.php — the owner's answers of
+         2026-11-30, "industry standard, configurable"). Its own form: validated
+         whole, each change audited; the generic form above does not carry these
+         keys (MAM_SETTINGS_OWN_BLOCK). Defaults live in mam_settings_schema(). */
+  $ap = $d['adm_policy'] ?? null;
+  if ($ap): $af = $ap['fields']; $val = static fn(string $k) => (string) ($af[$k]['value'] ?? '');
+    $note = static fn(string $k) => (string) ($af[$k]['note'] ?? '');
+    $dflt = static fn(string $k) => 'Default: ' . ($af[$k]['default'] ?? '') . (in_array($af[$k]['suffix'], ['', '$'], true) ? '' : ($af[$k]['suffix'] === '%' ? '%' : ' ' . $af[$k]['suffix']));
+    $holders = (array) ($ap['holders'] ?? []); ?>
+<section class="ac-card" id="adm-policy" aria-labelledby="adm-policy-h">
+  <div class="ac-cardhead"><h2 class="ac-cardtitle" id="adm-policy-h">Admissions policy</h2>
+    <span class="ac-cardmeta">Offers, the acceptance deposit and releasing decisions</span></div>
+  <div class="ac-cardbody">
+  <?php ac_form('adm_policy_save', 'settings', [], 'class="ac-stack"'); ?>
+  <fieldset class="ac-plainset ac-stack"<?= $canEditSettings ? '' : ' disabled' ?>>
+    <div class="ac-policy-grid">
+      <div class="ac-cfg-row">
+        <label class="ac-label" for="ap-days">Days an offer is held</label>
+        <span class="ac-affix"><input class="ac-input ac-w-num" id="ap-days" type="number" min="1" max="120" step="1" name="admissions_offer_days" value="<?= ac_h($val('admissions_offer_days')) ?>" required>
+          <span class="ac-affix-unit" aria-hidden="true">days</span></span>
+        <p class="ac-hint"><?= ac_h($note('admissions_offer_days') . ' ' . $dflt('admissions_offer_days') . '.') ?></p>
+      </div>
+      <div class="ac-cfg-row">
+        <label class="ac-label" for="ap-grace">Days to pay the deposit after the reply-by date</label>
+        <span class="ac-affix"><input class="ac-input ac-w-num" id="ap-grace" type="number" min="0" max="60" step="1" name="admissions_deposit_grace_days" value="<?= ac_h($val('admissions_deposit_grace_days')) ?>" required>
+          <span class="ac-affix-unit" aria-hidden="true">days</span></span>
+        <p class="ac-hint"><?= ac_h($note('admissions_deposit_grace_days') . ' ' . $dflt('admissions_deposit_grace_days') . '.') ?></p>
+      </div>
+    </div>
+    <fieldset class="ac-plainset ac-stack">
+      <legend class="ac-label">What accepting an offer needs paid</legend>
+      <?php foreach ((array) $ap['modes'] as $mk => $ml): ?>
+        <label class="ac-tickrow"><input type="radio" name="admissions_accept_deposit" value="<?= ac_h($mk) ?>"<?= $val('admissions_accept_deposit') === $mk ? ' checked' : '' ?>>
+          <span><?= ac_h($ml) ?><?= $mk === (string) ($af['admissions_accept_deposit']['default'] ?? '') ? ' (standard)' : '' ?></span></label>
+      <?php endforeach; ?>
+      <p class="ac-hint"><?= ac_h($note('admissions_accept_deposit')) ?> With “Nothing”, a yes enrols the learner at once (when nothing else blocks it).</p>
+    </fieldset>
+    <div class="ac-policy-grid">
+      <div class="ac-cfg-row">
+        <label class="ac-label" for="ap-inst">Instalments the fee is split into</label>
+        <input class="ac-input ac-w-num" id="ap-inst" type="number" min="1" max="12" step="1" name="admissions_deposit_instalments" value="<?= ac_h($val('admissions_deposit_instalments')) ?>" required>
+        <p class="ac-hint"><?= ac_h($note('admissions_deposit_instalments') . ' ' . $dflt('admissions_deposit_instalments') . '.') ?></p>
+      </div>
+      <div class="ac-cfg-row">
+        <label class="ac-label" for="ap-pct">Deposit percentage</label>
+        <span class="ac-affix"><input class="ac-input ac-w-num" id="ap-pct" type="number" min="1" max="100" step="1" name="admissions_deposit_percent" value="<?= ac_h($val('admissions_deposit_percent')) ?>" required>
+          <span class="ac-affix-unit" aria-hidden="true">%</span></span>
+        <p class="ac-hint"><?= ac_h($note('admissions_deposit_percent') . ' ' . $dflt('admissions_deposit_percent') . '.') ?></p>
+      </div>
+      <div class="ac-cfg-row">
+        <label class="ac-label" for="ap-fixed">Fixed deposit</label>
+        <span class="ac-affix"><span class="ac-affix-unit" aria-hidden="true">$</span>
+          <input class="ac-input ac-w-num" id="ap-fixed" type="number" min="0.01" max="100000" step="0.01" name="admissions_deposit_fixed" value="<?= ac_h($val('admissions_deposit_fixed')) ?>" required></span>
+        <p class="ac-hint"><?= ac_h($note('admissions_deposit_fixed') . ' Default: $' . ($af['admissions_deposit_fixed']['default'] ?? '') . '.') ?></p>
+      </div>
+    </div>
+    <div class="ac-cfg-row is-switch">
+      <div class="ac-cfg-text"><label class="ac-label" for="ap-two">A second admissions person releases a decision</label>
+        <p class="ac-hint"><?= ac_h($note('admissions_release_two_person')) ?>
+          <?= count($holders) < 2 ? ' Only ' . count($holders) . ' person holds admissions now, so with this on nobody could release a decision they made — the screen says so rather than letting them.' : ' ' . count($holders) . ' people hold admissions.' ?></p></div>
+      <span class="ac-toggle">
+        <input type="hidden" name="admissions_release_two_person" value="0">
+        <input type="checkbox" role="switch" id="ap-two" name="admissions_release_two_person" value="1"<?= $val('admissions_release_two_person') === '1' ? ' checked' : '' ?>>
+        <label class="ac-switch" for="ap-two" aria-hidden="true"></label>
+      </span>
+    </div>
+    <fieldset class="ac-plainset ac-stack">
+      <legend class="ac-label">An intake’s own reply-by date (optional)</legend>
+      <?php if (!$ap['intakes']): ?>
+        <p class="ac-note">No session is authored ahead, so every offer is held for the number of days above.</p>
+      <?php else: ?>
+        <div class="ac-policy-intakes">
+          <?php foreach ($ap['intakes'] as $it): ?>
+            <label><span><?= ac_h((string) ($it['label'] ?: $it['code'])) ?> <span class="ac-sub">starts <?= ac_h(mam_adm_date_words((string) $it['starts_on'])) ?></span></span>
+              <input class="ac-input" type="date" name="reply_by[<?= (int) $it['id'] ?>]" value="<?= ac_h(substr((string) ($it['offer_reply_by'] ?? ''), 0, 10)) ?>"></label>
+          <?php endforeach; ?>
+        </div>
+        <p class="ac-hint">When set and still ahead, every offer for that intake is held until this date instead (Slate’s and Banner’s fixed reply date). Blank: the days above.</p>
+      <?php endif; ?>
+    </fieldset>
+  </fieldset>
+  <?php if ($canEditSettings): ?><div class="ac-row"><button type="submit" class="ac-btn ac-btn--primary">Save the admissions policy</button></div><?php endif; ?>
+  <?php ac_form_end(); ?>
+  </div>
+  <div class="ac-cardfoot">A family’s figures are frozen when they are given: an offer keeps its date, and an acceptance keeps its deposit and due date, whatever is saved here later. Every change is recorded in the audit log.</div>
+</section>
+<?php endif; ?>
+
 <?php ac_card_open('Sessions', count($d['terms'] ?? []) . ' authored',
     '<span class="ac-cardmeta">Four a year · MAM calls these sessions</span>'); ?>
   <div class="ac-tablewrap">

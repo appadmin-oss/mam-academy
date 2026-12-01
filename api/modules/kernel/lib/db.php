@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 118;
+const MAM_SCHEMA_TARGET = 119;
 
 /**
  * Open (and cache) the PDO connection.
@@ -4842,6 +4842,44 @@ function mam_db_migrate(PDO $db): void {
             );
             CREATE INDEX IF NOT EXISTS idx_letters_adm ON admission_letters(admission_id, kind);
             CREATE INDEX IF NOT EXISTS idx_letters_issued ON admission_letters(issued_at);
+        ",
+        // v119 — the admissions policy (admission-decide.php, owner's answers of
+        // 2026-11-30): the acceptance deposit frozen on the decision at the yes
+        // (amount in USD cents, the date it is due, when and by which payment it
+        // was paid); the second person who released a decision; an intake's own
+        // reply-by date for offers; and scheduled batch releases — a batch and its
+        // items, run by the job runner, cancellable until it runs.
+        119 => "
+            ALTER TABLE admission_decisions ADD COLUMN deposit_cents INTEGER;
+            ALTER TABLE admission_decisions ADD COLUMN deposit_due TEXT;
+            ALTER TABLE admission_decisions ADD COLUMN deposit_paid_at TEXT;
+            ALTER TABLE admission_decisions ADD COLUMN deposit_ref TEXT;
+            ALTER TABLE admission_decisions ADD COLUMN released_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+            ALTER TABLE academic_terms ADD COLUMN offer_reply_by TEXT;
+            CREATE TABLE IF NOT EXISTS admission_release_batches (
+              id            INTEGER PRIMARY KEY AUTOINCREMENT,
+              run_at        TEXT NOT NULL,
+              run_at_local  TEXT NOT NULL,
+              status        TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled','running','done','cancelled')),
+              created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              created_at    TEXT DEFAULT CURRENT_TIMESTAMP,
+              cancelled_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              cancelled_at  TEXT,
+              ran_at        TEXT,
+              released      INTEGER NOT NULL DEFAULT 0,
+              skipped       INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_adm_relbatch_due ON admission_release_batches(status, run_at);
+            CREATE TABLE IF NOT EXISTS admission_release_items (
+              id            INTEGER PRIMARY KEY AUTOINCREMENT,
+              batch_id      INTEGER NOT NULL REFERENCES admission_release_batches(id) ON DELETE CASCADE,
+              admission_id  INTEGER NOT NULL REFERENCES admission_applications(id) ON DELETE CASCADE,
+              decision_id   INTEGER NOT NULL REFERENCES admission_decisions(id) ON DELETE CASCADE,
+              outcome       TEXT NOT NULL DEFAULT 'pending' CHECK (outcome IN ('pending','released','skipped','cancelled')),
+              message       TEXT,
+              UNIQUE (batch_id, admission_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_adm_relitem_adm ON admission_release_items(admission_id, outcome);
         ",
     ];
 

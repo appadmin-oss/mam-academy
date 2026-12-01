@@ -76,6 +76,8 @@
     } else {
       document.getElementById('tuCur').textContent = r.amount_ngn ? ('USD · approx ₦' + fmt(r.amount_ngn)) : 'USD';
     }
+    // An acceptance deposit (admission-policy.php) says so: it is not the whole fee.
+    if (r.deposit) document.getElementById('tuCur').textContent = 'Acceptance deposit · ' + document.getElementById('tuCur').textContent;
     payCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 

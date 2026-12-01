@@ -110,10 +110,50 @@ $viewLabel = $dueNow !== '' ? 'Overdue' : ($views[$stageNow] ?? $chips[$stageNow
             <button type="submit" class="ac-btn ac-btn--sm"><?= ac_h($bl) ?></button>
           </form>
         <?php endforeach; endif; ?>
+        <?php if (isset($bulk['actions']['release'])):
+          /* Scheduled release (admission-policy.php): the same held decisions,
+             released by the job runner at a Lagos date and time, as the person
+             scheduling them. Tomorrow 9:00 is offered; anything after now works. */
+          $tz = new DateTimeZone(defined('MAM_CALENDAR_TZ') ? MAM_CALENDAR_TZ : 'Africa/Lagos');
+          $tomorrow = (new DateTimeImmutable('tomorrow 09:00', $tz))->format('Y-m-d\TH:i'); ?>
+          <form method="post" action="/admin/" class="ac-relsched">
+            <input type="hidden" name="csrf_token" value="<?= ac_h($GLOBALS['MAM_CONSOLE_CSRF'] ?? '') ?>">
+            <input type="hidden" name="action" value="adm_release_schedule"><input type="hidden" name="_console" value="admissions">
+            <?php foreach ($bulk['ids'] as $bid): ?><input type="hidden" name="ids[]" value="<?= (int) $bid ?>"><?php endforeach; ?>
+            <label class="ac-sub" for="admRelAt">or release at</label>
+            <input class="ac-input ac-input--sm" type="datetime-local" id="admRelAt" name="at" value="<?= ac_h($tomorrow) ?>" required>
+            <span class="ac-sub">Lagos time</span>
+            <button type="submit" class="ac-btn ac-btn--sm">Schedule the release</button>
+          </form>
+        <?php endif; ?>
         <a class="ac-btn ac-btn--ghost ac-btn--sm" href="<?= ac_h($listUrl) ?>" data-adm-bulk-clear>Clear</a>
       <?php endif; ?>
     </div>
 
+    <?php $rel = $A['releases'] ?? null;
+      if ($rel && ($rel['upcoming'] || $rel['recent'])): ?>
+      <?php /* Scheduled releases (admission-policy.php): what will go out, when, and
+               who scheduled it; cancellable until the job runner takes it. */ ?>
+      <section class="ac-inbox-releases" aria-labelledby="adm-rel-h">
+        <h3 class="ac-inbox-group" id="adm-rel-h">Scheduled releases <span class="ac-inbox-groupn"><?= count($rel['upcoming']) ?></span></h3>
+        <?php foreach ($rel['upcoming'] as $b): ?>
+          <div class="ac-relbatch">
+            <div class="ac-strong"><?= ac_h($b['words']) ?></div>
+            <div class="ac-sub"><?= count($b['items']) ?> decision<?= count($b['items']) === 1 ? '' : 's' ?><?= $b['by_name'] !== '' ? ' · scheduled by ' . ac_h($b['by_name']) : '' ?> ·
+              <?= ac_h(implode(', ', array_map(static fn($i) => (string) $i['reference'], array_slice($b['items'], 0, 6)))) ?><?= count($b['items']) > 6 ? ' …' : '' ?></div>
+            <?php if ((string) $b['status'] === 'scheduled'): ?>
+              <?php ac_action_btn('adm_release_cancel', 'admissions', ['batch' => (int) $b['id']], 'Cancel this release', 'ac-btn ac-btn--ghost ac-btn--sm',
+                  'Cancel the scheduled release? The decisions stay held until somebody releases them.'); ?>
+            <?php else: ?><span class="ac-sub">Running now</span><?php endif; ?>
+          </div>
+        <?php endforeach; ?>
+        <?php foreach ($rel['recent'] as $b): ?>
+          <div class="ac-relbatch">
+            <div class="ac-sub"><?= ac_h($b['words']) ?> · <?= ac_h((string) $b['status'] === 'cancelled' ? 'cancelled' : (int) $b['released'] . ' released' . ((int) $b['skipped'] ? ', ' . (int) $b['skipped'] . ' skipped' : '')) ?></div>
+          </div>
+        <?php endforeach; ?>
+      </section>
+    <?php endif; ?>
     <?php if (!($A['groups'] ?? [])): ?>
       <?php ac_empty($dueNow !== '' ? 'Nothing is overdue' : 'Nothing here', $qNow !== '' ? 'No application matches “' . $qNow . '”.' : 'No application is in this view.'); ?>
     <?php else: foreach ($A['groups'] as $g): $gid = 'adm-g-' . $g['key'];

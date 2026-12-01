@@ -93,7 +93,7 @@ t_ok(!in_array('review', $AD_keys($AD_na), true), 'a move already made is not of
 $AD_pv = mam_adm_offer_preview($AD_y);
 t_ok($AD_pv['course_id'] > 0 && $AD_pv['source'] === 'the application', 'the offer is prefilled from the application');
 t_eq($AD_pv['expires_at'], mam_adm_offer_expiry_default(), 'the offer is held for the default number of days');
-t_eq(mam_adm_offer_expiry_default('2026-12-01'), (new DateTimeImmutable('2026-12-01'))->modify('+' . MAM_ADM_OFFER_DAYS_DEFAULT . ' days')->format('Y-m-d'), 'the default is ' . MAM_ADM_OFFER_DAYS_DEFAULT . ' days');
+t_eq(mam_adm_offer_expiry_default('2026-12-01'), (new DateTimeImmutable('2026-12-01'))->modify('+' . (int) mam_setting_default('admissions_offer_days') . ' days')->format('Y-m-d'), 'the default is ' . (int) mam_setting_default('admissions_offer_days') . ' days');
 t_ok($AD_pv['quote']['gross_cents'] > 0 && str_contains($AD_pv['quote']['words'], 'estimate'), 'the fee quote comes from the same figure the invoice uses, and says it is an estimate');
 $AD_q = mam_adm_fee_quote(mam_adm_get($AD_y), ['course_id' => $AD_pv['course_id'], 'level_id' => $AD_pv['level_id'], 'aid_kind' => 'bursary', 'aid_pct' => 50, 'outcome' => 'offer']);
 t_eq($AD_q['aid_cents'], (int) round($AD_q['gross_cents'] / 2), 'a 50% bursary halves the quote');
@@ -129,8 +129,9 @@ $AD_res = mam_adm_family_respond($AD_ref, $AD_view['offer']['respond']['token'],
 $AD_d = mam_adm_decision($AD_y);
 t_ok($AD_res['ok'] && (string) mam_adm_get($AD_y)['stage'] === 'offer_accepted', 'accepting moves the stage to Offer accepted');
 t_ok($AD_d['response'] === 'accepted' && $AD_d['response_via'] === 'status' && !empty($AD_d['accepted_at']), 'the decision records the answer, when and where');
-t_ok(str_contains((string) $AD_res['status']['next']['text'], 'Pay the tuition') && str_contains((string) ($AD_res['status']['next']['action']['href'] ?? ''), '/tuition?ref='),
-    'the next step is shown: pay, through the existing /tuition path');
+t_ok(str_contains((string) $AD_res['status']['next']['text'], 'Pay the acceptance deposit') && str_contains((string) ($AD_res['status']['next']['action']['href'] ?? ''), '/tuition?ref='),
+    'the next step is shown: pay the acceptance deposit, through the existing /tuition path');
+t_eq($AD_res['status']['stage_label'], 'Offer accepted, deposit due', 'the family reads "Offer accepted, deposit due"');
 t_eq($AD_throws(fn() => mam_adm_family_respond($AD_ref, $AD_view['offer']['respond']['token'], 'declined')), 'cannot_respond', 'an answered offer cannot be answered again');
 t_ok(!isset(mam_adm_status_lookup($AD_ref, $AD_mail('ada'))['offer']['respond']), 'and no token is handed out any more');
 t_ok(str_contains($AD_lib, "mam_audit('admission_offer_' . \$response"), 'the answer is audited');
@@ -142,7 +143,13 @@ t_eq($AD_ready($AD_na, 'fee')['fix']['act'] ?? '', 'waiver', 'the checklist says
 t_eq($AD_throws(fn() => mam_adm_act($AD_y, 'waiver', ['reason' => ' '])), 'reason_required', 'a waiver needs a reason');
 mam_adm_act($AD_y, 'waiver', ['reason' => 'Scholarship family']);
 $AD_na = mam_adm_next_actions($AD_y);
-t_eq($AD_na['primary'], 'enrol', 'waived: the recommended move is Enrol');
+t_eq($AD_na['primary'], null, 'waived, but the acceptance deposit is unpaid: nothing is recommended…');
+t_ok(str_contains((string) $AD_na['why_none'], 'Waiting for the acceptance deposit'), '…the card says it waits for the deposit');
+t_ok(str_contains((string) ($AD_act($AD_na, 'enrol')['blockers'][0]['text'] ?? ''), 'Acceptance deposit not paid'), 'and Enrol is refused until it is paid');
+t_eq($AD_ready($AD_na, 'deposit')['state'] ?? null, 'wait', 'the checklist shows the deposit waiting');
+mam_adm_deposit_record_payment((int) mam_adm_get($AD_y)['source_id'], 'AD-DEP-' . $AD_tag);
+$AD_na = mam_adm_next_actions($AD_y);
+t_eq($AD_na['primary'], 'enrol', 'deposit paid: the recommended move is Enrol');
 t_eq($AD_throws(fn() => mam_adm_act($AD_y, 'enrol', [])), 'confirm_required', 'Enrol needs the confirmation tick');
 $AD_e = mam_adm_act($AD_y, 'enrol', ['confirm_enrol' => 1, 'invoice' => false]);
 t_ok($AD_e['ok'] && (string) mam_adm_get($AD_y)['stage'] === 'enrolled', 'Enrol converts through mam_admission_convert [' . $AD_e['message'] . ']');
@@ -616,3 +623,229 @@ t_ok($AD_vs && !array_diff($AD_vs, ['Release hold', 'Link guardian', 'Ask family
 t_ok(str_contains($AD_dp, "'fa-regular fa-circle'") && str_contains($AD_dp, 'is-stop') && str_contains($AD_dp, "\$p && !\$p['enabled']"), 'an open item is a neutral to-do; red only where it stops the refused main move');
 t_ok(str_contains($AD_all, 'Letters:') && strpos($AD_all, 'Letters:') < strpos($AD_all, 'class="ac-more ac-inbox-more"'), 'a "Letters" row has a marked place in the contacts list');
 
+
+/* ── The admissions policy (admission-policy.php, schema v119) ─────────── */
+t_group('admissions policy — v119, defaults in one place, validated and audited');
+
+t_ok(MAM_SCHEMA_TARGET >= 119, 'the schema reaches v119');
+foreach (['deposit_cents', 'deposit_due', 'deposit_paid_at', 'deposit_ref', 'released_by'] as $AD_c) {
+    t_ok(mam_db_row("SELECT $AD_c FROM admission_decisions LIMIT 1") !== false, "admission_decisions.$AD_c exists");
+}
+t_ok(mam_db_row('SELECT offer_reply_by FROM academic_terms LIMIT 1') !== false && mam_db_row('SELECT id FROM admission_release_batches LIMIT 1') !== false
+    && mam_db_row('SELECT outcome FROM admission_release_items LIMIT 1') !== false, 'the intake reply-by date and the release batches exist');
+$AD_my = $AD_src('db/schema-mysql.sql');
+t_ok(str_contains($AD_my, 'VALUES (119)') && str_contains($AD_my, 'CREATE TABLE IF NOT EXISTS admission_release_batches') && str_contains($AD_my, 'ADD COLUMN deposit_cents'), 'the MySQL schema carries v119');
+t_ok(str_contains($AD_src('api/modules/admissions/module.php'), "'admission-policy'"), 'the policy lib is named in the manifest');
+foreach (['adm_policy_save' => 'settings', 'letters_template_save' => 'settings', 'letters_template_reset' => 'settings', 'adm_release_schedule' => 'admissions', 'adm_release_cancel' => 'admissions'] as $AD_a => $AD_cap) {
+    t_ok(str_contains($AD_src('admin/index.php'), "'$AD_a' => '$AD_cap'"), "$AD_a is in the deny-by-default capability table ($AD_cap)");
+}
+$AD_jobs = $AD_src('api/tools/run-jobs.php');
+t_ok(str_contains($AD_jobs, "mam_adm_deposit_sweep()") && str_contains($AD_jobs, 'mam_adm_release_due_run()'), 'the job runner sweeps unpaid deposits and runs scheduled releases');
+
+$AD_defaults = ['admissions_offer_days' => 14, 'admissions_accept_deposit' => 'first_instalment', 'admissions_deposit_instalments' => 1, 'admissions_deposit_percent' => 25,
+    'admissions_deposit_fixed' => 100, 'admissions_deposit_grace_days' => 7, 'admissions_release_two_person' => 0, 'letters_confirm_on' => 'payment', 'letters_scholarship_awards' => 1];
+foreach ($AD_defaults as $AD_k => $AD_v) t_eq(mam_setting_default($AD_k), $AD_v, "$AD_k ships as " . var_export($AD_v, true) . ' (mam_settings_schema, the one place)');
+$AD_pol0 = mam_adm_policy();
+t_ok($AD_pol0['deposit'] === 'first_instalment' && $AD_pol0['offer_days'] === 14 && $AD_pol0['grace_days'] === 7 && !$AD_pol0['two_person'], 'unset, the policy reads the shipped defaults');
+t_ok(!str_contains($AD_src('api/modules/admissions/lib/admission-decide.php'), 'MAM_ADM_OFFER_DAYS_DEFAULT'), 'the offer days are not a second constant');
+$AD_gen = array_column(mam_settings_schema_generic(), 1);
+t_ok(!in_array('admissions_accept_deposit', $AD_gen, true) && !in_array('letters_confirm_on', $AD_gen, true), 'the generic settings form carries neither block, so its save cannot reset them');
+
+$AD_good = ['admissions_offer_days' => '14', 'admissions_accept_deposit' => 'first_instalment', 'admissions_deposit_instalments' => '1', 'admissions_deposit_percent' => '25',
+    'admissions_deposit_fixed' => '100', 'admissions_deposit_grace_days' => '7', 'admissions_release_two_person' => '0'];
+[, $AD_err] = mam_adm_policy_validate(['admissions_accept_deposit' => 'everything', 'admissions_deposit_percent' => '140', 'admissions_offer_days' => '0'] + $AD_good);
+t_ok(count($AD_err) === 3, 'an unknown deposit mode, a percentage over 100 and an offer held 0 days are each refused (' . count($AD_err) . ')');
+t_ok(str_starts_with((string) $AD_throws(fn() => mam_adm_policy_save(['admissions_deposit_fixed' => '-5'] + $AD_good, null)), 'policy_invalid:'), 'the save refuses before writing anything');
+$AD_sv = mam_adm_policy_save(['admissions_deposit_percent' => '30', 'admissions_accept_deposit' => 'percent'] + $AD_good, null);
+t_eq(array_keys($AD_sv['changed']), ['admissions_accept_deposit', 'admissions_deposit_percent'], 'only what changed is written');
+$AD_plib = $AD_src('api/modules/admissions/lib/admission-policy.php');
+t_ok((bool) preg_match("/if \\(\\\$was === \\\$v\\) continue;\\s*mam_setting_set\\(\\\$k, \\\$v\\);\\s*\\\$changed\\[\\\$k\\] = \\['from' => \\\$was, 'to' => \\\$v\\];\\s*mam_audit\\('admissions_policy_changed'/", $AD_plib),
+    'and each change is audited on its own, from → to (the harness stubs mam_audit, so this is read from the source)');
+foreach (['admission_release_scheduled', 'admission_release_cancelled', 'admission_release_ran', 'admission_deposit_due', 'admission_deposit_paid', 'admission_deposit_lapsed'] as $AD_ev) {
+    t_ok(str_contains($AD_plib, "mam_audit('$AD_ev'"), "$AD_ev is audited");
+}
+t_eq(mam_adm_policy_save(['admissions_deposit_percent' => '30', 'admissions_accept_deposit' => 'percent'] + $AD_good, null)['changed'], [], 'saving the same again changes nothing');
+mam_adm_policy_save($AD_good, null);
+
+/* Deposit modes, worked out from one quote. */
+t_group('admissions policy — the acceptance deposit, per mode');
+
+$AD_q = $AD_app(['email' => $AD_mail('quin'), 'first_name' => 'Quin', 'last_name' => 'Quote', 'dob' => '1990-05-05'],
+    ['pathway' => 'standard', 'discipline' => 'piano', 'level' => 'cert', 'photo_consent' => 1, 'media_consent' => 1, 'fee_waiver' => 'Test family', 'booking_fee_paid_at' => date('Y-m-d H:i:s')]);
+mam_adm_act($AD_q, 'review');
+mam_adm_act($AD_q, 'offer', []);
+$AD_qh = mam_adm_get($AD_q); $AD_qd = mam_adm_decision($AD_q);
+$AD_net = (int) mam_adm_fee_quote($AD_qh, $AD_qd)['net_cents'];
+t_ok($AD_net > 0, 'the placement has a tuition figure (' . $AD_net . ' cents)');
+$AD_mode = static function (array $set) use ($AD_good, $AD_qh, $AD_qd) { mam_adm_policy_save($set + $AD_good, null); return mam_adm_deposit_quote($AD_qh, $AD_qd); };
+t_eq($AD_mode([])['cents'], $AD_net, 'first instalment, no plan (1 instalment): the whole fee');
+t_eq($AD_mode(['admissions_deposit_instalments' => '3'])['cents'], intdiv($AD_net, 3) + $AD_net % 3, 'first instalment of 3: a third, the remainder on the first (fees.php\'s rule)');
+t_eq($AD_mode(['admissions_accept_deposit' => 'percent', 'admissions_deposit_percent' => '25'])['cents'], (int) round($AD_net * 0.25), 'percent: a quarter of the fee');
+t_eq($AD_mode(['admissions_accept_deposit' => 'fixed', 'admissions_deposit_fixed' => '50'])['cents'], min($AD_net, 5000), 'fixed: $50');
+t_eq($AD_mode(['admissions_accept_deposit' => 'fixed', 'admissions_deposit_fixed' => '99999'])['cents'], $AD_net, 'fixed: never more than the fee');
+$AD_qn = $AD_mode(['admissions_accept_deposit' => 'none']);
+t_ok(!$AD_qn['required'] && $AD_qn['cents'] === 0, 'none: nothing to pay');
+$AD_qq = $AD_mode(['admissions_accept_deposit' => 'percent', 'admissions_deposit_grace_days' => '7']);
+t_eq($AD_qq['due'], (new DateTimeImmutable(max((string) $AD_qd['expires_at'], mam_session_today())))->modify('+7 days')->format('Y-m-d'), 'due: the reply-by date plus the grace days');
+t_ok(!mam_adm_deposit_quote(array_merge(mam_adm_get($AD_q), ['kind' => 'scholarship']), $AD_qd)['required'], 'only a year-round place takes a deposit');
+
+/* Mode none: a yes enrols at once. */
+t_group('admissions policy — "none": the yes enrols immediately');
+
+mam_adm_policy_save(['admissions_accept_deposit' => 'none'] + $AD_good, null);
+$AD_r = mam_adm_act($AD_q, 'accept', []);
+t_eq((string) mam_adm_get($AD_q)['stage'], 'enrolled', 'with no deposit, the family\'s yes enrols the learner [' . $AD_r['message'] . ']');
+t_ok(mam_letter_current($AD_q, 'place_confirmed') !== null, 'and the enrolment email carries the place-confirmed letter');
+t_eq((int) (mam_adm_decision($AD_q)['deposit_cents'] ?? 0), 0, 'no deposit is frozen');
+mam_adm_policy_save($AD_good, null);
+
+/* The deposit paid through the real settlement path. */
+t_group('admissions policy — accept → deposit → enrol, through settlement');
+
+mam_adm_policy_save(['admissions_deposit_instalments' => '3'] + $AD_good, null);
+$AD_p = $AD_app(['email' => $AD_mail('pam'), 'first_name' => 'Pam', 'last_name' => 'Payer', 'dob' => '1990-06-06'],
+    ['pathway' => 'standard', 'discipline' => 'piano', 'level' => 'cert', 'photo_consent' => 1, 'media_consent' => 1, 'fee_waiver' => 'Test family', 'booking_fee_paid_at' => date('Y-m-d H:i:s')]);
+mam_adm_act($AD_p, 'review');
+mam_adm_act($AD_p, 'offer', []);
+$AD_pv = mam_adm_status_lookup((string) mam_adm_get($AD_p)['reference'], $AD_mail('pam'));
+mam_adm_family_respond((string) mam_adm_get($AD_p)['reference'], $AD_pv['offer']['respond']['token'], 'accepted', '', 'status');
+$AD_pd = mam_adm_decision($AD_p);
+$AD_dep = (int) $AD_pd['deposit_cents'];
+t_ok($AD_dep > 0 && (string) mam_adm_get($AD_p)['stage'] === 'offer_accepted', 'accepted: offer accepted, deposit due (' . $AD_dep . ' cents, by ' . $AD_pd['deposit_due'] . ')');
+t_ok((bool) mam_db_row("SELECT 1 FROM admission_notices WHERE admission_id = ? AND template = 'offer_accepted'", [$AD_p]), 'the family is sent how to pay');
+t_eq(mam_letter_current($AD_p, 'place_confirmed'), null, 'no place-confirmed letter yet: it waits for the payment');
+$AD_papp = mam_db_row('SELECT * FROM applications WHERE id = ?', [(int) mam_adm_get($AD_p)['source_id']]);
+t_eq(mam_adm_application_charge($AD_papp), ['usd' => $AD_dep / 100, 'deposit' => true], 'the application charge (/tuition, the office) asks for the deposit');
+t_ok(str_contains($AD_src('api/routes/payment-init.php'), 'mam_adm_application_charge($app)') && str_contains($AD_src('api/modules/finance/lib/offline-payments.php'), 'mam_adm_application_charge($app)'),
+    'online and offline both charge through it');
+$AD_tst = mam_tuition_status((string) $AD_papp['reference'], $AD_mail('pam'));
+t_ok($AD_tst['deposit'] === true && abs($AD_tst['amount_usd'] - $AD_dep / 100) < 0.001, '/tuition shows the deposit, labelled');
+mam_adm_deposit_sweep();
+t_eq((string) mam_adm_get($AD_p)['stage'], 'offer_accepted', 'before its date, the sweep leaves it alone');
+$AD_payRef = (string) $AD_papp['reference'];
+mam_db_insert('payments', ['application_id' => (int) $AD_papp['id'], 'reference' => $AD_payRef, 'provider' => 'paystack', 'purpose' => 'tuition', 'status' => 'pending',
+    'amount' => (int) round($AD_dep / 100 * 1500), 'currency' => 'NGN', 'amount_minor' => (int) round($AD_dep / 100 * 1500) * 100, 'amount_usd_cents' => $AD_dep, 'fx_rate_usd_ngn' => 1500]);
+$AD_settled = mam_payment_settle(mam_db_row('SELECT * FROM payments WHERE reference = ?', [$AD_payRef]), ['channel' => 'card'], '{}', 'PSK-' . $AD_tag);
+$AD_pd = mam_adm_decision($AD_p);
+t_ok(!empty($AD_pd['deposit_paid_at']) && $AD_pd['deposit_ref'] === $AD_payRef, 'the settlement stamps the deposit on the decision');
+t_eq((string) mam_adm_get($AD_p)['stage'], 'enrolled', 'and enrols the learner through mam_admission_convert');
+$AD_pc = mam_letter_current($AD_p, 'place_confirmed');
+t_ok($AD_pc !== null && (bool) preg_grep('/received the deposit of/', mam_letter_content($AD_pc)['paragraphs']), 'the place-confirmed letter goes, thanking them for the deposit');
+t_eq((int) mam_db_row("SELECT COUNT(*) AS n FROM admission_letters WHERE admission_id = ? AND kind = 'place_confirmed'", [$AD_p])['n'], 1, 'once');
+$AD_inv = (int) (mam_adm_get($AD_p)['fee_invoice_id'] ?? 0);
+if ($AD_inv > 0) {
+    $AD_fp = mam_db_row('SELECT * FROM fee_payments WHERE invoice_id = ? AND reference = ?', [$AD_inv, $AD_payRef]);
+    t_ok($AD_fp && (int) $AD_fp['amount_minor'] === $AD_dep, 'the invoice bills the whole fee with the deposit credited on it');
+} else {
+    t_ok(true, '(the invoice automation is paused here: no invoice to credit)');
+}
+mam_adm_policy_save($AD_good, null);
+
+/* Unpaid by the date: closed as "no deposit". */
+t_group('admissions policy — unpaid by its date, the place is released');
+
+$AD_u = $AD_app(['email' => $AD_mail('uma'), 'first_name' => 'Uma', 'last_name' => 'Unpaid', 'dob' => '1990-07-07'], ['pathway' => 'standard', 'discipline' => 'piano', 'level' => 'cert']);
+mam_adm_act($AD_u, 'review'); mam_adm_act($AD_u, 'offer', []); mam_adm_act($AD_u, 'accept', []);
+$AD_ud = mam_adm_decision($AD_u);
+t_ok((int) $AD_ud['deposit_cents'] > 0, 'an office-recorded yes freezes the deposit too');
+mam_db_update('admission_decisions', ['deposit_due' => date('Y-m-d', strtotime(mam_session_today() . ' -1 day'))], ['id' => (int) $AD_ud['id']]);
+$AD_uapp = mam_db_row('SELECT * FROM applications WHERE id = ?', [(int) mam_adm_get($AD_u)['source_id']]);
+mam_db_insert('payments', ['application_id' => (int) $AD_uapp['id'], 'reference' => (string) $AD_uapp['reference'], 'provider' => 'bank', 'purpose' => 'tuition', 'status' => 'pending_bank_transfer',
+    'amount' => 1000, 'currency' => 'NGN', 'amount_minor' => 100000, 'amount_usd_cents' => 100]);
+mam_adm_deposit_sweep();
+t_eq((string) mam_adm_get($AD_u)['stage'], 'offer_accepted', 'a payment still being made holds the place open');
+mam_db_update('payments', ['status' => 'failed'], ['reference' => (string) $AD_uapp['reference']]);
+$AD_n1 = mam_adm_deposit_sweep();
+$AD_uh = mam_adm_get($AD_u); $AD_ud = mam_adm_decision($AD_u);
+t_ok($AD_n1 >= 1 && (string) $AD_uh['stage'] === 'closed' && (string) $AD_ud['response'] === 'no_deposit', 'past the date, unpaid: closed, the decision says "no deposit"');
+t_ok((bool) mam_db_row("SELECT 1 FROM admission_notices WHERE admission_id = ? AND template = 'closed_no_deposit'", [$AD_u]), 'with a letter saying the place was released');
+t_eq(mam_adm_stage_label_for($AD_uh, $AD_ud), 'Closed: deposit not paid', 'the card says why');
+t_ok(str_contains((string) mam_adm_status_view($AD_uh)['next']['text'], 'acceptance deposit was not paid'), 'and so does /status');
+t_eq(mam_adm_deposit_sweep(), 0, 'a second sweep finds nothing: idempotent');
+
+/* Two-person release. */
+t_group('admissions policy — a second person releases');
+
+$AD_A = mam_create_admin('decider.' . $AD_tag . '@test.local', 'decider-pass-1', 'Dee Decider')['id'];
+$AD_B = mam_create_admin('releaser.' . $AD_tag . '@test.local', 'releaser-pass-1', 'Ray Releaser')['id'];
+mam_adm_policy_save(['admissions_release_two_person' => '1'] + $AD_good, null);
+$AD_mk = static function (string $who) use ($AD_app, $AD_mail, $AD_A) {
+    $id = $AD_app(['email' => $AD_mail($who), 'first_name' => ucfirst($who), 'last_name' => 'Held', 'dob' => '1990-08-08'], ['pathway' => 'standard', 'discipline' => 'piano', 'level' => 'cert']);
+    mam_adm_act($id, 'review', [], $AD_A);
+    mam_adm_act($id, 'offer', ['send' => 'hold'], $AD_A);
+    return $id;
+};
+$AD_h1 = $AD_mk('hana');
+t_eq($AD_throws(fn() => mam_adm_act($AD_h1, 'release', [], $AD_A)), 'blocked:' . mam_adm_act_refusal('release_same_person'), 'the decider cannot release their own decision');
+t_eq($AD_throws(fn() => mam_adm_release($AD_h1, $AD_A)), 'release_same_person', 'not even straight through mam_adm_release');
+t_eq($AD_throws(fn() => mam_adm_release($AD_h1, null)), 'release_needs_person', 'and nobody unnamed can');
+$AD_rel = $AD_act(mam_adm_next_actions($AD_h1, $AD_A), 'release');
+t_ok($AD_rel && !$AD_rel['enabled'] && str_contains($AD_rel['blockers'][0]['text'], 'second admissions person'), 'the decider\'s card lists Release, refused, saying why');
+t_ok($AD_act(mam_adm_next_actions($AD_h1, $AD_B), 'release')['enabled'], 'another admissions person sees it open');
+mam_adm_act($AD_h1, 'release', [], $AD_B);
+t_ok(!empty(mam_adm_decision($AD_h1)['released_at']) && (int) mam_adm_decision($AD_h1)['released_by'] === $AD_B, 'they release it, and the decision records who');
+// One admissions holder only: nobody can — never self-approval.
+$AD_h2 = $AD_mk('hope');
+$AD_others = array_column(array_filter(mam_adm_admissions_holders(), static fn($x) => $x['id'] !== $AD_A), 'id');
+if ($AD_others) mam_db()->exec('UPDATE users SET status = \'suspended\' WHERE id IN (' . implode(',', array_map('intval', $AD_others)) . ')');
+t_eq(mam_adm_release_check(mam_adm_decision($AD_h2), $AD_A), 'release_no_second', 'with only the decider holding admissions, the release is refused and the screen says why');
+t_ok(str_contains(mam_adm_act_refusal('release_no_second'), 'nobody else holds admissions'), '…in words');
+if ($AD_others) mam_db()->exec('UPDATE users SET status = \'active\' WHERE id IN (' . implode(',', array_map('intval', $AD_others)) . ')');
+mam_adm_policy_save($AD_good, null);
+t_eq(mam_adm_release_check(mam_adm_decision($AD_h2), $AD_A), null, 'with the rule off (the default), the decider may release');
+
+/* Scheduled release. */
+t_group('admissions policy — scheduled release: run once, cancellable, audited');
+
+mam_adm_policy_save(['admissions_release_two_person' => '1'] + $AD_good, null);
+$AD_s1 = $AD_mk('sam'); $AD_s2 = $AD_mk('sue');
+$AD_tzL = new DateTimeZone('Africa/Lagos');
+$AD_at = (new DateTimeImmutable('now', $AD_tzL))->modify('+2 hours')->format('Y-m-d\TH:i');
+t_ok(str_starts_with((string) $AD_throws(fn() => mam_adm_release_schedule([$AD_s1, $AD_s2], $AD_at, $AD_A)), 'schedule_refused:'), 'the decider cannot schedule their own decisions either');
+t_eq($AD_throws(fn() => mam_adm_release_schedule([$AD_s1], (new DateTimeImmutable('now', $AD_tzL))->modify('-1 hour')->format('Y-m-d\TH:i'), $AD_B)), 'schedule_past', 'a time already gone is refused');
+t_eq($AD_throws(fn() => mam_adm_release_schedule([$AD_s1], 'next week', $AD_B)), 'schedule_bad_time', 'so is something that is not a time');
+$AD_sc = mam_adm_release_schedule([$AD_s1, $AD_s2], $AD_at, $AD_B);
+t_ok($AD_sc['count'] === 2 && str_contains($AD_sc['words'], '(Lagos)'), 'two decisions scheduled for ' . $AD_sc['words']);
+$AD_b = mam_db_row('SELECT * FROM admission_release_batches WHERE id = ?', [$AD_sc['batch_id']]);
+t_eq((string) $AD_b['run_at'], mam_adm_lagos_to_utc($AD_at)[0], 'stored in UTC from the Lagos time');
+t_ok(str_starts_with((string) $AD_throws(fn() => mam_adm_release_schedule([$AD_s1], $AD_at, $AD_B)), 'schedule_refused:'), 'a decision already scheduled cannot be scheduled twice');
+t_ok(mam_adm_release_scheduled_for($AD_s1) !== null && str_contains(implode(' ', $AD_act(mam_adm_next_actions($AD_s1, $AD_B), 'release')['cautions']), 'Already scheduled'), 'the card says it is scheduled');
+t_eq(mam_adm_release_due_run(gmdate('Y-m-d H:i:s'))['batches'], 0, 'before its time, the runner leaves it');
+t_ok(empty(mam_adm_decision($AD_s1)['released_at']), '…and nothing is released');
+$AD_later = gmdate('Y-m-d H:i:s', time() + 3 * 3600);
+$AD_run = mam_adm_release_due_run($AD_later);
+t_ok($AD_run['batches'] === 1 && $AD_run['released'] === 2, 'at its time the runner releases both');
+t_ok((int) mam_adm_decision($AD_s1)['released_by'] === $AD_B && !empty(mam_adm_decision($AD_s2)['released_at']), 'as the person who scheduled them');
+t_ok((bool) mam_db_row("SELECT 1 FROM admission_notices WHERE admission_id = ? AND template = 'decision_offer'", [$AD_s1]), 'and the families\' offer letters went');
+t_eq(mam_adm_release_due_run($AD_later), ['batches' => 0, 'released' => 0, 'skipped' => 0], 'running again does nothing: idempotent');
+t_eq((string) mam_db_row('SELECT status FROM admission_release_batches WHERE id = ?', [$AD_sc['batch_id']])['status'], 'done', 'the batch reads done');
+$AD_s3 = $AD_mk('sol');
+$AD_sc2 = mam_adm_release_schedule([$AD_s3], $AD_at, $AD_B);
+mam_adm_release_cancel($AD_sc2['batch_id'], $AD_B);
+t_eq(mam_adm_release_due_run($AD_later)['released'], 0, 'a cancelled release does not run');
+t_ok(empty(mam_adm_decision($AD_s3)['released_at']) && mam_adm_release_scheduled_for($AD_s3) === null, 'the decision stays held and unscheduled');
+t_eq($AD_throws(fn() => mam_adm_release_cancel($AD_sc2['batch_id'], $AD_B)), 'schedule_not_cancellable', 'and cannot be cancelled twice');
+$AD_s4 = $AD_mk('sia');
+$AD_sc3 = mam_adm_release_schedule([$AD_s4], $AD_at, $AD_B);
+mam_adm_act($AD_s4, 'offer', ['send' => 'hold', 'aid_kind' => 'bursary', 'aid_pct' => 10], $AD_A);
+$AD_run = mam_adm_release_due_run($AD_later);
+t_ok($AD_run['skipped'] === 1 && empty(mam_adm_decision($AD_s4)['released_at']), 'a decision changed after it was scheduled is skipped, not released');
+t_ok(str_contains((string) mam_db_row('SELECT message FROM admission_release_items WHERE batch_id = ?', [$AD_sc3['batch_id']])['message'], 'decision changed'), '…with the reason kept');
+$AD_vw = mam_console_admissions(['type' => 'all', 'stage' => 'unreleased']);
+t_ok(isset($AD_vw['all']['releases']['recent']) && is_array($AD_vw['all']['releases']['upcoming']), 'the "Decided, not released" view carries the scheduled releases');
+mam_adm_policy_save($AD_good, null);
+
+/* An intake's own reply-by date. */
+t_group('admissions policy — an intake\'s reply-by date overrides the days');
+
+$AD_tid = (int) mam_db_insert('academic_terms', ['year_label' => '2093/94', 'code' => 'AD-' . $AD_tag, 'term_no' => 1, 'label' => 'AD intake ' . $AD_tag,
+    'starts_on' => '2093-01-10', 'ends_on' => '2093-04-10', 'status' => 'planned']);
+$AD_ih = mam_adm_get($AD_q); $AD_ih['intake_term_id'] = $AD_tid;
+t_eq(mam_adm_offer_expiry_default('2092-12-01', $AD_ih), '2092-12-15', 'with no date on the intake, the days apply');
+mam_adm_policy_save($AD_good + ['reply_by' => [$AD_tid => '2093-01-05']], null, '2092-12-01');
+t_eq(mam_adm_offer_expiry_default('2092-12-01', $AD_ih), '2093-01-05', 'with one, every offer for that intake is held until it');
+t_eq(mam_adm_offer_expiry_default('2093-01-06', $AD_ih), '2093-01-20', 'once it has passed, the days apply again');
+t_ok(str_starts_with((string) $AD_throws(fn() => mam_adm_policy_save($AD_good + ['reply_by' => [$AD_tid => 'soon']], null, '2092-12-01')), 'policy_invalid:'), 'a date that is not a date is refused');
+mam_db()->prepare('DELETE FROM academic_terms WHERE id = ?')->execute([$AD_tid]);
+
+mam_db()->exec("UPDATE admission_notices SET attempts = 5 WHERE status IN ('queued','failed') AND admission_id IN (" . implode(',', array_map('intval', [$AD_q, $AD_p, $AD_u, $AD_h1, $AD_h2, $AD_s1, $AD_s2, $AD_s3, $AD_s4])) . ')');

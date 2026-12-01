@@ -98,7 +98,10 @@ $AL_l = $AL_ls[0];
 $AL_c = mam_letter_content($AL_l);
 t_ok($AL_l['kind'] === 'offer' && (int) $AL_l['version'] === 1 && preg_match('#^MAM/ADM/\d{4}/\d{4}$#', (string) $AL_l['ref']), 'an offer letter, version 1, with a minted reference');
 t_ok((int) $AL_l['decision_id'] === (int) mam_adm_decision($AL_s)['id'] && (string) $AL_l['source_table'] === 'applications', 'tied to the decision and the application');
-t_ok($AL_c['subject'] !== '' && count($AL_c['paragraphs']) >= 2 && $AL_c['closing'] === 'Yours faithfully,', 'it has a subject, a body and the closing');
+t_ok($AL_c['subject'] !== '' && count($AL_c['paragraphs']) >= 2 && $AL_c['closing'] === 'Yours sincerely,', 'it has a subject, a body and the closing — "Yours sincerely" to a person addressed by name');
+t_ok(str_starts_with($AL_c['salutation'], 'Dear Ada'), 'addressed by name');
+t_ok(!preg_grep('/!/', array_merge([$AL_c['subject']], $AL_c['paragraphs'])), 'the standard wording carries no exclamation mark');
+t_ok(str_starts_with($AL_c['paragraphs'][0], 'Congratulations.') && (bool) preg_grep('/accept or decline the offer by/', $AL_c['paragraphs']), 'the standard offer: congratulations, then how and by when to accept');
 t_ok(in_array('12 Allen Avenue', $AL_c['recipient'], true) && in_array('Ikeja, Lagos', $AL_c['recipient'], true), 'addressed to the address on file');
 t_eq($AL_c['signatory']['name'], 'Adaeze Okafor', 'signed by the signatory in the settings');
 t_eq($AL_c['signatory']['line'], 'Registrar, MAM Academy', 'with "[Position], MAM Academy"');
@@ -208,17 +211,33 @@ t_ok(str_contains($AL_src('assets/js/status.js'), 'Your admission letter') && st
 t_ok(str_contains($AL_src('api/routes/parent/offers.php'), 'mam_letters_for_guardian('), 'the portal\'s offers route returns the guardian\'s letters');
 
 /* ── Acceptance: the place-confirmed letter ────────────────────────────── */
-t_group('admission letters — accepting sends the place-confirmed letter');
+t_group('admission letters — the place-confirmed letter waits for the payment (owner, 2026-11-30)');
 
+t_eq(mam_letter_confirm_on(), 'payment', 'by default the place-confirmed letter is issued on PAYMENT, not on the yes');
 $AL_tok = $AL_st['offer']['respond']['token'];
 $AL_res = mam_adm_family_respond((string) mam_adm_get($AL_s)['reference'], $AL_tok, 'accepted', '', 'status');
-$AL_pc = mam_letter_current($AL_s, 'place_confirmed');
-t_ok($AL_pc !== null && (int) $AL_pc['version'] === 1, 'accepting issues a place-confirmed letter');
-t_ok(str_contains(mam_letter_content($AL_pc)['subject'], 'Confirmation of admission'), 'that says the place is confirmed');
-t_ok((bool) mam_db_row("SELECT 1 FROM admission_notices WHERE admission_id = ? AND template = 'place_confirmed'", [$AL_s]), 'sent in its own notice (the outbox retries it)');
+t_eq(mam_letter_current($AL_s, 'place_confirmed'), null, 'accepting issues NO place-confirmed letter');
+$AL_ack = mam_db_row("SELECT * FROM admission_notices WHERE admission_id = ? AND template = 'offer_accepted' ORDER BY id DESC LIMIT 1", [$AL_s]);
+t_ok($AL_ack !== null, 'the yes sends a short acknowledgement instead');
+$AL_ackm = mam_adm_notice_message(mam_adm_get($AL_s), 'offer_accepted', mam_adm_contact(mam_adm_get($AL_s)), mam_adm_decision($AL_s));
+t_ok(str_contains($AL_ackm['html'], 'acceptance deposit') && str_contains($AL_ackm['html'], '/tuition?ref=') && !str_contains($AL_ackm['html'], 'Your letter ·'),
+    'which says how to pay the deposit, and carries no letter');
 t_ok(!empty(mam_letter_get((int) $AL_l['id'])['answered_at']), 'the answer is stamped on the offer letter');
 t_eq(mam_letter_status(mam_letter_get((int) $AL_l['id']))['key'], 'accepted', 'which reads Accepted');
-t_ok(count(array_filter($AL_res['status']['letters'] ?? [], static fn($x) => $x['kind'] === 'place_confirmed')) === 1, 'the answer comes back with the new letter');
+$AL_dp = mam_adm_decision($AL_s);
+t_ok((int) $AL_dp['deposit_cents'] > 0 && !empty($AL_dp['deposit_due']), 'the deposit is frozen on the decision at the yes');
+// The deposit settles (the hooks mam_payment_settle_effects calls around the conversion).
+mam_adm_deposit_record_payment((int) mam_adm_get($AL_s)['source_id'], 'AL-DEP-' . $AL_tag);
+mam_adm_after_tuition_paid((int) mam_adm_get($AL_s)['source_id']);
+$AL_pc = mam_letter_current($AL_s, 'place_confirmed');
+t_ok($AL_pc !== null && (int) $AL_pc['version'] === 1, 'the payment issues the place-confirmed letter');
+t_ok(str_contains(mam_letter_content($AL_pc)['subject'], 'Confirmation of place') && (bool) preg_grep('/received the deposit of/', mam_letter_content($AL_pc)['paragraphs']),
+    'which confirms the place and thanks them for the deposit');
+t_ok((bool) mam_db_row("SELECT 1 FROM admission_notices WHERE admission_id = ? AND template = 'place_confirmed'", [$AL_s]), 'sent in its own notice (the outbox retries it)');
+mam_adm_after_tuition_paid((int) mam_adm_get($AL_s)['source_id']);
+t_eq(count(array_filter($AL_letters($AL_s), static fn($x) => $x['kind'] === 'place_confirmed')), 1, 'a second settlement issues no second letter');
+$AL_res = ['status' => mam_adm_status_lookup((string) mam_adm_get($AL_s)['reference'], $AL_mail('ada'))];
+t_ok(count(array_filter($AL_res['status']['letters'] ?? [], static fn($x) => $x['kind'] === 'place_confirmed')) === 1, 'the family sees the new letter on /status');
 
 /* ── Failure never blocks ──────────────────────────────────────────────── */
 t_group('admission letters — a letter failure never blocks a release or an acceptance');
@@ -251,14 +270,18 @@ $AL_sid = (int) mam_db_insert('summer_applications', ['reference' => 'SUM-AL' . 
 $AL_sum = mam_adm_capture('summer_applications', $AL_sid);
 mam_adm_act($AL_sum, 'offer');
 $AL_sl = mam_letter_current($AL_sum, 'place_confirmed');
-t_ok($AL_sl !== null && str_contains(mam_letter_content($AL_sl)['subject'], 'Confirmation of a place'), 'a confirmed summer place gets its place-confirmed letter (a summer place takes no answer)');
+t_ok($AL_sl !== null && str_contains(mam_letter_content($AL_sl)['subject'], 'Confirmation of place'), 'a confirmed summer place gets its place-confirmed letter (a summer place takes no answer)');
 $AL_scRef = mam_scholarship_create(['full_name' => 'Simi Scholar', 'email' => $AL_mail('simi'), 'age_band' => '16-20', 'experience' => 'some',
     'financial_need' => 'Need help', 'musical_journey' => 'Choir', 'values_alignment' => 'Service', 'community_impact' => 'Teach', 'commitment_ack' => 1,
     'application_reference' => null, 'readiness_signal' => 'ready'])['reference'];
 $AL_sc = mam_adm_capture('scholarship_applications', (int) mam_db_row('SELECT id FROM scholarship_applications WHERE reference = ?', [$AL_scRef])['id']);
 mam_adm_act($AL_sc, 'review');
+mam_setting_set('letters_scholarship_awards', '0');
 mam_adm_act($AL_sc, 'offer', ['aid_kind' => 'scholarship', 'aid_pct' => 50]);
-t_eq(count($AL_letters($AL_sc)), 0, 'a scholarship award gets no letter while letters_scholarship_awards is off (owner decision)');
+t_eq(count($AL_letters($AL_sc)), 0, 'with letters_scholarship_awards turned OFF, a scholarship award gets no letter');
+mam_db()->prepare("DELETE FROM settings WHERE skey = 'letters_scholarship_awards'")->execute();
+$AL_cache = &mam_settings_cache(); $AL_cache = null; unset($AL_cache);
+t_ok(mam_letter_scholarship_awards(), 'unset, the setting reads ON: the schema default (owner, 2026-11-30) via mam_setting_or_default');
 mam_setting_set('letters_scholarship_awards', '1');
 mam_adm_act($AL_sc, 'offer', ['aid_kind' => 'scholarship', 'aid_pct' => 60, 'reason' => 'Raised']);
 mam_setting_set('letters_scholarship_awards', '0');
@@ -275,10 +298,10 @@ t_ok(str_contains($AL_pdf, '/FontFile2') && str_contains($AL_pdf, 'Inter-Regular
 $AL_txt = $AL_pdf_text($AL_pdf);
 t_ok(str_contains($AL_txt, '(' . $AL_l['ref'] . ')'), 'the PDF\'s text carries the reference');
 $AL_lc = mam_letter_content($AL_l);
-t_ok(str_contains($AL_txt, '(Yours faithfully,)') && str_contains($AL_txt, '(' . $AL_lc['date'] . ')') && str_contains($AL_txt, '(Registrar, MAM Academy)'), 'and the date, the closing and the signatory line');
+t_ok(str_contains($AL_txt, '(Yours sincerely,)') && str_contains($AL_txt, '(' . $AL_lc['date'] . ')') && str_contains($AL_txt, '(Registrar, MAM Academy)'), 'and the date, the closing and the signatory line');
 t_ok(str_contains($AL_txt, mam_letter_pdf_text($AL_lc['salutation'])), 'and the salutation, in the PDF\'s code page');
 $AL_html = mam_letter_html($AL_l);
-foreach ([$AL_l['ref'], $AL_lc['date'], $AL_lc['subject'], $AL_lc['paragraphs'][0], 'Yours faithfully,', 'Registrar, MAM Academy', MAM_LETTER_OFFICE_LINES[0], 'Onsite in Lagos and online'] as $AL_t) {
+foreach ([$AL_l['ref'], $AL_lc['date'], $AL_lc['subject'], $AL_lc['paragraphs'][0], 'Yours sincerely,', 'Registrar, MAM Academy', MAM_LETTER_OFFICE_LINES[0], 'Onsite in Lagos and online'] as $AL_t) {
     t_ok(str_contains(html_entity_decode($AL_html, ENT_QUOTES, 'UTF-8'), $AL_t), 'the page carries: ' . mb_strimwidth($AL_t, 0, 50, '…'));
 }
 t_eq(mam_letter_pdf_text('Ọlá Ẹ̀kọ́ ṣe'), mb_convert_encoding('Olá Èkó se', 'Windows-1252', 'UTF-8'), 'a Yoruba underdot the code page cannot carry keeps its letter, not "?"');
@@ -302,9 +325,86 @@ t_ok(in_array('letters', mam_console_screens(), true), 'Letters is a console scr
 $AL_card = mam_letter_card($AL_s);
 t_ok(count($AL_card['letters']) === 2 && $AL_card['older'] >= 2, 'the card lists the letters in force and counts the replaced ones');
 
+/* ── The wording: templates with merge fields (owner, 2026-11-30) ──────── */
+t_group('admission letters — editable templates: validated, frozen once issued');
+
+t_eq(array_keys(MAM_LETTER_TEMPLATES), array_keys(MAM_LETTER_KINDS), 'a standard template for every kind of letter');
+foreach (MAM_LETTER_TEMPLATES as $AL_k => $AL_t) {
+    t_eq(mam_letter_template_problems($AL_t['subject'], $AL_t['body']), [], "the standard $AL_k wording passes its own validation");
+    t_ok(!str_contains($AL_t['subject'] . $AL_t['body'], '!'), "the standard $AL_k wording has no exclamation mark");
+}
+$AL_bad = mam_letter_template_problems('Offer: {programme}', "Dear reader, {learner_nmae} is in.\n\nFee {fee");
+t_ok((bool) preg_grep('/Unknown field.*\{learner_nmae\}/', $AL_bad), 'an unknown merge field is refused, by name');
+t_ok((bool) preg_grep('/brace/', $AL_bad), 'an unclosed brace is refused');
+t_ok((bool) preg_grep('/subject/', mam_letter_template_problems('', 'Body')), 'a subject is required');
+t_ok(str_starts_with((string) $AL_throws(fn() => mam_letter_template_save('offer', 'Offer {nope}', 'Text', null)), 'template_invalid:'), 'the save refuses it, and nothing is stored');
+t_eq(mam_letter_template('offer')['custom'], false, '…so the standard wording is still in force');
+t_eq($AL_throws(fn() => mam_letter_template_save('memo', 'A', 'B', null)), 'letter_bad_kind', 'only the three kinds have templates');
+[$AL_sj, $AL_ps] = mam_letter_template_render(['subject' => 'Offer: {programme}', 'body' => "One {learner_first}.\n\nAid: {aid}.\n\nThree."], ['learner_first' => 'Ada', 'aid' => '', 'programme' => 'P']);
+t_ok($AL_sj === 'Offer: P' && $AL_ps === ['One Ada.', 'Three.'], 'a paragraph whose field has no value is left out; the rest are filled');
+// A new wording reaches the NEXT letter only; the issued one keeps its frozen text.
+$AL_before = mam_letter_get((int) $AL_l['id']);
+mam_letter_template_save('offer', 'Your offer: {programme}', "Dear family, a place for {learner_first} is offered.\n\nReply by {deadline}.", null);
+t_eq(mam_letter_template('offer')['custom'], true, 'a valid template is saved');
+$AL_after = mam_letter_get((int) $AL_l['id']);
+t_ok($AL_after['content_json'] === $AL_before['content_json'] && $AL_after['content_sha'] === hash('sha256', (string) $AL_after['content_json']), 'the letter already issued keeps its frozen text and hash');
+$AL_new = mam_letter_reissue((int) mam_letter_current($AL_s, 'offer')['id'], null);
+t_ok(mam_letter_content($AL_new)['subject'] === 'Your offer: ' . mam_adm_programme_label(mam_adm_get($AL_s)) && mam_letter_content($AL_new)['paragraphs'][0] === 'Dear family, a place for Ada is offered.',
+    'the next letter is worded by the new template');
+mam_letter_template_reset('offer', null);
+t_eq(mam_letter_template('offer')['custom'], false, 'Reset goes back to the standard wording');
+$AL_pv = mam_letter_preview('offer');
+t_ok($AL_pv['problems'] === [] && !preg_grep('/[{}]/', array_merge([$AL_pv['subject']], $AL_pv['paragraphs'])) && str_contains(implode(' ', $AL_pv['paragraphs']), 'Tolu'),
+    'the preview fills every field with a sample applicant, issuing nothing');
+$AL_pv2 = mam_letter_preview('offer', ['subject' => 'X {bogus}', 'body' => 'Y']);
+t_ok($AL_pv2['problems'] !== [], 'and a draft with an unknown field previews with the refusal shown');
+$AL_ed = mam_letters_editor(['tpl' => 'award', 'pv' => '1', 'subject' => 'Award {fund}', 'body' => 'Hello {learner_first}.', 'sig_name' => 'Chair Person', 'sig_position' => 'Chair']);
+t_ok($AL_ed['kind'] === 'award' && $AL_ed['preview']['paragraphs'] === ['Hello Tolu.'] && $AL_ed['preview']['signatory']['name'] === 'Chair Person', 'the editor previews the DRAFT as typed, signatory included');
+
+t_group('admission letters — who signs: per kind, falling back to the default');
+
+mam_setting_set('letters_signatory_name', 'Grace Default');
+mam_setting_set('letters_signatory_position', 'Registrar');
+mam_setting_set('letters_signature_file', 'signature-0123456789abcdef.jpg');
+foreach (array_keys(MAM_LETTER_KINDS) as $AL_k) { mam_setting_set('letters_signatory_name_' . $AL_k, ''); mam_setting_set('letters_signatory_position_' . $AL_k, ''); }
+t_eq(mam_letter_signatory('offer')['name'], 'Grace Default', 'a kind with no signatory of its own falls back to the default');
+mam_setting_set('letters_signatory_name_award', 'Bola Chair');
+mam_setting_set('letters_signatory_position_award', 'Chair of the Scholars Committee');
+$AL_aw2 = mam_letter_signatory('award');
+t_ok($AL_aw2['name'] === 'Bola Chair' && $AL_aw2['position'] === 'Chair of the Scholars Committee' && $AL_aw2['own'], 'a kind with its own signatory uses it');
+t_eq($AL_aw2['file'], null, 'and never prints the default signatory\'s signature image');
+t_eq(mam_letter_signatory('place_confirmed')['name'], 'Grace Default', 'the other kinds still fall back');
+t_eq(mam_letter_signatory()['name'], 'Grace Default', 'the default is the default');
+$AL_aw3 = mam_letter_ensure($AL_sc, 'award', ['via' => 'office']);
+t_ok(in_array(mam_letter_content(mam_letter_reissue((int) $AL_aw3['id'], null))['signatory']['name'], ['Bola Chair'], true), 'an award letter issued now is signed by the award signatory');
+t_ok(!preg_match('/Adaeze|Okafor/', (string) file_get_contents($AL_root . '/api/modules/admissions/lib/admission-letters.php')), 'no person is hardcoded as a signatory');
+mam_setting_set('letters_signatory_name_award', ''); mam_setting_set('letters_signatory_position_award', ''); mam_setting_set('letters_signature_file', '');
+
+t_group('admission letters — the salutation and closing rule');
+
+$AL_named = mam_letter_content_shape('offer', 'R', '2026-12-01', ['A'], 'Mrs Ada Obi', 'S', ['P'], ['name' => 'N', 'position' => '', 'file' => null], []);
+$AL_anon = mam_letter_content_shape('offer', 'R', '2026-12-01', ['A'], null, 'S', ['P'], ['name' => 'N', 'position' => '', 'file' => null], []);
+t_ok($AL_named['salutation'] === 'Dear Mrs Ada Obi,' && $AL_named['closing'] === 'Yours sincerely,', 'addressed by name: "Yours sincerely"');
+t_ok($AL_anon['salutation'] === 'Dear Sir or Madam,' && $AL_anon['closing'] === 'Yours faithfully,', 'to nobody by name: "Dear Sir or Madam … Yours faithfully"');
+
+t_group('admission letters — issued on acceptance when the academy chooses');
+
+mam_setting_set('letters_confirm_on', 'acceptance');
+$AL_g = $AL_app(['email' => $AL_mail('gil'), 'first_name' => 'Gil', 'last_name' => 'Accept', 'dob' => '1992-04-04'], ['pathway' => 'standard', 'discipline' => 'piano', 'level' => 'cert']);
+mam_adm_act($AL_g, 'review');
+mam_adm_act($AL_g, 'offer', []);
+$AL_gv = mam_adm_status_lookup((string) mam_adm_get($AL_g)['reference'], $AL_mail('gil'));
+mam_adm_family_respond((string) mam_adm_get($AL_g)['reference'], $AL_gv['offer']['respond']['token'], 'accepted', '', 'status');
+$AL_gl = mam_letter_current($AL_g, 'place_confirmed');
+t_ok($AL_gl !== null && (int) $AL_gl['notice_id'] === (int) mam_db_row("SELECT id FROM admission_notices WHERE admission_id = ? AND template = 'offer_accepted' ORDER BY id DESC LIMIT 1", [$AL_g])['id'],
+    'with letters_confirm_on = acceptance, the letter rides the acknowledgement of the yes (one email)');
+t_ok((bool) preg_grep('/please pay the deposit of/', mam_letter_content($AL_gl)['paragraphs']), 'and asks for the deposit it is still owed');
+mam_setting_set('letters_confirm_on', 'payment');
+$AL_s = [$AL_s, $AL_g];
+
 mam_setting_set('letters_signatory_name', '');
 mam_setting_set('letters_signatory_position', '');
 
 // Keep this file's fixtures out of the shared outbox: their emails cannot be
 // delivered here (no mail transport), and a later test's sweep reads the first 50.
-mam_db()->exec("UPDATE admission_notices SET attempts = 5 WHERE status IN ('queued','failed') AND admission_id IN (" . implode(',', array_map('intval', [$AL_s, $AL_f, $AL_sum, $AL_sc])) . ')');
+mam_db()->exec("UPDATE admission_notices SET attempts = 5 WHERE status IN ('queued','failed') AND admission_id IN (" . implode(',', array_map('intval', array_merge((array) $AL_s, [$AL_f, $AL_sum, $AL_sc]))) . ')');

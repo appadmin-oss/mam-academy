@@ -190,6 +190,21 @@ function mam_adm_stage_label(string $kind, string $stage, ?string $closedReason 
     return mam_adm_steps($kind)[$stage] ?? ucfirst(str_replace('_', ' ', $stage));
 }
 
+/**
+ * The stage label with what the decision adds: an accepted offer waiting for
+ * its deposit reads "Offer accepted, deposit due", and an offer closed for an
+ * unpaid deposit says so (admission-policy.php). Reads only.
+ */
+function mam_adm_stage_label_for(array $h, ?array $d): string {
+    $kind = (string) $h['kind'];
+    $stage = (string) $h['stage'];
+    if ($d && (int) ($d['deposit_cents'] ?? 0) > 0) {
+        if ($stage === 'offer_accepted') return empty($d['deposit_paid_at']) ? 'Offer accepted, deposit due' : 'Offer accepted, deposit paid';
+        if ($stage === 'closed' && (string) ($d['response'] ?? '') === 'no_deposit') return 'Closed: deposit not paid';
+    }
+    return mam_adm_stage_label($kind, $stage, $h['closed_reason'] ?? null, $d['outcome'] ?? null);
+}
+
 /* ── Reading ─────────────────────────────────────────────────────────────── */
 
 function mam_adm_get(int $id): ?array {
@@ -1133,10 +1148,38 @@ function mam_adm_notice_message(array $h, string $tpl, array $c, ?array $d, stri
             $body .= $p('We have closed this application because it repeats another one for ' . $e($who) . ($of ? ' (reference <strong>' . $e($of['reference']) . '</strong>)' : '') . '. That application carries on, and nothing in it is lost.');
             break;
         case 'place_confirmed':
-            // The family accepted (admission-decide.php); the letter confirming the place rides here.
+            // The place is confirmed (admission-policy.php: on payment by default,
+            // or on acceptance); the letter confirming it rides here.
             $subject = 'Your place is confirmed';
-            $body .= $p('Thank you for accepting the offer. The place for ' . $e($who) . ' on ' . $e($prog) . ' is confirmed, and the letter below says so on our letterhead.')
-                . $p('The next step is to pay the tuition, which holds the place.');
+            $paid = $d && !empty($d['deposit_paid_at']);
+            $body .= $p(($paid ? 'Thank you for your payment. ' : 'Thank you for accepting the offer. ') . 'The place for ' . $e($who) . ' on ' . $e($prog) . ' is confirmed, and the letter below says so on our letterhead.')
+                . $p($paid ? 'We are completing the enrolment; the timetable and how to sign in follow by email.'
+                    : 'The next step is to pay the tuition, which holds the place.');
+            break;
+        case 'offer_accepted':
+            // The family said yes (admission-policy.php): a short acknowledgement
+            // with how to pay. The place-confirmed letter waits for the money
+            // unless the academy issues it on acceptance (letters_confirm_on).
+            $subject = 'Thank you for accepting the offer';
+            $ds = function_exists('mam_adm_deposit_state') ? mam_adm_deposit_state($h, $d) : ['required' => false];
+            $body .= $p('Thank you for accepting the offer of a place for ' . $e($who) . ' on ' . $e($prog) . '.');
+            if (!empty($ds['required']) && empty($ds['paid'])) {
+                $amt = mam_adm_usd((int) $ds['cents']);
+                $body .= $p('To secure the place, please pay the acceptance deposit of <strong>' . $e($amt) . '</strong>'
+                        . (!empty($ds['due']) ? ' by <strong>' . $e(mam_adm_date_words((string) $ds['due'])) . '</strong>' : '') . '. It is part of the tuition, not an extra charge.')
+                    . mam_email_button(mam_admissions_url('/tuition?ref=' . rawurlencode($ref)), 'Pay the deposit')
+                    . $p('To pay by bank transfer instead: ' . $e(mam_bank_instructions($ref, $amt)))
+                    . $p('Once the payment is received we confirm the place in a letter and complete the enrolment. If the deposit is not paid by then, the place is released to another applicant.');
+            } else {
+                $body .= $p('We are completing the enrolment. The timetable and how to sign in follow by email.');
+            }
+            break;
+        case 'closed_no_deposit':
+            // An accepted offer whose deposit was not paid by its date (mam_adm_deposit_sweep).
+            $subject = 'The place has been released';
+            $body .= $p('We held the place for ' . $e($who) . ' on ' . $e($prog) . ($d && !empty($d['deposit_due']) ? ' until ' . $e(mam_adm_date_words((string) $d['deposit_due'])) : '')
+                    . ' for the acceptance deposit. We have not received it, so the place has been released to another applicant.')
+                . $p('If you have paid, reply to this email with the payment reference straight away and we will check it. You are welcome to apply again.');
             break;
         case 'letter_offer':
         case 'letter_place_confirmed':
@@ -1331,9 +1374,17 @@ function mam_adm_next(array $h, ?array $d = null): array {
             // exist: the placement's invoice once it is issued, else /tuition.
             $inv = !empty($h['fee_invoice_id']) ? mam_db_row('SELECT public_ref FROM fee_invoices WHERE id = ?', [(int) $h['fee_invoice_id']]) : null;
             $paid = $kind === 'student' && (!empty($row['status']) && $row['status'] === 'paid');
-            if ($inv) {
+            $ds = $kind === 'student' && function_exists('mam_adm_deposit_state') ? mam_adm_deposit_state($h, $d) : ['required' => false];
+            if (!empty($ds['required']) && empty($ds['paid'])) {
+                $out['text'] = 'Thank you for accepting. Pay the acceptance deposit of ' . mam_adm_usd((int) $ds['cents'])
+                    . (!empty($ds['due']) ? ' by ' . mam_adm_date_words((string) $ds['due']) : '') . ' to secure the place; once it is received we confirm the place in a letter and enrol ' . $who . '.';
+                $out['action'] = $act('Pay the deposit', '/tuition?ref=' . rawurlencode($ref));
+                if (!empty($ds['due'])) $out['by'] = (string) $ds['due'];
+            } elseif ($inv) {
                 $out['text'] = 'Thank you for accepting. Pay invoice ' . $inv['public_ref'] . ' in the family portal; the timetable follows.';
                 $out['action'] = $act('Open the family portal', '/portal/login');
+            } elseif (!empty($ds['required']) && !empty($ds['paid'])) {
+                $out['text'] = 'Thank you: the deposit is paid and the place is confirmed. We are placing ' . $who . ' in a class; the timetable appears in the portal.';
             } elseif ($kind === 'student' && !$paid) {
                 $out['text'] = 'Thank you for accepting. Pay the tuition to hold the place; once it is paid we place ' . $who . ' in a class and the timetable appears in the portal.';
                 $out['action'] = $act('Pay tuition', '/tuition?ref=' . rawurlencode($ref));
@@ -1351,6 +1402,9 @@ function mam_adm_next(array $h, ?array $d = null): array {
             if ($cr === 'duplicate') {
                 $of = !empty($h['duplicate_of']) ? mam_adm_get((int) $h['duplicate_of']) : null;
                 $out['text'] = 'This application repeated another one' . ($of ? ' (' . $of['reference'] . ')' : '') . ', which carries on. Nothing in it is lost.';
+                $reason = null;
+            } elseif ($cr === 'expired' && $d && (string) ($d['response'] ?? '') === 'no_deposit') {
+                $out['text'] = 'The place was released because the acceptance deposit was not paid by ' . mam_adm_date_words((string) ($d['deposit_due'] ?? '')) . '. If you have paid, contact us with the payment reference. You are welcome to apply again.';
                 $reason = null;
             } elseif ($cr === 'expired') {
                 $out['text'] = 'This application lapsed because it was not completed in time. You are welcome to apply again.';
@@ -1398,7 +1452,7 @@ function mam_adm_status_view(array $h): array {
         'first_name' => $first,
         'programme' => mam_adm_programme_label($h),
         'stage' => (string) $h['stage'],
-        'stage_label' => mam_adm_stage_label($kind, (string) $h['stage'], $h['closed_reason'] ?? null, $d['outcome'] ?? null),
+        'stage_label' => mam_adm_stage_label_for($h, $d),
         'closed' => (string) $h['stage'] === 'closed',
         'timeline' => mam_adm_timeline($h, $d),
         'next' => $next,
@@ -1546,12 +1600,16 @@ function mam_adm_list(array $f = []): array {
     $limit = max(1, min(500, (int) ($f['limit'] ?? 200)));
     // `applying_for`: the first choice's course, or the instrument as written when it is not one (the inbox row's meta line).
     $rows = mam_db_all('SELECT h.*, (SELECT outcome FROM admission_decisions d WHERE d.admission_id = h.id AND d.superseded_at IS NULL ORDER BY d.id DESC LIMIT 1) AS outcome,
+                               (SELECT deposit_cents FROM admission_decisions d WHERE d.admission_id = h.id AND d.superseded_at IS NULL ORDER BY d.id DESC LIMIT 1) AS deposit_cents,
+                               (SELECT deposit_paid_at FROM admission_decisions d WHERE d.admission_id = h.id AND d.superseded_at IS NULL ORDER BY d.id DESC LIMIT 1) AS deposit_paid_at,
+                               (SELECT response FROM admission_decisions d WHERE d.admission_id = h.id AND d.superseded_at IS NULL ORDER BY d.id DESC LIMIT 1) AS response,
                                (SELECT COALESCE(c.name, ch.instrument_text) FROM application_choices ch LEFT JOIN courses c ON c.id = ch.course_id
                                  WHERE ch.admission_id = h.id ORDER BY ch.choice_rank LIMIT 1) AS applying_for
                           FROM admission_applications h' . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ' ORDER BY h.id DESC LIMIT ' . $limit, $a);
     foreach ($rows as &$r) {
         $r['applying_for'] = mam_adm_instrument_words((string) ($r['applying_for'] ?? ''));
-        $r['stage_label'] = mam_adm_stage_label((string) $r['kind'], (string) $r['stage'], $r['closed_reason'] ?? null, $r['outcome'] ?? null);
+        $r['stage_label'] = mam_adm_stage_label_for($r, ['outcome' => $r['outcome'] ?? null, 'deposit_cents' => $r['deposit_cents'] ?? null,
+            'deposit_paid_at' => $r['deposit_paid_at'] ?? null, 'response' => $r['response'] ?? null]);
         $r['kind_short'] = mam_adm_kind_short((string) $r['kind']);
         $r['duplicates'] = count(mam_adm_possible_duplicates($r));
         // "Already ours" and how many times before (NGG): the address is on a
@@ -1662,7 +1720,7 @@ function mam_adm_card(int $id): ?array {
     // The intake: the authored term when one matched (mam_adm_intake_term), else the label only.
     $h['intake_term'] = !empty($h['intake_term_id'])
         ? (mam_db_row('SELECT id, code, label, year_label, starts_on, ends_on FROM academic_terms WHERE id = ?', [(int) $h['intake_term_id']]) ?: null) : null;
-    $h['stage_label'] = mam_adm_stage_label($kind, (string) $h['stage'], $h['closed_reason'] ?? null, $h['decision']['outcome'] ?? null);
+    $h['stage_label'] = mam_adm_stage_label_for($h, $h['decision']);
     $h['decisions'] = mam_db_all('SELECT d.*, u.name AS decided_by_name, c.name AS course_name, l.name AS level_name, p.name AS programme_name
                                     FROM admission_decisions d LEFT JOIN users u ON u.id = d.decided_by LEFT JOIN courses c ON c.id = d.course_id
                                     LEFT JOIN levels l ON l.id = d.level_id LEFT JOIN programs p ON p.id = d.programme_id

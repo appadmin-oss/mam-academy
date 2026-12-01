@@ -225,7 +225,8 @@ function mam_fee_offline_app_charge(int $appId, string $purpose): array {
             $ngn = (int) $tier['amount_ngn'];
             $usd = mam_money_to_minor((float) $tier['amount_usd']);
         } else {
-            $totalUsd = (float) ($app['total_usd'] ?? 0);
+            // The acceptance deposit while one is owed (admission-policy.php), else the application's total.
+            $totalUsd = function_exists('mam_adm_application_charge') ? (float) mam_adm_application_charge($app)['usd'] : (float) ($app['total_usd'] ?? 0);
             if ($totalUsd <= 0 || $rate <= 0) throw new RuntimeException('no_price');
             $ngn = (int) round($totalUsd * $rate);
             $usd = mam_money_to_minor($totalUsd);

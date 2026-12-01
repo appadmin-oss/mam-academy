@@ -134,6 +134,20 @@ $step('admission_offer_expiry', function () {
     if (!function_exists('mam_adm_offer_expiry_sweep')) return;
     printf("offers     : lapsed and closed %d\n", mam_adm_offer_expiry_sweep());
 });
+// Accepted offers whose acceptance deposit was not paid by its date close as
+// "no deposit", with a letter (admission-policy.php). A payment still being made
+// or checked by a second person holds the place open.
+$step('admission_deposit', function () {
+    if (!function_exists('mam_adm_deposit_sweep')) return;
+    printf("deposits   : places released for an unpaid deposit %d\n", mam_adm_deposit_sweep());
+});
+// Scheduled releases whose time has come (admission-policy.php): each batch is
+// claimed once, each decision released as the person who scheduled it.
+$step('admission_scheduled_release', function () {
+    if (!function_exists('mam_adm_release_due_run')) return;
+    $r = mam_adm_release_due_run();
+    printf("releases   : batches %d, released %d, skipped %d\n", $r['batches'], $r['released'], $r['skipped']);
+});
 
 // NDPA retention. Gated twice on purpose: the `data_retention` automation says
 // whether to scan at all, and `dp_retention_mode` (shipped as `report`) says

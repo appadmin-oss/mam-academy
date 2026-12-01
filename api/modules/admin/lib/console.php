@@ -881,7 +881,9 @@ function mam_console_admissions(array $q = []): array {
             'review' => mam_console_try('adm.all.review', fn() => mam_adm_review_list('open', 50), []),
             // Ticked rows (?sel[]=): the moves valid for EVERY one of them (admission-decide.php).
             'bulk' => !empty($q['sel']) && is_array($q['sel'])
-                ? mam_console_try('adm.all.bulk', fn() => mam_adm_bulk_actions(array_slice(array_map('intval', $q['sel']), 0, 200)), null) : null,
+                ? mam_console_try('adm.all.bulk', fn() => mam_adm_bulk_actions(array_slice(array_map('intval', $q['sel']), 0, 200), ((int) ($GLOBALS['adminUser']['id'] ?? 0)) ?: null), null) : null,
+            // Scheduled releases (admission-policy.php), shown in "Decided, not released".
+            'releases' => $astage === 'unreleased' ? mam_console_try('adm.all.releases', fn() => mam_adm_release_batches(), ['upcoming' => [], 'recent' => []]) : null,
         ];
         // With no record named, the card opens on the first row of the list as the
         // office reads it — the top of the triage order, not the newest id.
@@ -2673,6 +2675,8 @@ function mam_console_settings(): array {
         'retention_mode' => mam_console_try('se.ret', fn() => mam_dp_retention_mode(), 'report'),
         'statuses' => mam_console_status_vocabulary(),
         'config' => mam_console_settings_fields(),
+        // The admissions policy block (admission-policy.php): its own form, validated and audited per change.
+        'adm_policy' => mam_console_try('se.admpolicy', fn() => mam_adm_policy_view(), null),
         'tenant' => [
             'base_currency' => 'USD',
             'reporting_currency' => (string) mam_console_try('se.cur', fn() => mam_setting_or_default('display_currency', 'NGN'), 'NGN'),
@@ -2700,7 +2704,7 @@ function mam_console_settings(): array {
  */
 function mam_console_settings_fields(): array {
     $groups = [];
-    foreach (mam_settings_schema() as $row) {
+    foreach (mam_settings_schema_generic() as $row) {
         [$group, $key, $label, $default, $suffix] = $row;
         $current = mam_console_try('se.cfg.' . $key, fn() => mam_setting($key, $default), $default);
         $kind = 'text';

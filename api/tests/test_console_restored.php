@@ -88,10 +88,15 @@ $CR_html = $CR_render('settings', mam_console_settings());
 $CR_form = preg_match('/<form[^>]*id="settings-form".*?<\/form>/s', $CR_html, $m) ? $m[0] : '';
 t_ok($CR_form !== '' && str_contains($CR_form, 'value="save_settings"'), 'Settings has a form that posts save_settings');
 $CR_missing = [];
-foreach (mam_settings_schema() as $row) {
+foreach (mam_settings_schema_generic() as $row) {
     if (!preg_match('/name="' . preg_quote($row[1], '/') . '"/', $CR_form)) $CR_missing[] = $row[1];
 }
-t_eq($CR_missing, [], 'the form carries EVERY schema key — the handler resets any key it is not sent');
+t_eq($CR_missing, [], 'the form carries EVERY generic schema key — the handler resets any key it is not sent');
+$CR_own = array_values(array_filter(mam_settings_schema(), static fn($r) => isset(MAM_SETTINGS_OWN_BLOCK[$r[0]])));
+t_ok($CR_own !== [] && !array_filter($CR_own, static fn($r) => preg_match('/name="' . preg_quote($r[1], '/') . '"/', $CR_form)),
+    'a group with its own block (Admissions policy, Admission letters) is NOT in the generic form, so its save cannot reset them');
+t_ok(str_contains((string) file_get_contents(dirname(__DIR__, 2) . '/admin/index.php'), 'foreach (mam_settings_schema_generic() as $row)'),
+    '…and the generic save iterates the same generic list');
 t_ok((bool) preg_match('/<input type="hidden" name="scholarship_enabled" value="0">\s*<input type="checkbox" role="switch"[^>]*name="scholarship_enabled" value="1"/', $CR_form),
     'an on/off setting is a switch that always posts a value: a hidden 0 BEFORE the box, because an unticked checkbox posts nothing, which the handler reads as "the default"');
 t_ok((bool) preg_match('/<input[^>]*type="text"[^>]*name="invoice_account_number"/', $CR_form),

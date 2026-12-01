@@ -2412,12 +2412,32 @@ and `letters.php` (the register, Admissions → Letters). The owner's letterhead
 
 - **When letters go.** An `offer` letter (student) when the offer email goes —
   decided and not held, or released later; a HELD decision issues nothing. A
-  `place_confirmed` letter when the family accepts (its own `place_confirmed`
-  notice), and for a confirmed summer place at release (summer takes no answer).
-  An `award` letter for a scholarship offer only while `letters_scholarship_awards`
-  is on (default off — owner decision). There is exactly ONE call in
-  `mam_adm_notice_send()` (`mam_letter_for_notice`) and ONE in
-  `mam_adm_record_response()` (`mam_letters_on_response`); a test counts them.
+  `place_confirmed` letter when the place is SECURED (owner, 2026-11-30): by
+  default when the acceptance deposit settles (`letters_confirm_on = payment`) —
+  it rides the enrolment email (`mam_letter_kind_for(…, 'enrolled')`) or, if the
+  enrolment waits for the office, its own `place_confirmed` notice
+  (`mam_adm_after_tuition_paid`); with `acceptance`, it rides the `offer_accepted`
+  acknowledgement. Never on the bare yes. A confirmed summer place gets it at
+  release. An `award` letter for a scholarship offer while
+  `letters_scholarship_awards` is on — default ON, read through
+  `mam_setting_or_default`. There is exactly ONE call in `mam_adm_notice_send()`
+  (`mam_letter_for_notice`) and ONE in `mam_adm_record_response()`
+  (`mam_letters_on_response`, which now only stamps the answer); a test counts them.
+- **The wording is a TEMPLATE per kind** (`MAM_LETTER_TEMPLATES`, merge fields
+  `MAM_LETTER_FIELDS`), edited on the Letters screen, saved as the non-schema
+  setting `letters_tpl_<kind>` (JSON), validated by `mam_letter_template_problems`
+  (an unknown `{field}` or an unclosed brace is refused — never printed on a
+  family's letter). A paragraph whose field is empty for this letter is LEFT OUT,
+  so optional terms (aid, a deposit) are their own paragraphs. Salutation and
+  closing are not template text: by name → "Yours sincerely", "Dear Sir or
+  Madam" → "Yours faithfully" (`mam_letter_content_shape`). The preview is the
+  server's (`mam_letters_editor` → `mam_letter_preview`, a sample applicant,
+  issues nothing); admin-console.js re-fetches the screen with `pv=1` and the
+  draft (every control that shapes it carries `data-ltr-pv`). Sources for the
+  standard wording: ADMISSIONS-DECISIONS.md.
+- **Who signs**: `mam_letter_signatory($kind)` — `letters_signatory_name_<kind>`
+  wins when set, with ITS OWN signature image or none (never the default
+  person's signature); otherwise the default signatory. No person is hardcoded.
 - **The letter rides in the SAME email** (linked + attached PDF), never a second
   one, so the 24-hour one-decision-letter rule is untouched. The legacy year-round
   and summer letters take an optional `$letter` argument for that. Resend/Retry
@@ -2431,8 +2451,8 @@ and `letters.php` (the register, Admissions → Letters). The owner's letterhead
   re-issue is version + 1 with `supersedes_id`, the old row gets `superseded_at`.
   Nothing is deleted; `admission_id` is SET NULL so the register outlives a header.
 - **The text is FROZEN** in `content_json` (+ `content_sha`) at issue, signatory
-  included. Changing `letters_signatory_name`/`_position` or the signature image
-  changes the NEXT letter only. Signature images are re-encoded JPEGs under
+  included. Changing a signatory, a signature image or a TEMPLATE changes the
+  NEXT letter only (a test re-reads the issued row's json and hash after an edit). Signature images are re-encoded JPEGs under
   `api/storage/letters/` (gitignored), named by hash, never overwritten.
 - **State is DERIVED** (`mam_letter_status`): withdrawn > replaced > the family's
   answer on the decision (offer/award) > viewed > emailed > issued. An offer
@@ -2467,6 +2487,66 @@ and `letters.php` (the register, Admissions → Letters). The owner's letterhead
   page shows the full name. The verify page and the email are UTF-8.
 - **The QR** is `mam_qr_matrix()` (byte mode, level M, versions 1–10), one matrix for
   the SVG and the PDF; decoded with a real reader from the rendered PDF.
+
+### The admissions policy (2026-11-30 — schema v119, `test_admissions_decisions.php` "admissions policy")
+
+The owner's answers to the open decisions; table of settings, defaults and
+sources in `docs/design/2026-11-design-system/ADMISSIONS-DECISIONS.md`. Code:
+`api/modules/admissions/lib/admission-policy.php`. Browser pass (settings block,
+template editor + live preview, accept → deposit recorded by one person and
+checked by another → enrolled with the letter, a scheduled release run by the
+real `run-jobs.php`, a cancel): `/home/user/ux/admissions-policy/`. ⚠️ The local
+router recipe above does not apply `.htaccess` rewrites: `/letter/{ref}` needs
+its own line mapping to `letter.php?ref=`, or the letter link 404s locally.
+Rules easy to "simplify":
+
+- **Defaults live in `mam_settings_schema()` only** (groups "Admissions policy",
+  "Admission letters"); read with `mam_setting_or_default` / `mam_setting_default`
+  (`MAM_ADM_OFFER_DAYS_DEFAULT` is gone). Those two groups are in
+  `MAM_SETTINGS_OWN_BLOCK`: the generic Settings form neither shows nor SAVES
+  them (`mam_settings_schema_generic()`) — the generic save resets any key it is
+  not sent, so a group edited elsewhere must be out of both. Their own forms:
+  `adm_policy_save` (Settings card `#adm-policy`, validated whole by
+  `mam_adm_policy_validate`, each changed key audited from → to) and
+  `letters_settings` / `letters_template_save` (only keys PRESENT in the POST
+  are written).
+- **The deposit is FROZEN on the decision at the yes** (`deposit_cents`,
+  `deposit_due` = reply-by or the day of the yes + `admissions_deposit_grace_days`).
+  `mam_adm_deposit_state()` reads the frozen figure, never the policy now.
+  Year-round places only. The family pays through the EXISTING charge: payment-init,
+  `mam_tuition_status` (/tuition labels it) and the office's "Tuition
+  (application)" all ask `mam_adm_application_charge($app)` — the deposit while
+  owed, else `total_usd`.
+- **Settlement**: `mam_payment_settle_effects()` calls
+  `mam_adm_deposit_record_payment()` BEFORE `mam_payment_settle_tuition()` (so
+  the conversion's invoice sees it) and `mam_adm_after_tuition_paid()` after.
+  A deposit smaller than the fee: the invoice bills the WHOLE fee and the deposit
+  is a `fee_payments` row with the payment's reference (card/transfer); a deposit
+  equal to the fee is the old "paid on the application, no invoice". Enrol from
+  the console is refused while a frozen deposit is unpaid.
+- **`none`**: `mam_adm_on_accepted()` enrols at once ONLY when the card's Enrol
+  move is enabled (re-asked through `mam_adm_next_actions`); blocked, it logs
+  `enrol_waiting` and sends the acknowledgement. It never throws — the yes is saved.
+- **No deposit by its date**: `mam_adm_deposit_sweep()` (run-jobs step
+  `admission_deposit`) → closed_reason `expired` (the CHECK has no new reason; a
+  rebuild was not worth it) + decision `response = 'no_deposit'` + notice
+  `closed_no_deposit`; `mam_adm_stage_label_for()` reads "Closed: deposit not
+  paid". A pending tuition payment (14 days) or a pending office claim holds it open.
+- **Two-person release**: `mam_adm_release_check($d, $by)` — `release_needs_person`,
+  `release_same_person`, `release_no_second` (only the decider holds
+  `admissions`). Checked in `mam_adm_release()` itself, so no path skips it.
+  `mam_adm_next_actions($id, $viewer)` takes WHO IS LOOKING (the card passes the
+  admin; `mam_adm_act` passes `$by`), so the decider's Release is listed, refused.
+  `released_by` is stamped.
+- **Scheduled release**: `mam_adm_release_schedule()` (all or nothing; Lagos
+  `datetime-local` → UTC `run_at`; ≤ 90 days; the scheduler is the releaser, so
+  the two-person rule is checked at scheduling AND at run), `mam_adm_release_cancel()`
+  (CAS scheduled → cancelled), `mam_adm_release_due_run()` (run-jobs step
+  `admission_scheduled_release`; CAS scheduled → running → done; an item whose
+  decision changed since is SKIPPED with the reason; a `running` batch an hour
+  stale is resumed). The bulk bar offers "Schedule the release" whenever Release
+  is a bulk move; the "Decided, not released" view lists upcoming batches with
+  Cancel. ⚠️ The test harness stubs `mam_audit`, so audit is asserted from source.
 
 ### Loose ends (2026-11-29)
 

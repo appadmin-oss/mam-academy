@@ -4494,3 +4494,47 @@ CREATE TABLE IF NOT EXISTS admission_letters (
   CONSTRAINT chk_letter_kind CHECK (kind IN ('offer','place_confirmed','award'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO schema_version (version) VALUES (118) ON DUPLICATE KEY UPDATE version = version;
+
+-- v119 — the admissions policy (admission-decide.php): the acceptance deposit
+-- frozen on the decision at the family's yes, the second person who released a
+-- decision, an intake's own reply-by date for offers, and scheduled batch
+-- releases (a batch and its items), run by the job runner and cancellable.
+ALTER TABLE admission_decisions ADD COLUMN deposit_cents INT NULL;
+ALTER TABLE admission_decisions ADD COLUMN deposit_due DATE NULL;
+ALTER TABLE admission_decisions ADD COLUMN deposit_paid_at DATETIME NULL;
+ALTER TABLE admission_decisions ADD COLUMN deposit_ref VARCHAR(64) NULL;
+ALTER TABLE admission_decisions ADD COLUMN released_by INT NULL;
+ALTER TABLE admission_decisions ADD CONSTRAINT fk_admdec_releaser FOREIGN KEY (released_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE academic_terms ADD COLUMN offer_reply_by DATE NULL;
+CREATE TABLE IF NOT EXISTS admission_release_batches (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  run_at        DATETIME NOT NULL,
+  run_at_local  VARCHAR(32) NOT NULL,
+  status        VARCHAR(12) NOT NULL DEFAULT 'scheduled',
+  created_by    INT NULL,
+  created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
+  cancelled_by  INT NULL,
+  cancelled_at  DATETIME NULL,
+  ran_at        DATETIME NULL,
+  released      INT NOT NULL DEFAULT 0,
+  skipped       INT NOT NULL DEFAULT 0,
+  KEY idx_adm_relbatch_due (status, run_at),
+  CONSTRAINT fk_relbatch_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_relbatch_canceller FOREIGN KEY (cancelled_by) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT chk_relbatch_status CHECK (status IN ('scheduled','running','done','cancelled'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS admission_release_items (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  batch_id      INT NOT NULL,
+  admission_id  INT NOT NULL,
+  decision_id   INT NOT NULL,
+  outcome       VARCHAR(12) NOT NULL DEFAULT 'pending',
+  message       TEXT NULL,
+  UNIQUE KEY uq_relitem (batch_id, admission_id),
+  KEY idx_adm_relitem_adm (admission_id, outcome),
+  CONSTRAINT fk_relitem_batch FOREIGN KEY (batch_id) REFERENCES admission_release_batches(id) ON DELETE CASCADE,
+  CONSTRAINT fk_relitem_adm FOREIGN KEY (admission_id) REFERENCES admission_applications(id) ON DELETE CASCADE,
+  CONSTRAINT fk_relitem_dec FOREIGN KEY (decision_id) REFERENCES admission_decisions(id) ON DELETE CASCADE,
+  CONSTRAINT chk_relitem_outcome CHECK (outcome IN ('pending','released','skipped','cancelled'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_version (version) VALUES (119) ON DUPLICATE KEY UPDATE version = version;

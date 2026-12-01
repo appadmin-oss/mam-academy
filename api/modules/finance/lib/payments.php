@@ -172,7 +172,12 @@ function mam_payment_settle_effects(string $ref, ?array $providerData = null): a
     } elseif ($purpose === 'booking_fee') {
         mam_payment_settle_booking((int)$payment['application_id']);
     } else { // tuition
+        // The acceptance deposit (admission-policy.php) is stamped BEFORE the
+        // conversion runs, so its invoice credits it; after it, the place-confirmed
+        // letter goes if the enrolment email did not carry it. Neither ever throws.
+        if (function_exists('mam_adm_deposit_record_payment')) mam_adm_deposit_record_payment((int) $payment['application_id'], $ref);
         $out['portal'] = mam_payment_settle_tuition((int)$payment['application_id']);
+        if (function_exists('mam_adm_after_tuition_paid')) mam_adm_after_tuition_paid((int) $payment['application_id']);
     }
     return $out;
 }
@@ -299,7 +304,9 @@ function mam_tuition_status(string $ref, string $email): ?array {
         [$ref, $email, $email]   // the guardian's address too: a child's tuition is paid by the parent
     );
     if (!$row) return null;
-    $amountUsd = (float)$row['total_usd'];
+    // While an acceptance deposit is owed, that is what this page asks for (admission-policy.php).
+    $charge = function_exists('mam_adm_application_charge') ? mam_adm_application_charge($row) : ['usd' => (float) $row['total_usd'], 'deposit' => false];
+    $amountUsd = (float) $charge['usd'];
     $paid = in_array((string)$row['status'], ['paid', 'enrolled'], true);
     if (!$paid) {
         $p = mam_db_row("SELECT 1 AS x FROM payments WHERE application_id = ? AND purpose = 'tuition' AND status = 'succeeded' LIMIT 1", [(int)$row['id']]);
@@ -315,6 +322,8 @@ function mam_tuition_status(string $ref, string $email): ?array {
         'amount_ngn'   => $rate > 0 ? (int)round($amountUsd * $rate) : 0,
         'already_paid' => $paid,
         'payable'      => (!$paid && $amountUsd > 0),
+        'deposit'      => (bool) $charge['deposit'],
+        'label'        => $charge['deposit'] ? 'Acceptance deposit' : 'Tuition',
     ];
 }
 

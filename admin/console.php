@@ -94,7 +94,7 @@ $providers = [
     'admissions'     => fn() => mam_console_admissions(mam_console_admissions_query($_GET)),
     'auditions'      => fn() => mam_console_auditions(),
     'bursaries'      => fn() => mam_console_bursaries(),
-    'letters'        => fn() => mam_console_try('letters', fn() => mam_letters_register($_GET), []),
+    'letters'        => fn() => mam_console_try('letters', fn() => mam_letters_register($_GET) + ['editor' => mam_letters_editor($_GET)], []),
     'funnel'         => fn() => mam_console_funnel(),
     'faculty'        => fn() => mam_console_faculty($_GET),
     'students'       => fn() => mam_console_students($_GET),
@@ -151,7 +151,7 @@ foreach ($nav as $g) {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&amp;family=Cormorant+Garamond:wght@600;700&amp;family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" referrerpolicy="no-referrer">
-<link rel="stylesheet" href="/assets/css/admin-v2.css?v=2026.11.30i">
+<link rel="stylesheet" href="/assets/css/admin-v2.css?v=2026.11.30j">
 </head>
 <body>
 <a class="ac-skip" href="#ac-main">Skip to the screen</a>
@@ -435,6 +435,6 @@ window.MAM_CONSOLE = {
   csrf: <?= json_encode($MAM_CONSOLE_CSRF) ?>
 };
 </script>
-<script src="/assets/js/admin-console.js?v=2026.11.30g"></script>
+<script src="/assets/js/admin-console.js?v=2026.11.30h"></script>
 </body>
 </html>

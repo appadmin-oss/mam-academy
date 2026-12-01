@@ -30,6 +30,10 @@ return [
         // The guided decision (schema v117): readiness, the stage stepper, the
         // moves allowed from here, the family's answer to an offer, its expiry.
         'admission-decide',
+        // The admissions policy (schema v119): the owner's answers — the
+        // acceptance deposit, an intake's reply-by date, the second person who
+        // releases, and scheduled batch releases.
+        'admission-policy',
         // Admission letters (schema v118): the register, the frozen text, the
         // tokens and the verify code, the QR, and the PDF drawn with FPDF.
         'admission-letters',

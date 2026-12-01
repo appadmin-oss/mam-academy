@@ -242,7 +242,16 @@ function mam_adm_convert_invoice(array $h, ?array $d, int $studentId, ?int $coho
         $r = mam_db_row('SELECT public_ref FROM fee_invoices WHERE id = ?', [(int) $fresh['fee_invoice_id']]);
         return ['invoice_id' => (int) $fresh['fee_invoice_id'], 'detail' => 'Already invoiced (' . ($r['public_ref'] ?? '#' . $fresh['fee_invoice_id']) . ').'] + $step;
     }
-    if ((string) $h['kind'] === 'student') {
+    // An acceptance deposit paid on the application (admission-policy.php) is
+    // PART of the fee: the invoice bills the whole placement and the deposit is
+    // credited on it. A deposit that covered the whole fee is the old case —
+    // tuition paid on the application, no invoice.
+    $dep = (string) $h['kind'] === 'student' && function_exists('mam_adm_deposit_state') ? mam_adm_deposit_state($h, $d) : ['paid' => false];
+    $depositOnly = false;
+    if (!empty($dep['paid']) && !empty($dep['ref'])) {
+        try { $depositOnly = (int) $dep['cents'] < (int) mam_adm_fee_quote($h, $d)['net_cents']; } catch (Throwable $e) { $depositOnly = false; }
+    }
+    if ((string) $h['kind'] === 'student' && !$depositOnly) {
         $why = mam_adm_tuition_on_application((int) $h['source_id']);
         if ($why !== null) return ['detail' => $why] + $step;
     }
@@ -255,7 +264,17 @@ function mam_adm_convert_invoice(array $h, ?array $d, int $studentId, ?int $coho
         $t = mam_fee_invoice_issue($inv, $by);
         mam_db_update('admission_applications', ['fee_invoice_id' => $inv, 'updated_at' => date('Y-m-d H:i:s')], ['id' => (int) $h['id']]);
         $ref = (string) (mam_db_row('SELECT public_ref FROM fee_invoices WHERE id = ?', [$inv])['public_ref'] ?? '#' . $inv);
-        return ['invoice_id' => $inv, 'detail' => 'Invoice ' . $ref . ' issued: ' . mam_fee_display((int) $t['total_minor'], 'USD') . ($aidNote !== '' ? ' after ' . $aidNote : '') . '.'] + $step;
+        $depNote = '';
+        if ($depositOnly) {
+            $pay = mam_db_row('SELECT provider FROM payments WHERE reference = ?', [(string) $dep['ref']]) ?: [];
+            $take = min((int) $dep['cents'], (int) $t['total_minor']);
+            if ($take > 0) {
+                mam_fee_payment_record($inv, mam_fee_from_minor($take), in_array((string) ($pay['provider'] ?? ''), ['paystack', 'flutterwave'], true) ? 'card' : 'transfer', null,
+                    ['reference' => (string) $dep['ref'], 'note' => 'Acceptance deposit paid on the application ' . $h['reference'] . '.']);
+                $depNote = ' The acceptance deposit (' . mam_fee_display($take, 'USD') . ') is credited on it.';
+            }
+        }
+        return ['invoice_id' => $inv, 'detail' => 'Invoice ' . $ref . ' issued: ' . mam_fee_display((int) $t['total_minor'], 'USD') . ($aidNote !== '' ? ' after ' . $aidNote : '') . '.' . $depNote] + $step;
     } catch (Throwable $e) {
         mam_log('warn', 'admission_invoice_failed', ['admission' => (int) $h['id'], 'err' => $e->getMessage()]);
         return ['ok' => false, 'detail' => 'The invoice could not be issued (' . $e->getMessage() . ') — issue it from Invoices.'] + $step;

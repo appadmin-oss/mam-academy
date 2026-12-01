@@ -129,6 +129,25 @@ function mam_setting_is_quantity($default): bool {
 }
 
 /**
+ * Settings groups that have their OWN block, with its own validation, instead of
+ * the generic Settings form: the generic form neither shows nor saves them (it
+ * writes every key it is sent, and resets a missing key to its default — so a
+ * group edited elsewhere must be left out of BOTH). Group => where it is edited.
+ */
+const MAM_SETTINGS_OWN_BLOCK = ['Admissions policy' => 'settings#adm-policy', 'Admission letters' => 'letters'];
+
+/** mam_settings_schema() without the groups edited in their own block (MAM_SETTINGS_OWN_BLOCK). */
+function mam_settings_schema_generic(): array {
+    return array_values(array_filter(mam_settings_schema(), static fn($r) => !isset(MAM_SETTINGS_OWN_BLOCK[$r[0]])));
+}
+
+/** The shipped default of one registered setting, or $fallback. The ONE place defaults live. */
+function mam_setting_default(string $key, $fallback = null) {
+    foreach (mam_settings_schema() as $row) if (($row[1] ?? null) === $key) return $row[3];
+    return $fallback;
+}
+
+/**
  * The canonical list of admin-editable settings with their shipped defaults,
  * labels, groups and input hints. Single source for: seeding, the admin form,
  * and the public /api/config/public endpoint. Keep keys stable.
@@ -279,7 +298,29 @@ function mam_settings_schema(): array {
         // The signature image is uploaded on the Letters screen.
         ['Admission letters', 'letters_signatory_name',     'Signatory name printed on admission letters', '', ''],
         ['Admission letters', 'letters_signatory_position', 'Signatory position (printed as “[Position], MAM Academy”)', '', ''],
-        ['Admission letters', 'letters_scholarship_awards', 'Send a letter with a scholarship award (1=on, 0=off)', 0, ''],
+        // Per kind of letter (owner, 2026-11-30): blank = the default signatory above.
+        ['Admission letters', 'letters_signatory_name_offer',             'Offer letters: signatory name (blank = the default)', '', ''],
+        ['Admission letters', 'letters_signatory_position_offer',         'Offer letters: signatory position', '', ''],
+        ['Admission letters', 'letters_signatory_name_place_confirmed',   'Place-confirmed letters: signatory name (blank = the default)', '', ''],
+        ['Admission letters', 'letters_signatory_position_place_confirmed', 'Place-confirmed letters: signatory position', '', ''],
+        ['Admission letters', 'letters_signatory_name_award',             'Scholarship award letters: signatory name (blank = the default)', '', ''],
+        ['Admission letters', 'letters_signatory_position_award',         'Scholarship award letters: signatory position', '', ''],
+        // Owner, 2026-11-30: scholarship awards get a letter, on by default.
+        ['Admission letters', 'letters_scholarship_awards', 'Send a letter with a scholarship award (1=on, 0=off)', 1, ''],
+        // Owner, 2026-11-30: the place-confirmed letter waits for the money.
+        ['Admission letters', 'letters_confirm_on', 'When the place-confirmed letter is issued: payment | acceptance. Payment: when the acceptance deposit settles (online, or an office payment after its second check)', 'payment', ''],
+
+        // The admissions policy (admission-decide.php, owner's answers of
+        // 2026-11-30: "industry standard, configurable"). Edited in its own block
+        // on the Settings screen (adm_policy_save validates and audits each
+        // change), not in the generic form — see MAM_SETTINGS_OWN_BLOCK.
+        ['Admissions policy', 'admissions_offer_days', 'Days an offer is held for the family to answer', 14, 'days'],
+        ['Admissions policy', 'admissions_accept_deposit', 'What accepting an offer needs paid: none | first_instalment | percent | fixed', 'first_instalment', ''],
+        ['Admissions policy', 'admissions_deposit_instalments', 'Instalments the placement fee is split into (1 = paid in full)', 1, ''],
+        ['Admissions policy', 'admissions_deposit_percent', 'Deposit as a percentage of the tuition', 25, '%'],
+        ['Admissions policy', 'admissions_deposit_fixed', 'Deposit as a fixed amount', 100, '$'],
+        ['Admissions policy', 'admissions_deposit_grace_days', 'Days after the reply-by date to pay the deposit', 7, 'days'],
+        ['Admissions policy', 'admissions_release_two_person', 'A second admissions person releases a decision (1=on, 0=off)', 0, ''],
         ['Summer Programme', 'summer_prog_name',          'Programme name shown on all pages', 'MAM Summer Music Camp', ''],
         ['Summer Programme', 'summer_tagline',             'Short tagline (one sentence)', '', ''],
         ['Summer Programme', 'summer_description',         'Full description paragraph shown on /summer', '', ''],

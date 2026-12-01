@@ -37,8 +37,6 @@
  */
 declare(strict_types=1);
 
-/** Days an offer is held for by default (setting admissions_offer_days). */
-const MAM_ADM_OFFER_DAYS_DEFAULT = 14;
 
 /** Moves that may be taken on many applications at once. A refusal is never one. */
 const MAM_ADM_BULK_ACTS = ['review', 'assess', 'waitlist', 'offer', 'release'];
@@ -46,15 +44,21 @@ const MAM_ADM_BULK_ACTS = ['review', 'assess', 'waitlist', 'offer', 'release'];
 /** How long each stage should take before the stepper calls it overdue (days). */
 const MAM_ADM_STAGE_SLA = ['submitted' => 5, 'assessment' => 14, 'offer_accepted' => 7];
 
+/** Days an offer is held for (setting admissions_offer_days; its default is in mam_settings_schema()). */
 function mam_adm_offer_days(): int {
-    $n = (int) mam_setting_num('admissions_offer_days', MAM_ADM_OFFER_DAYS_DEFAULT);
-    return $n > 0 && $n <= 120 ? $n : MAM_ADM_OFFER_DAYS_DEFAULT;
+    return mam_adm_policy()['offer_days'];
 }
 
-/** The date an offer made today is held until: a Lagos day, plus the setting. */
-function mam_adm_offer_expiry_default(?string $today = null): string {
-    $t = new DateTimeImmutable($today ?? mam_session_today());
-    return $t->modify('+' . mam_adm_offer_days() . ' days')->format('Y-m-d');
+/**
+ * The date an offer made today is held until: the application's intake's own
+ * reply-by date when one is set and still ahead (admission-policy.php), else a
+ * Lagos day plus the setting.
+ */
+function mam_adm_offer_expiry_default(?string $today = null, ?array $h = null): string {
+    $today = $today ?? mam_session_today();
+    $intake = mam_adm_intake_reply_by($h, $today);
+    if ($intake !== null) return $intake;
+    return (new DateTimeImmutable($today))->modify('+' . mam_adm_offer_days() . ' days')->format('Y-m-d');
 }
 
 /** Whether a family answers an offer for this kind (the table has offer_accepted after decision_made). */
@@ -256,6 +260,11 @@ function mam_adm_readiness(array $h, ?array $f = null): array {
              'unpaid' => 'Not paid. Record a payment that arrived, or a waiver with a reason.'][$fee],
             $fee === 'unpaid' ? ['label' => 'Record waiver', 'act' => 'waiver'] : ($fee === 'claim' ? ['label' => 'Check payment'] + $open('invoices') : null));
     }
+    if ($kind === 'student' && $f['decision'] && (int) ($f['decision']['deposit_cents'] ?? 0) > 0) {
+        $ds = mam_adm_deposit_state($h, $f['decision']);
+        $add('deposit', 'Acceptance deposit', $ds['paid'] ? 'ok' : 'wait', $ds['words'] . ($ds['paid'] ? '' : ' The family pays it online or at the office.'),
+            $ds['paid'] ? null : ['label' => 'Check payment'] + $open('invoices'));
+    }
     if ($f['assessment'] !== null) {
         $a = $f['assessment'];
         $word = $kind === 'student' ? 'Assessment' : 'Interview';
@@ -339,11 +348,14 @@ function mam_adm_stepper(array $h, ?array $d = null): array {
     } elseif ($stage === 'decision_made' && ($d['outcome'] ?? '') === 'offer' && !empty($d['expires_at'])) {
         $overdue = $today > (string) $d['expires_at'];
         $sla = ($overdue ? 'The offer lapsed on ' : 'Held until ') . mam_adm_date_words((string) $d['expires_at']) . '.';
+    } elseif ($stage === 'offer_accepted' && (int) ($d['deposit_cents'] ?? 0) > 0 && empty($d['deposit_paid_at']) && !empty($d['deposit_due'])) {
+        $overdue = $today > (string) $d['deposit_due'];
+        $sla = ($overdue ? 'The deposit was due on ' : 'Deposit due by ') . mam_adm_date_words((string) $d['deposit_due']) . '.';
     } elseif (isset(MAM_ADM_STAGE_SLA[$stage])) {
         $overdue = $days > MAM_ADM_STAGE_SLA[$stage];
         $sla = $overdue ? 'Longer than the ' . MAM_ADM_STAGE_SLA[$stage] . ' days this step should take.' : null;
     }
-    return ['steps' => $steps, 'stage' => $stage, 'label' => mam_adm_stage_label($kind, $stage, $h['closed_reason'] ?? null, $d['outcome'] ?? null),
+    return ['steps' => $steps, 'stage' => $stage, 'label' => mam_adm_stage_label_for($h, $d),
             'days' => $days, 'since' => $since, 'sla' => $final ? null : $sla, 'overdue' => $overdue && !$final, 'final' => $final];
 }
 
@@ -474,7 +486,7 @@ function mam_adm_who_hears(array $f): string {
  * Plus: primary (the recommended key or null) and why_none when nothing is
  * recommended. Refused moves are LISTED, disabled, with their reason.
  */
-function mam_adm_next_actions(int $id): array {
+function mam_adm_next_actions(int $id, ?int $viewer = null): array {
     $h = mam_adm_refresh($id);
     if (!$h) throw new RuntimeException('not_found');
     $f = mam_adm_facts($h);
@@ -507,6 +519,14 @@ function mam_adm_next_actions(int $id): array {
     if ($ageNow !== null && (string) ($h['relationship'] ?? '') === 'guardian' && $ageNow >= MAM_ADULT_AGE) $ageC = 'Now ' . $ageNow . ': an adult signs and is written to in their own name. Check the guardian is still the right contact.';
     $progCode = $f['programme_id'] ? (string) (mam_db_row('SELECT code FROM programs WHERE id = ?', [$f['programme_id']])['code'] ?? '') : '';
     if ($ageNow !== null && $progCode === 'ktams' && $ageNow >= 16) $ageC = trim($ageC . ' Now ' . $ageNow . ': KTAMS is the under-16 programme — choose another.');
+    // Two-person release (admission-policy.php): who is LOOKING decides whether
+    // Release is open to them; the decider never releases their own decision.
+    $relB = [];
+    if ($f['held'] && $d && ($why = mam_adm_release_check($d, $viewer)) !== null) {
+        $relB[] = ['text' => mam_adm_act_refusal($why), 'fix' => null];
+    }
+    // The acceptance deposit frozen at the yes (admission-policy.php).
+    $dep = $kind === 'student' ? mam_adm_deposit_state($h, $d) : ['required' => false, 'paid' => false];
     $acts = [];
     $mk = static function (string $key, string $label, string $consequence, string $composer, array $blockers = [], array $cautions = [], string $cap = 'admissions') {
         return ['key' => $key, 'label' => $label, 'consequence' => $consequence, 'composer' => $composer, 'recommended' => false, 'why' => '',
@@ -534,7 +554,7 @@ function mam_adm_next_actions(int $id): array {
                 'approve', [], [$f['assessment'] && !$f['assessment']['done'] ? 'No interview is recorded yet.' : ''], 'users');
         }
     } elseif (($can('decision_made') || $isWait || $isOffer) && !$accepted) {
-        $expiry = mam_adm_kind_takes_response($kind) ? ' and holds the place until ' . mam_adm_date_words(mam_adm_offer_expiry_default()) . ' for them to accept' : '';
+        $expiry = mam_adm_kind_takes_response($kind) ? ' and holds the place until ' . mam_adm_date_words(mam_adm_offer_expiry_default(null, $h)) . ' for them to accept' : '';
         $label = ['scholarship' => 'Offer an award', 'summer' => 'Confirm a place'][$kind] ?? 'Make an offer';
         $cautions = [];
         if ($f['assessment'] && $f['assessment']['needed'] && !$f['assessment']['done']) $cautions[] = $kind === 'student' ? 'No assessment yet: the offer will name the level you choose.' : 'No interview recorded.';
@@ -555,7 +575,11 @@ function mam_adm_next_actions(int $id): array {
     }
     // The family's yes, recorded by the office (a phone call, the front desk).
     if ($isOffer && empty($d['accepted_at']) && mam_adm_kind_takes_response($kind)) {
-        $acts['accept'] = $mk('accept', 'Record the family’s yes', 'For a yes given by phone or at the desk. Moves it to Offer accepted; no email. The family can also answer on the status page.', 'confirm');
+        $p0 = mam_adm_policy();
+        $acts['accept'] = $mk('accept', 'Record the family’s yes', 'For a yes given by phone or at the desk. Moves it to Offer accepted and '
+            . ($kind === 'student' && $p0['deposit'] !== 'none' ? 'emails ' . $who . ' how to pay the acceptance deposit; the learner is enrolled when it is paid.'
+                : ($kind === 'student' ? 'enrols the learner at once when nothing blocks it.' : 'sends no email.'))
+            . ' The family can also answer on the status page.', 'confirm');
     }
     // Enrol.
     if (in_array($kind, ['student', 'summer'], true) && ($isOffer || $stage === 'offer_accepted') && $can('enrolled')) {
@@ -563,7 +587,10 @@ function mam_adm_next_actions(int $id): array {
         if ($kind === 'student' && $f['fee'] === 'unpaid') $bl[] = ['text' => 'Registration fee unpaid — record a waiver or payment', 'fix' => ['label' => 'Record waiver', 'act' => 'waiver']];
         if ($kind === 'student' && $f['fee'] === 'claim') $bl[] = ['text' => 'The registration fee is waiting for a second check', 'fix' => ['label' => 'Check payment', 'screen' => 'invoices', 'params' => []]];
         if (!$f['course_id']) $bl[] = ['text' => 'No course chosen — make the offer with a course first', 'fix' => ['label' => 'Make an offer', 'act' => 'offer']];
-        if ($held) $bl[] = ['text' => 'The offer is held — release it first', 'fix' => ['label' => 'Release the decision', 'act' => 'release']];
+        if ($held) $bl[] = $relB ? ['text' => 'The offer is held — a second admissions person releases it', 'fix' => null]
+            : ['text' => 'The offer is held — release it first', 'fix' => ['label' => 'Release the decision', 'act' => 'release']];
+        if ($dep['required'] && !$dep['paid']) $bl[] = ['text' => 'Acceptance deposit not paid yet — ' . mam_adm_usd((int) $dep['cents']) . ' due' . (!empty($dep['due']) ? ' by ' . mam_adm_date_words((string) $dep['due']) : '')
+            . '. When it is paid (online, or recorded at the office and checked by a second person) the learner is enrolled', 'fix' => ['label' => 'Check payment', 'screen' => 'invoices', 'params' => []]];
         $co = $f['cohort'];
         $where = $co ? ($co['new'] ? 'a new class (' . $co['title'] . ')' : $co['title'] . ($co['full'] ? ' — full, so its waiting list' : '')) : 'the class the offer names';
         $acts['enrol'] = $mk('enrol', 'Enrol',
@@ -574,7 +601,8 @@ function mam_adm_next_actions(int $id): array {
     if ($f['held']) {
         $acts['release'] = $mk('release', 'Release the decision',
             'Shows it on the family’s status page and emails ' . $who . ' the ' . (['offer' => 'offer', 'waitlist' => 'waiting-list'][$d['outcome']] ?? '') . ' letter'
-            . ($d['outcome'] === 'offer' && !empty($d['expires_at']) ? '; the offer is held until ' . mam_adm_date_words(max((string) $d['expires_at'], mam_adm_offer_expiry_default())) : '') . '.', 'confirm');
+            . ($d['outcome'] === 'offer' && !empty($d['expires_at']) ? '; the offer is held until ' . mam_adm_date_words(max((string) $d['expires_at'], mam_adm_offer_expiry_default(null, $h))) : '') . '.', 'confirm', $relB,
+            [($sch = mam_adm_release_scheduled_for($id)) ? 'Already scheduled to be released at ' . mam_adm_release_when_words((string) $sch['run_at_local']) . '.' : '']);
         unset($acts['accept']);
     }
     // Ask the family for something, without deciding (NGG's "ask the applicant").
@@ -622,6 +650,9 @@ function mam_adm_next_actions(int $id): array {
         $acts[$rec]['recommended'] = true;
         $acts[$rec]['why'] = $why;
         $out['primary'] = $rec;
+    } elseif ($stage === 'offer_accepted' && $dep['required'] && !$dep['paid']) {
+        $out['why_none'] = 'Waiting for the acceptance deposit (' . mam_adm_usd((int) $dep['cents']) . ')' . (!empty($dep['due']) ? ' by ' . mam_adm_date_words((string) $dep['due']) : '')
+            . '. When it is paid the learner is enrolled and the place-confirmed letter goes; unpaid by then, the place is released.';
     } elseif ($isOffer && empty($d['accepted_at']) && !$held) {
         $out['why_none'] = 'Waiting for the family to answer' . (!empty($d['expires_at']) ? ' by ' . mam_adm_date_words((string) $d['expires_at']) : '') . '. Nothing is needed from the office until then.';
     } else {
@@ -667,7 +698,7 @@ function mam_adm_offer_preview(int $id, array $draft = []): array {
     $prog = (int) ($draft['programme_id'] ?? 0) ?: $f['programme_id'];
     $dd = ['outcome' => 'offer', 'course_id' => $course, 'level_id' => $level, 'programme_id' => $prog,
            'aid_kind' => $draft['aid_kind'] ?? null, 'aid_pct' => $draft['aid_pct'] ?? null, 'aid_amount' => $draft['aid_amount'] ?? null,
-           'expires_at' => $draft['expires_at'] ?? (mam_adm_kind_takes_response((string) $h['kind']) ? mam_adm_offer_expiry_default() : null)];
+           'expires_at' => $draft['expires_at'] ?? (mam_adm_kind_takes_response((string) $h['kind']) ? mam_adm_offer_expiry_default(null, $h) : null)];
     return [
         'course_id' => $course, 'level_id' => $level, 'programme_id' => $prog,
         'source' => !empty($f['decision']['course_id']) ? 'the earlier decision' : ($f['course_id'] ? 'the application' : ''),
@@ -787,7 +818,7 @@ function mam_adm_act(int $id, string $act, array $in = [], ?int $by = null): arr
         mam_enrol_record_waiver((int) $h['source_id'], $by, (string) ($in['reason'] ?? ''));
         return ['ok' => true, 'message' => 'Waiver recorded on the application, with your reason.', 'emailed' => false];
     }
-    $na = mam_adm_next_actions($id);
+    $na = mam_adm_next_actions($id, $by);
     $a = null;
     foreach ($na['actions'] as $x) if ($x['key'] === $act) $a = $x;
     if (!$a) throw new RuntimeException('not_allowed');
@@ -823,7 +854,7 @@ function mam_adm_act(int $id, string $act, array $in = [], ?int $by = null): arr
                        'aid_kind' => trim((string) ($in['aid_kind'] ?? '')), 'aid_pct' => trim((string) ($in['aid_pct'] ?? '')),
                        'aid_amount' => trim((string) ($in['aid_amount'] ?? '')), 'aid_note' => (string) ($in['aid_note'] ?? '')];
                 if (mam_adm_kind_takes_response($kind)) {
-                    $exp = mam_id_date((string) ($in['expires_at'] ?? '')) ?? mam_adm_offer_expiry_default();
+                    $exp = mam_id_date((string) ($in['expires_at'] ?? '')) ?? mam_adm_offer_expiry_default(null, $h);
                     if ($exp <= mam_session_today()) throw new RuntimeException('expiry_past');
                     $d['expires_at'] = $exp;
                 }
@@ -859,8 +890,10 @@ function mam_adm_act(int $id, string $act, array $in = [], ?int $by = null): arr
                 : ' The letter did not send — it is queued and retried; check Mail on System health.')));
             return ['ok' => true, 'message' => !$r['changed'] ? 'No change: that decision is already in force.' : $label . $told, 'emailed' => (bool) $r['emailed']];
         case 'accept':
-            mam_adm_record_response($id, 'accepted', 'office', (string) ($in['note'] ?? ''), $by);
-            return ['ok' => true, 'message' => 'Recorded: the family accepted the offer.', 'emailed' => false];
+            $acc = mam_adm_record_response($id, 'accepted', 'office', (string) ($in['note'] ?? ''), $by);
+            $dep = $acc['deposit'] ?? null;
+            return ['ok' => true, 'emailed' => (bool) ($acc['notice']['sent'] ?? false), 'message' => 'Recorded: the family accepted the offer.'
+                . (!empty($acc['enrolled']) ? ' They are enrolled.' : (!empty($dep['required']) ? ' ' . $dep['words'] . ' The family has been told how to pay.' : ''))];
         case 'duplicate':
             $keep = (int) ($in['keep'] ?? 0);
             if (!in_array($keep, array_map(static fn($x) => (int) $x['id'], mam_adm_possible_duplicates($h)), true)) throw new RuntimeException('keep_required');
@@ -899,14 +932,19 @@ function mam_adm_act(int $id, string $act, array $in = [], ?int $by = null): arr
  * sent. An offer whose date has come too close is re-dated to the default from
  * today, so the family always gets the days they were promised. Audited.
  */
-function mam_adm_release(int $id, ?int $by): array {
+function mam_adm_release(int $id, ?int $by, array $o = []): array {
     $d = mam_adm_decision($id);
     if (!$d || empty($d['held_at']) || !empty($d['released_at'])) throw new RuntimeException('not_held');
-    $upd = ['released_at' => date('Y-m-d H:i:s')];
-    if ($d['outcome'] === 'offer' && !empty($d['expires_at']) && (string) $d['expires_at'] < mam_adm_offer_expiry_default()) $upd['expires_at'] = mam_adm_offer_expiry_default();
-    mam_db()->prepare('UPDATE admission_decisions SET released_at = ?' . (isset($upd['expires_at']) ? ', expires_at = ?' : '') . ' WHERE id = ? AND released_at IS NULL')
-        ->execute(array_values(array_merge($upd, ['id' => (int) $d['id']])));
-    mam_audit('admission_decision_released', 'admission', $id, ['decision' => (int) $d['id'], 'by' => $by]);
+    // Two-person release (admission-policy.php): never the person who decided.
+    if (($why = mam_adm_release_check($d, $by)) !== null) throw new RuntimeException($why);
+    $h = mam_adm_get($id);
+    $upd = ['released_at' => date('Y-m-d H:i:s'), 'released_by' => mam_adm_actor($by)];
+    $floor = mam_adm_offer_expiry_default(null, $h);
+    if ($d['outcome'] === 'offer' && !empty($d['expires_at']) && (string) $d['expires_at'] < $floor) $upd['expires_at'] = $floor;
+    $st = mam_db()->prepare('UPDATE admission_decisions SET released_at = ?, released_by = ?' . (isset($upd['expires_at']) ? ', expires_at = ?' : '') . ' WHERE id = ? AND released_at IS NULL');
+    $st->execute(array_values(array_merge($upd, ['id' => (int) $d['id']])));
+    if ($st->rowCount() !== 1) throw new RuntimeException('not_held');   // released by someone else a moment ago
+    mam_audit('admission_decision_released', 'admission', $id, ['decision' => (int) $d['id'], 'by' => $by, 'batch' => $o['batch'] ?? null]);
     $n = mam_adm_notify($id, 'decision_' . $d['outcome']);
     return ['ok' => true, 'message' => 'Released.' . (!empty($n['sent']) ? ' The family has been emailed.' : ' The letter is queued and retried.'), 'emailed' => (bool) ($n['sent'] ?? false)];
 }
@@ -957,7 +995,16 @@ function mam_adm_act_refusal(string $code): string {
         'not_held' => 'That decision has already been released.',
         'message_required' => 'Write what you are asking for.',
         'no_email' => 'There is no address to write to. Call them instead.',
-    ][$code] ?? mam_adm_refusal($code);
+        'release_needs_person' => 'A second admissions person must release this decision, signed in under their own name.',
+        'release_same_person' => 'You made this decision, so a second admissions person must release it.',
+        'release_no_second' => 'You made this decision and nobody else holds admissions, so nobody can release it. Who else holds admissions is the owner’s decision; the decider never releases their own.',
+        'schedule_none' => 'Select the decisions to schedule first.',
+        'schedule_bad_time' => 'Give a date and a time for the release.',
+        'schedule_past' => 'The release has to be scheduled for a time after now.',
+        'schedule_too_far' => 'A release can be scheduled at most 90 days ahead.',
+        'schedule_not_found' => 'That scheduled release no longer exists.',
+        'schedule_not_cancellable' => 'That release has already run or been cancelled.',
+    ][$code] ?? (strncmp($code, 'schedule_refused:', 17) === 0 ? 'Not scheduled: ' . substr($code, 17) : mam_adm_refusal($code));
 }
 
 /** Release an identity hold once a person has checked it is the same person. Audited. */
@@ -989,7 +1036,7 @@ function mam_adm_identity_release(array $h, ?int $by): array {
  * needs a reason per family). ['same' => bool, 'stage', 'kind', 'actions' =>
  * [key => label], 'why' => sentence when empty].
  */
-function mam_adm_bulk_actions(array $ids): array {
+function mam_adm_bulk_actions(array $ids, ?int $viewer = null): array {
     $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
     $out = ['same' => false, 'stage' => null, 'kind' => null, 'actions' => [], 'ids' => $ids, 'why' => ''];
     if (!$ids) { $out['why'] = 'Select applications first.'; return $out; }
@@ -1001,7 +1048,7 @@ function mam_adm_bulk_actions(array $ids): array {
         if ((string) $h['stage'] !== $out['stage']) { $out['why'] = 'They are at different stages. Select applications at the same stage.'; return $out; }
         if ((string) $h['kind'] !== $out['kind']) { $out['why'] = 'They are different kinds. Select one kind at a time.'; return $out; }
         $ok = [];
-        foreach (mam_adm_next_actions($id)['actions'] as $a) if ($a['bulk'] && $a['enabled']) { $ok[] = $a['key']; $labels[$a['key']] = $a['label']; }
+        foreach (mam_adm_next_actions($id, $viewer)['actions'] as $a) if ($a['bulk'] && $a['enabled']) { $ok[] = $a['key']; $labels[$a['key']] = $a['label']; }
         $sets[] = $ok;
     }
     $out['same'] = true;
@@ -1073,7 +1120,7 @@ function mam_adm_family_respond(string $reference, string $token, string $respon
  * stage through mam_adm_transition (accept → offer_accepted, no letter: the
  * page says what is next; decline → closed / withdrawn, with a letter), audit.
  */
-function mam_adm_record_response(int $id, string $response, string $via, string $note, ?int $by): void {
+function mam_adm_record_response(int $id, string $response, string $via, string $note, ?int $by): array {
     $h = mam_adm_refresh($id);
     $d = $h ? mam_adm_decision($id) : null;
     if (!$h || !$d || $d['outcome'] !== 'offer') throw new RuntimeException('no_offer');
@@ -1109,6 +1156,9 @@ function mam_adm_record_response(int $id, string $response, string $via, string 
     // The admission letters (admission-letters.php): the answer stamped on the
     // offer letter, and on a yes the place-confirmed letter sent. Never throws.
     if (function_exists('mam_letters_on_response')) mam_letters_on_response($id, $response);
+    // The yes (admission-policy.php): the deposit frozen and the family told how
+    // to pay — or, with no deposit, enrolled at once. Never throws.
+    return $response === 'accepted' ? mam_adm_on_accepted($id, $by, $via) : [];
 }
 
 /**

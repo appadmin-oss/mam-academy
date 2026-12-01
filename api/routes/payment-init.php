@@ -130,7 +130,9 @@ if ($purpose === 'booking_fee') {
     $displayCur = 'USD';
     $displayAmount = $totalUsd;
 } else {
-    $totalUsd = (float)$app['total_usd'];
+    // The application's own charge: the acceptance deposit while one is owed
+    // (admission-policy.php), else the application's computed total.
+    $totalUsd = (float) mam_adm_application_charge($app)['usd'];
     $amountNgn = (int)round($totalUsd * $ngnRate);
     $displayLabel = '$' . number_format($totalUsd, 2);
     $displayCur = 'USD';

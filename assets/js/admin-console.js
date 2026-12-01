@@ -567,4 +567,33 @@
       }
     });
   }
+
+  /* ── Letters: the live preview of a letter's wording and signatory ─────────
+     The preview is the server's (mam_letters_editor → mam_letter_preview): the
+     same screen fetched with the form's draft (pv=1), and its preview block
+     swapped in. Without JS the "Preview" button asks for the same GET. Every
+     control that shapes the letter carries data-ltr-pv="<param>". */
+  var ltrBox = document.querySelector('[data-ltr-preview]');
+  if (ltrBox) {
+    var ltrSeq = 0, ltrTimer = null;
+    var ltrRefresh = function () {
+      var q = new URLSearchParams({ v: 'letters', tpl: ltrBox.getAttribute('data-ltr-preview') || 'offer', pv: '1' });
+      Array.prototype.forEach.call(document.querySelectorAll('[data-ltr-pv]'), function (el) { q.set(el.getAttribute('data-ltr-pv'), el.value); });
+      var mine = ++ltrSeq;
+      ltrBox.setAttribute('aria-busy', 'true');
+      fetch(location.pathname + '?' + q.toString(), { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.text() : null; })
+        .then(function (html) {
+          if (mine !== ltrSeq || html == null) return;
+          var got = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-ltr-preview]');
+          if (got) ltrBox.innerHTML = got.innerHTML;
+        })
+        .catch(function () { /* the last preview stays; Preview still works */ })
+        .then(function () { if (mine === ltrSeq) ltrBox.removeAttribute('aria-busy'); });
+    };
+    document.addEventListener('input', function (e) {
+      if (!e.target || !e.target.hasAttribute || !e.target.hasAttribute('data-ltr-pv')) return;
+      clearTimeout(ltrTimer); ltrTimer = setTimeout(ltrRefresh, 350);
+    });
+  }
 })();

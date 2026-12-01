@@ -32,7 +32,9 @@ declare(strict_types=1);
 /** mam_adm_next_actions() once per request per application: the header, the bar and readiness read the same answer. */
 function ac_adm_na(int $admId): ?array {
     static $memo = [];
-    if (!array_key_exists($admId, $memo)) $memo[$admId] = mam_console_try('adm.decide.' . $admId, fn() => mam_adm_next_actions($admId), null);
+    // Who is looking matters for one move: with two-person release on, the decider's Release is refused.
+    $viewer = ((int) ($GLOBALS['adminUser']['id'] ?? 0)) ?: null;
+    if (!array_key_exists($admId, $memo)) $memo[$admId] = mam_console_try('adm.decide.' . $admId, fn() => mam_adm_next_actions($admId, $viewer), null);
     return $memo[$admId];
 }
 

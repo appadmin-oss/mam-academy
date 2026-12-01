@@ -52,23 +52,16 @@ and on the one-tap page `/offer`. Tests: `api/tests/test_admissions_decisions.ph
 
 ## What was deliberately not adopted
 
-- **Yes converts at once, as the offering staff member** (NGG). Here an
-  accepted offer still waits for payment — the year-round placement is billed
-  by the invoice or the old /tuition charge, and settlement converts. The
-  family's yes moves the stage to *offer accepted* and shows the next step
-  (pay). The office's Enrol button remains the conversion.
-- **A confirmation deposit with the acceptance** (Banner, Slate). Not built:
-  the $5 registration already exists and tuition holds the place. Owner's
-  decision (below).
-- **Second-person confirmation before release** (Slate's check bin). Not
-  built: any admissions admin may release. Owner's decision.
-- **Scheduled batch release at a set time** (Slate). A batch can be released
-  now (bulk *Release the decision*); scheduling it is not built.
 - **Notifying the offering staff member when the family answers** (NGG push
   notification). The answer is audited and shown on the card and the list;
   there is no per-staff push.
 - **Automatic waitlist promotion** of admissions. The card recommends the offer
-  for the first on the waiting list when a seat is free; it never makes it.
+  for the first on the waiting list when a seat is free; it never makes it —
+  also when a place is released for an unpaid deposit.
+
+(The confirmation deposit, the second person before release and scheduled
+release were "not built — owner's decision" in the first pass; the owner has
+since answered, below, and all three are built.)
 
 ## Rules kept
 
@@ -85,15 +78,84 @@ and on the one-tap page `/offer`. Tests: `api/tests/test_admissions_decisions.ph
   expiry sweep acts only on a date a person wrote into the offer.
 - A refusal is never bulk and never held (it closes the application).
 
-## Owner decisions
+## The owner's answers (2026-11-30) — built, schema v119
 
-1. **Default offer expiry** — 14 days (`admissions_offer_days`). Shorter for a
-   term about to start?
-2. **Deposit on acceptance** — not required. Should accepting require the
-   tuition (or a deposit) within the window, or is a yes enough to hold the
-   place until the invoice is due?
-3. **Second check before release** — should releasing a decision need a
-   second admissions person, as offline payments do?
-4. **Scheduled release** — wanted (e.g. all offers for an intake at 9:00 on a
-   set day)?
-5. **Yes converts immediately** (NGG) or **after payment** (as built)?
+"Industry standard, configurable." Every answer is a setting with a shipped
+default; the defaults live in ONE place, `mam_settings_schema()` (groups
+"Admissions policy" and "Admission letters"), edited in their own blocks
+(Settings → Admissions policy; Admissions → Letters), validated, and audited per
+change. The generic settings form does not carry them (`MAM_SETTINGS_OWN_BLOCK`).
+Code: `api/modules/admissions/lib/admission-policy.php`; letters in
+`admission-letters.php`. Tests: `test_admissions_decisions.php` (group
+"admissions policy"), `test_admission_letters.php`.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `admissions_offer_days` | 14 | Days an offer is held. An intake may carry its own reply-by date (`academic_terms.offer_reply_by`), which wins while it is ahead. |
+| `admissions_accept_deposit` | `first_instalment` | `none` \| `first_instalment` \| `percent` \| `fixed`. Frozen on the decision at the yes (`deposit_cents`, `deposit_due`). |
+| `admissions_deposit_instalments` | 1 | The fee in N parts; 1 = the first instalment is the whole fee ("full fee when no plan"). Remainder on the first, as `mam_fee_plan_create`. |
+| `admissions_deposit_percent` | 25 | For `percent`. |
+| `admissions_deposit_fixed` | $100 | For `fixed`; never more than the fee. |
+| `admissions_deposit_grace_days` | 7 | Deposit due = reply-by date (or the day of the yes, if later) + this. |
+| `admissions_release_two_person` | off | On: the releaser must not be the decider; with one admissions holder nobody can release, and the screen says so. |
+| `letters_confirm_on` | `payment` | `payment` \| `acceptance`: when the place-confirmed letter is issued. |
+| `letters_scholarship_awards` | on | Scholarship awards get a letter (read through `mam_setting_or_default`). |
+| `letters_signatory_name/position[_<kind>]` | blank | Default signatory, and per kind (offer, place confirmed, award) falling back to it. Never a hardcoded person. |
+
+1. **Signatory — configurable.** On the Letters screen, with a live preview; per
+   kind, falling back to the default; a kind with its own signatory never prints
+   the default signature image.
+2. **The place-confirmed letter waits for payment.** The yes sends a short
+   acknowledgement with how to pay (`offer_accepted` notice; no letter). When the
+   deposit settles — online, or an office payment after its second check, both
+   through `mam_payment_settle()` — `mam_adm_deposit_record_payment()` stamps it,
+   the conversion enrols, the placement invoice bills the whole fee with the
+   deposit credited, and the letter rides the enrolment email (or its own notice
+   if the enrolment waits for the office). `letters_confirm_on = acceptance` puts
+   the letter in the acknowledgement instead.
+3. **Scholarship awards get a letter**, default on.
+4. **The wording** is a template per kind with merge fields, editable and
+   validated (an unknown field is refused); issued letters keep their frozen
+   text. Sources below.
+5. **Decisions.** Deposit as above; unpaid by its date → the nightly
+   `mam_adm_deposit_sweep()` closes it "no deposit" (closed_reason `expired`,
+   decision response `no_deposit`) with a letter; a payment still in flight
+   holds it open. With `none`, a yes enrols at once when the card's Enrol is
+   open. Two-person release as above. **Scheduled release**: a batch of
+   decided-not-released decisions for a Lagos date and time, run by
+   `api/tools/run-jobs.php` as the person who scheduled it, claimed by
+   compare-and-set (idempotent), cancellable until it runs, audited, shown in
+   the inbox's "Decided, not released" view.
+
+## The letter wording — what it follows
+
+The shipped templates follow the conventions common to university and
+conservatoire offer letters and enrolment confirmations: an opening
+congratulation; the programme and the placement; when teaching begins; the fee
+and any aid; the date to reply by and that the offer lapses after it; the
+deposit that secures the place and that it is part of the fee; the condition that
+the application's information is complete and accurate; what happens next; who
+to contact, quoting the reference. British formal register, plain and warm, no
+exclamation marks. The salutation rule: a letter to a named person ("Dear Mrs
+Adebayo") closes "Yours sincerely"; to nobody by name ("Dear Sir or Madam"),
+"Yours faithfully".
+
+Looked at (2026-11-30):
+
+- UCAS — "How and when to reply" and "Replying to your UCAS Conservatoires
+  offers" (reply-by dates; an unanswered offer is declined automatically):
+  https://ucas.com/node/171, https://www.ucas.com/conservatoires/replying-your-ucas-conservatoires-offers
+- Royal Northern College of Music — "Understanding your offer" and offer-holder
+  FAQs (conditions shown with the offer; no deposit there):
+  https://www.rncm.ac.uk/?p=276201, https://www.rncm.ac.uk/?p=260051
+- Royal Academy of Music — "What happens next" (a 10% advance deposit invoiced
+  after acceptance): https://www.ram.ac.uk/what-happens-next
+- Royal College of Music — "Accept your place": https://rcm.ac.uk/success/acceptyourplace
+- Colburn School — "After the audition" (enrolled on the signed agreement and
+  the deposit): https://colburnschool.edu/conservatory/audition/after-the-audition/
+- San Francisco Conservatory — enrolment and deposit form (reply-by dates):
+  https://sfcm.edu/sites/default/files/Student%20Life%20-%20New%20Students%20-%202017%20Enrollment%20and%20Deposit%20Form.pdf
+- Closings: University of Twente English style guide (letters, closing),
+  https://www.utwente.nl/en/ces/language-centre/tranlation-editing-services/english-styleguide/letters/closing ;
+  University of Sussex, punctuating letters, https://www.sussex.ac.uk/informatics/punctuation/essaysandletters/letters ;
+  Grammar Monster, https://grammar-monster.com/lessons/yours_faithfully_or_sincerely_at_end_of_letter.htm

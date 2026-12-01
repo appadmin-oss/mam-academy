@@ -143,6 +143,10 @@ function mam_admin_console_return(string $screen): void {
             }
         }
         /* ── end scheduling ── */
+        // The admissions inbox's view (a scheduled release returns to "Decided,
+        // not released"), and the Letters screen's open template kind.
+        if ($screen === 'admissions' && isset($q['stage']) && is_string($q['stage']) && preg_match('/^[a-z_]{1,20}$/', $q['stage'])) $keep['stage'] = $q['stage'];
+        if ($screen === 'letters' && isset($q['tpl']) && is_string($q['tpl']) && preg_match('/^[a-z_]{1,20}$/', $q['tpl'])) $keep['tpl'] = $q['tpl'];
         // Identity review: the queue filter the reviewer was on.
         if ($screen === 'identity' && isset($q['reason']) && is_string($q['reason']) && preg_match('/^[a-z0-9_]{1,40}$/', $q['reason'])) $keep['reason'] = $q['reason'];
         /* ── Classes & enrolment (console Teaching → Enrol & staffing) ──
@@ -736,6 +740,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         // the lib; who signs them (and the signature image) is configuration.
         'letter_resend' => 'admissions', 'letter_revoke' => 'admissions', 'letter_reissue' => 'admissions', 'letter_retry' => 'admissions',
         'letters_settings' => 'settings',
+        // The owner's answers (admission-policy.php, v119): the letters' wording
+        // and the admissions policy are configuration; scheduling (and cancelling)
+        // a batch release is admissions work, re-checked when it runs.
+        'letters_template_save' => 'settings', 'letters_template_reset' => 'settings', 'adm_policy_save' => 'settings',
+        'adm_release_schedule' => 'admissions', 'adm_release_cancel' => 'admissions',
         'save_settings' => 'settings',
         'save_email_branding' => 'settings',
         'save_promo_banner' => 'settings',
@@ -2862,7 +2871,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         // numbers only; blanks fall back to the shipped default so a cleared
         // field can never zero out a price by accident.
         $saved = [];
-        foreach (mam_settings_schema() as $row) {
+        // Groups with their own block (Admissions policy, Admission letters) are
+        // neither shown nor saved here: a key missing from this POST would be reset.
+        foreach (mam_settings_schema_generic() as $row) {
             [$group, $key, $label, $default, $suffix] = $row;
             $raw = $_POST[$key] ?? null;
             if (mam_setting_is_quantity($default)) {
@@ -3075,14 +3086,34 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     if ($action === 'letters_settings') {
         $me = ((int) ($adminUser['id'] ?? 0)) ?: null;
         try {
-            mam_setting_set('letters_signatory_name', mb_substr(trim((string) ($_POST['letters_signatory_name'] ?? '')), 0, 120));
-            mam_setting_set('letters_signatory_position', mb_substr(trim((string) ($_POST['letters_signatory_position'] ?? '')), 0, 120));
-            mam_setting_set('letters_scholarship_awards', !empty($_POST['letters_scholarship_awards']) ? '1' : '0');
+            // Validated whole before anything is written; each change audited.
+            $set = [];
+            foreach (array_merge([''], array_map(static fn($k) => '_' . $k, array_keys(MAM_LETTER_KINDS))) as $sfx) {
+                foreach (['letters_signatory_name' . $sfx, 'letters_signatory_position' . $sfx] as $k) {
+                    if (!array_key_exists($k, $_POST)) continue;   // a form that does not carry a key leaves it alone
+                    $v = trim((string) $_POST[$k]);
+                    if (mb_strlen($v) > 120 || preg_match('/[<>{}]/', $v)) throw new RuntimeException('letters_signatory_bad');
+                    $set[$k] = $v;
+                }
+            }
+            $confirm = (string) ($_POST['letters_confirm_on'] ?? 'payment');
+            if (!in_array($confirm, ['payment', 'acceptance'], true)) throw new RuntimeException('letters_confirm_bad');
+            $set['letters_confirm_on'] = $confirm;
+            $set['letters_scholarship_awards'] = (string) ($_POST['letters_scholarship_awards'] ?? '0') === '1' ? '1' : '0';
+            $sigFor = (string) ($_POST['signature_for'] ?? '');
+            if ($sigFor !== '' && !isset(MAM_LETTER_KINDS[$sigFor])) throw new RuntimeException('letter_bad_kind');
+            foreach ($set as $k => $v) {
+                $was = (string) mam_setting($k, '');
+                if ($was === $v) continue;
+                mam_setting_set($k, $v);
+                mam_audit('letters_setting_changed', 'setting', 0, ['key' => $k, 'from' => $was, 'to' => $v, 'by' => $me]);
+            }
             $f = $_FILES['signature'] ?? null;
             if (!empty($_POST['signature_clear'])) {
-                mam_setting_set('letters_signature_file', '');
+                mam_setting_set('letters_signature_file' . ($sigFor !== '' ? '_' . $sigFor : ''), '');
+                mam_audit('letters_signature_cleared', 'setting', 0, ['kind' => $sigFor ?: 'default', 'by' => $me]);
             } elseif (is_array($f) && (int) ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && is_uploaded_file((string) $f['tmp_name'])) {
-                mam_letter_signature_save((string) $f['tmp_name'], $me);
+                mam_letter_signature_save((string) $f['tmp_name'], $me, $sigFor);
             } elseif (is_array($f) && in_array((int) ($f['error'] ?? 0), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
                 throw new RuntimeException('signature_too_large');
             }
@@ -3091,6 +3122,65 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             header('Location: ?v=letters&err=' . urlencode(mam_letter_refusal($e->getMessage()))); exit;
         }
         header('Location: ?v=letters&ok=' . urlencode('Saved. The next letter carries it; letters already issued keep what they were signed with.')); exit;
+    }
+    // A letter's wording (admission-letters.php): validated — an unknown merge
+    // field is refused — and audited. Issued letters keep their frozen text.
+    if ($action === 'letters_template_save' || $action === 'letters_template_reset') {
+        $me = ((int) ($adminUser['id'] ?? 0)) ?: null;
+        $kind = (string) ($_POST['kind'] ?? '');
+        $back = '?v=letters&tpl=' . urlencode($kind) . '#ltr-template';
+        try {
+            if ($action === 'letters_template_reset') {
+                mam_letter_template_reset($kind, $me);
+            } else {
+                // This kind's own signatory (blank = the default) is saved with its wording.
+                $sig = [];
+                foreach (['name', 'position'] as $part) {
+                    $v = trim((string) ($_POST['sig_' . $part] ?? ''));
+                    if (mb_strlen($v) > 120 || preg_match('/[<>{}]/', $v)) throw new RuntimeException('letters_signatory_bad');
+                    $sig['letters_signatory_' . $part . '_' . $kind] = $v;
+                }
+                mam_letter_template_save($kind, (string) ($_POST['subject'] ?? ''), (string) ($_POST['body'] ?? ''), $me);
+                foreach ($sig as $k => $v) {
+                    $was = (string) mam_setting($k, '');
+                    if ($was === $v) continue;
+                    mam_setting_set($k, $v);
+                    mam_audit('letters_setting_changed', 'setting', 0, ['key' => $k, 'from' => $was, 'to' => $v, 'by' => $me]);
+                }
+            }
+        } catch (RuntimeException $e) {
+            header('Location: ?v=letters&tpl=' . urlencode($kind) . '&err=' . urlencode(mam_letter_refusal($e->getMessage()))); exit;
+        }
+        $msg = $action === 'letters_template_reset' ? 'Back to the standard wording. The next letter uses it.' : 'Saved. The next letter uses this wording; letters already issued keep theirs.';
+        header('Location: ?v=letters&tpl=' . urlencode($kind) . '&ok=' . urlencode($msg)); exit;
+    }
+    // The admissions policy block (Settings): validated whole, each change audited.
+    if ($action === 'adm_policy_save') {
+        $me = ((int) ($adminUser['id'] ?? 0)) ?: null;
+        try {
+            $r = mam_adm_policy_save($_POST, $me);
+        } catch (RuntimeException $e) {
+            header('Location: ?v=settings&err=' . urlencode(mam_adm_policy_refusal($e->getMessage()))); exit;
+        }
+        $n = count($r['changed']);
+        header('Location: ?v=settings&ok=' . urlencode($n ? 'Admissions policy saved: ' . $n . ' change' . ($n === 1 ? '' : 's') . '. Offers and acceptances from now on follow it; figures already given to a family stay as they were.' : 'Nothing changed.')); exit;
+    }
+    // Scheduled release (admission-policy.php): a batch of held decisions, or cancelling one.
+    if ($action === 'adm_release_schedule' || $action === 'adm_release_cancel') {
+        $me = ((int) ($adminUser['id'] ?? 0)) ?: null;
+        $back = '?v=applications&type=all&stage=unreleased';
+        try {
+            if ($action === 'adm_release_cancel') {
+                $r = mam_adm_release_cancel((int) ($_POST['batch'] ?? 0), $me);
+                $msg = 'Cancelled. The ' . $r['count'] . ' decision' . ($r['count'] === 1 ? ' stays' : 's stay') . ' held until somebody releases ' . ($r['count'] === 1 ? 'it' : 'them') . '.';
+            } else {
+                $r = mam_adm_release_schedule((array) ($_POST['ids'] ?? []), (string) ($_POST['at'] ?? ''), $me);
+                $msg = $r['count'] . ' decision' . ($r['count'] === 1 ? '' : 's') . ' will be released at ' . $r['words'] . '. You can cancel until then.';
+            }
+        } catch (RuntimeException $e) {
+            header('Location: ' . $back . '&err=' . urlencode(mam_adm_act_refusal($e->getMessage()))); exit;
+        }
+        header('Location: ' . $back . '&ok=' . urlencode($msg)); exit;
     }
     // Two open applications that are NOT the same learner: recorded, and the pair is not shown again.
     if ($action === 'adm_not_duplicate') {
