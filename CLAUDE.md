@@ -1417,6 +1417,11 @@ Two conventions these established:
   published programme is LOCKED (decide/reorder/add refused) — only "take off" with a reason still
   works; a published-then-cancelled recital stays public (`mam_recital_is_public()`); without media
   consent a child is printed by FIRST NAME only; the photographer's no-photo list is staff-only.
+- **Recital judgement layer (v124, `recital-hall.php`, HANDOFF §4z26)**: the student's own teacher
+  says ready / not yet (advice; the office decides; asked through `mam_teaches_student()`); the
+  suggested order is by pacing, NEVER by level, and is only applied when a person presses it; date
+  checks warn, never block; reminders are an automation (`recital_reminder`), once per recital; the
+  `first_recital` badge is for performing, not for how it went.
 - **Live-class audit (2026-12-02)**: a child waits (`waiting_for_teacher`) until a teacher is in
   the call; `mam_teaches_session()` now ends with `mam_teaches_class()` (a one-session cover is
   not the class); a teacher reads "Held." for every hold; an admin who doesn't teach the class is

@@ -1918,7 +1918,8 @@
             return '<div class="p-row" data-err-host><span class="p-row-main"><span class="p-title">' + esc(x.title) + '</span>'
               + '<span class="p-caption">' + esc([x.composer, x.recital_title, x.starts_at ? fmtDay(x.starts_at) : null].filter(Boolean).join(' · ')) + '</span>'
               + (x.note ? '<span class="p-body">' + esc(x.note) + '</span>' : '')
-              + (x.outcome_note ? '<span class="p-caption">' + esc(x.outcome_note) + '</span>' : '') + '</span>'
+              + (x.outcome_note ? '<span class="p-caption">' + esc(x.outcome_note) + '</span>' : '')
+              + (x.teacher_verdict === 'not_yet' && x.teacher_note ? '<span class="p-caption">Your teacher: ' + esc(x.teacher_note) + '</span>' : '') + '</span>'
               + '<span class="p-chip ' + st[1] + '">' + esc(st[0]) + '</span>'
               + (live ? '<a class="p-ghost" href="/recital/' + encodeURIComponent(x.slug) + '" target="_blank" rel="noopener">Programme<span class="p-sr"> (new tab)</span></a>' : '')
               + (x.status === 'proposed' || x.status === 'accepted' ? '<button type="button" class="p-ghost" data-rc-wd="' + esc(x.id) + '">Withdraw</button>' : '')

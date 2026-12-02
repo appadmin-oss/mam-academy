@@ -25,6 +25,7 @@ $hid      = ['recital_id' => $sel];
 $dtl      = static fn($v) => $v ? str_replace(' ', 'T', substr((string) $v, 0, 16)) : '';
 $secWords = ['opening' => 'Opening', 'main' => 'Programme', 'finale' => 'Finale'];
 $named    = static fn(array $row) => mam_recital_public_name((int) $row['student_id'], (string) $row['student_name']);
+$itemById = []; foreach ($d['items'] ?? [] as $it) $itemById[(int) $it['id']] = $it;
 
 /* The order as the reorder handler reads it ("id:section,…"), and one swap of it. */
 $order = array_map(fn($x) => [(int) $x['id'], (string) $x['section']], $pieces);
@@ -111,6 +112,10 @@ if ($status === 'programmed') $moves['open'] = ['Re-open to change it', 'Un-lock
       <p class="ac-note ac-mt-sm">What families were told: <?= ac_h((string) $r['cancelled_reason']) ?></p>
     <?php endif; ?>
 
+    <?php foreach ($d['checks'] ?? [] as $ck): ?>
+      <div class="ac-inline-banner ac-mt-sm" role="note"><i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i> <?= ac_h((string) $ck['text']) ?></div>
+    <?php endforeach; ?>
+
     <?php foreach ($d['transitions'] ?? [] as $to):
       if ($to === 'cancelled' || !isset($moves[$to])) continue;
       [$label, $why, $cls] = $moves[$to];
@@ -173,7 +178,10 @@ if ($status === 'programmed') $moves['open'] = ['Re-open to change it', 'Un-lock
                     !empty($row['accompanist']) ? 'with ' . $row['accompanist'] : '', ($secWords[$row['section']] ?? '') !== 'Programme' ? ($secWords[$row['section']] ?? '') : ''])) ?></div></td>
               <td><?= ac_h((string) $row['student_name']) ?>
                 <?php if (empty($consent[$sid]['media'])): ?><div class="ac-sub">Printed as “<?= ac_h($named($row)) ?>”</div><?php endif; ?>
-                <?php if (empty($consent[$sid]['photo'])): ?><?= ac_pill('No photo', 'warn') ?><?php endif; ?></td>
+                <?php if (empty($consent[$sid]['photo'])): ?><?= ac_pill('No photo', 'warn') ?><?php endif; ?>
+                <?php $iv = $itemById[(int) $row['id']] ?? []; if (($iv['teacher_verdict'] ?? '') === 'not_yet'): ?>
+                  <div class="ac-sub"><?= ac_pill('Teacher: not yet', 'warn') ?> “<?= ac_h((string) $iv['teacher_note']) ?>”</div>
+                <?php endif; ?></td>
               <td class="ac-num"><?= (int) $row['duration_min'] ?></td>
               <td>
                 <div class="ac-row">
@@ -212,6 +220,23 @@ if ($status === 'programmed') $moves['open'] = ['Re-open to change it', 'Un-lock
       ? 'Order by pacing, not by level: a confident player first and last, nervous ones early, never two slow pieces back to back. Times are computed from the start, each piece\'s minutes and the interval.'
       : ($status === 'programmed' ? 'Published: the order is locked. "Take off" still works for a child who cannot play; to change anything else, re-open it.' : '')); ?>
 
+  <?php if (!empty($d['suggest'])): $sg = $d['suggest']; ?>
+    <?php ac_card_open('A suggested order', 'nothing changes until you use it'); ?>
+      <div class="ac-cardbody">
+        <?php if ($sg['changed']): ?>
+          <ol class="ac-list"><?php foreach ($sg['lines'] as $ln): ?><li><?= ac_h($ln) ?></li><?php endforeach; ?></ol>
+        <?php endif; ?>
+        <ul class="ac-list ac-mt-sm"><?php foreach ($sg['reasons'] as $why): ?><li class="ac-sub"><?= ac_h($why) ?></li><?php endforeach; ?></ul>
+        <div class="ac-row ac-mt-sm">
+          <?php if ($sg['changed']) ac_action_btn('recital_reorder', 'events', $hid + ['order' => $tok($sg['order'])], 'Use this order', 'ac-btn ac-btn--sm ac-btn--primary'); ?>
+          <?php if ($sg['interval_after'] !== null && (int) ($r['interval_after'] ?? 0) !== (int) $sg['interval_after'])
+              ac_action_btn('recital_interval', 'events', $hid + ['interval_after' => (int) $sg['interval_after'], 'interval_min' => (int) ($r['interval_min'] ?? 15) ?: 15],
+                  'Interval after piece ' . (int) $sg['interval_after'], 'ac-btn ac-btn--sm'); ?>
+        </div>
+      </div>
+    <?php ac_card_close('Ordered by pacing, never by level: ordering by level ranks children in front of their families.'); ?>
+  <?php endif; ?>
+
   <?php if ($status === 'completed'): ?>
     <?php ac_card_open('Recordings from the night', 'signed-in members only'); ?>
       <div class="ac-cardbody">
@@ -244,7 +269,14 @@ if ($status === 'programmed') $moves['open'] = ['Re-open to change it', 'Un-lock
             <div class="ac-grow">
               <div class="ac-bannertitle"><?= ac_h((string) $it['title']) ?></div>
               <div class="ac-sub"><?= ac_h(ac_join([(string) $it['student_name'], (int) $it['duration_min'] . ' min', (string) ($it['composer'] ?? ''), (string) ($it['instrument'] ?? '')])) ?></div>
-              <div class="ac-sub"><?= isset($teachers[$sid]) ? 'Teacher: ' . ac_h($teachers[$sid]) . ' — readiness is their call; ask before accepting.' : 'No current teacher on record.' ?></div>
+              <?php $tv = (string) ($it['teacher_verdict'] ?? ''); $tby = $d['verdict_by'][(int) ($it['teacher_id'] ?? 0)] ?? ($teachers[$sid] ?? 'Their teacher'); ?>
+              <?php if ($tv === 'ready'): ?>
+                <div class="ac-sub"><?= ac_pill('Teacher: ready', 'good') ?> <?= ac_h($tby) ?></div>
+              <?php elseif ($tv === 'not_yet'): ?>
+                <div class="ac-sub"><?= ac_pill('Teacher: not yet', 'warn') ?> <?= ac_h($tby) ?> — “<?= ac_h((string) $it['teacher_note']) ?>”</div>
+              <?php else: ?>
+                <div class="ac-sub"><?= isset($teachers[$sid]) ? 'Waiting for ' . ac_h($teachers[$sid]) . ' to say whether it is ready (asked in their portal).' : 'No current teacher on record — ask whoever taught the piece.' ?></div>
+              <?php endif; ?>
               <?php if ($editable): ?>
                 <details class="ac-disclose"><summary class="ac-btn ac-btn--sm ac-btn--ghost">Not this time…</summary>
                   <?php ac_form('recital_decide', 'events', $hid + ['item_id' => (int) $it['id'], 'decision' => 'declined']); ?>
@@ -255,7 +287,8 @@ if ($status === 'programmed') $moves['open'] = ['Re-open to change it', 'Un-lock
                 </details>
               <?php endif; ?>
             </div>
-            <?php if ($editable) ac_action_btn('recital_decide', 'events', $hid + ['item_id' => (int) $it['id'], 'decision' => 'accepted'], 'Accept', 'ac-btn ac-btn--sm ac-btn--primary'); ?>
+            <?php if ($editable) ac_action_btn('recital_decide', 'events', $hid + ['item_id' => (int) $it['id'], 'decision' => 'accepted'], 'Accept', 'ac-btn ac-btn--sm ac-btn--primary',
+                ($it['teacher_verdict'] ?? '') === 'not_yet' ? 'Their teacher said not yet. Accept anyway?' : ''); ?>
           </div>
         <?php endforeach; endif; ?>
       </div>

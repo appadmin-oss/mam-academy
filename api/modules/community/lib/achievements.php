@@ -21,6 +21,8 @@ function mam_ach_defs(): array {
         'practice_10h'     => ['10 hours practised',     'clock'],
         'practice_50h'     => ['50 hours practised',     'stopwatch'],
         'level_pass'       => ['Passed a course',        'graduation-cap'],
+        // For standing up, never for how it went (recital-hall.php).
+        'first_recital'    => ['Performed in a recital', 'masks-theater'],
     ];
 }
 
@@ -70,6 +72,7 @@ function mam_ach_evaluate(int $studentId): array {
     if ($has("SELECT r.id FROM results r JOIN course_enrollments ce ON ce.id = r.enrollment_id WHERE ce.student_id = ? AND r.outcome = 'pass' LIMIT 1")) {
         mam_ach_award($studentId, 'level_pass', $defs['level_pass'][0]);
     }
+    if ($has("SELECT id FROM recital_items WHERE student_id = ? AND status = 'performed' LIMIT 1")) mam_ach_award($studentId, 'first_recital', $defs['first_recital'][0]);
     return mam_ach_list($studentId);
 }
 
@@ -105,6 +108,11 @@ function mam_wins_feed(int $studentId, int $limit = 15, bool $practice = true): 
                      WHERE sa.student_id = ? AND sa.status IN ('present','late')
                      ORDER BY cs.scheduled_at DESC LIMIT 10") as $r) {
         $wins[] = ['icon' => 'calendar-check', 'text' => 'Attended ' . ($r['t'] ?: 'a session'), 'at' => $r['at']];
+    }
+    // Every piece played in a recital, not only the first (the badge is once; the music is not).
+    foreach ($soft("SELECT ri.title AS t, r.title AS rt, r.starts_at AS at FROM recital_items ri JOIN recitals r ON r.id = ri.recital_id
+                     WHERE ri.student_id = ? AND ri.status = 'performed' ORDER BY r.starts_at DESC LIMIT 10") as $r) {
+        $wins[] = ['icon' => 'masks-theater', 'text' => 'Performed "' . $r['t'] . '" in ' . $r['rt'], 'at' => $r['at']];
     }
     usort($wins, fn($a, $b) => strcmp((string) $b['at'], (string) $a['at']));
     return array_slice($wins, 0, max(1, $limit));

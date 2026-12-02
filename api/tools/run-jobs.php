@@ -63,6 +63,10 @@ $step('jobs', function () use ($limit) {
 $step('session_reminders', function () {
     if (function_exists('mam_automation_session_reminder_sweep')) printf("reminders  : sessions reminded %d\n", mam_automation_session_reminder_sweep());
 });
+// Recital reminders two days out, each family's own slot (recital-hall.php).
+$step('recital_reminders', function () {
+    if (function_exists('mam_recital_reminder_sweep')) printf("recitals   : performers and guardians reminded %d\n", mam_recital_reminder_sweep());
+});
 $step('birthdays', function () {
     if (function_exists('mam_automation_ktams_birthday_sweep')) printf("birthdays  : KTAMS notes sent %d\n", mam_automation_ktams_birthday_sweep());
 });

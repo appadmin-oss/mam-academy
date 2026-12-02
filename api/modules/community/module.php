@@ -17,6 +17,7 @@ return [
     'libs'    => [
         'spaces',
         'recital',
+        'recital-hall',
         'repertoire',
         'challenges',
         'achievements',

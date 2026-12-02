@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 123;
+const MAM_SCHEMA_TARGET = 124;
 
 /**
  * Open (and cache) the PDO connection.
@@ -5088,6 +5088,15 @@ function mam_db_migrate(PDO $db): void {
             ALTER TABLE recital_items ADD COLUMN accompanist TEXT;
             ALTER TABLE recital_items ADD COLUMN outcome_note TEXT;
             UPDATE recitals SET published_at = updated_at WHERE status IN ('programmed','completed') AND published_at IS NULL;
+        ",
+        /* v124 — the student's own teacher says whether a piece is ready
+         * (recital-hall.php, HANDOFF §4z26). Advice to the office, never a
+         * decision: the office still accepts or declines. */
+        124 => "
+            ALTER TABLE recital_items ADD COLUMN teacher_verdict TEXT;
+            ALTER TABLE recital_items ADD COLUMN teacher_note TEXT;
+            ALTER TABLE recital_items ADD COLUMN teacher_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+            ALTER TABLE recital_items ADD COLUMN teacher_at TEXT;
         ",
     ];
 

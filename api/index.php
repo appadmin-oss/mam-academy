@@ -374,6 +374,8 @@ $r->group('/instructor', function (MamRouter $r) use ($f) {
     $r->post('/report',           $f('instructor/report.php'),          [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit('iportal_report', 120, 600)]);
     $r->post('/update-profile',   $f('instructor/update-profile.php'),  [mw_csrf(), mw_role('instructor', 'admin')]);
     $r->post('/announce',         $f('instructor/announce.php'),        [mw_csrf(), mw_role('instructor', 'admin')]);
+    // The teacher's word on a recital piece (recital-hall.php); the lib checks they teach the student.
+    $r->post('/recital-verdict',  $f('instructor/recital-verdict.php'), [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit_user('recital_verdict', 120, 3600)]);
     $r->post('/resource',         $f('instructor/resource.php'),        [mw_csrf(), mw_role('instructor', 'admin')]);
     // File upload to Drive via the Apps Script gateway (#5) → stored as a resource.
     $r->post('/drive-upload',     $f('instructor/drive-upload.php'),    [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit('drive_upload', 40, 600)]);

@@ -175,6 +175,8 @@ function mam_recital_set_status(int $id, string $to, ?int $by = null, ?string $r
         }
     }
     if ($to === 'cancelled')  mam_recital_notify_cancelled($id);
+    // Standing up is the achievement (recital-hall.php); best-effort.
+    if ($to === 'completed' && function_exists('mam_recital_celebrate')) { try { mam_recital_celebrate($id); } catch (\Throwable $e) {} }
 
     if (function_exists('mam_audit')) mam_audit('recital_status', 'recital', $id, ['from' => $from, 'to' => $to, 'by' => $by]);
     return true;
@@ -292,6 +294,8 @@ function mam_recital_propose(int $recitalId, int $studentId, array $f): int {
         'sort_order'    => 0,
     ]);
     if (function_exists('mam_audit')) mam_audit('recital_propose', 'recital_item', $id, ['recital' => $recitalId, 'student' => $studentId]);
+    // Readiness is the teacher's call: put the question in front of them (recital-hall.php).
+    if (function_exists('mam_recital_notify_teachers')) { try { mam_recital_notify_teachers($id); } catch (\Throwable $e) {} }
     return $id;
 }
 

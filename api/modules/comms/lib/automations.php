@@ -59,6 +59,14 @@ function mam_automations_registry(): array {
             'default' => true,
             'live'    => true,
         ],
+        'recital_reminder' => [
+            'group' => 'Academic',
+            'trigger' => 'A published recital is two days away',
+            'action'  => 'Remind each performer and their guardians of their own time on the programme',
+            'icon'    => 'masks-theater',
+            'default' => true,
+            'live'    => true,
+        ],
         'enrol_welcome' => [
             'group' => 'Admissions & payments',
             'trigger' => 'A student is enrolled',

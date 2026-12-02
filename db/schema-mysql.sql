@@ -4701,3 +4701,11 @@ ALTER TABLE recital_items ADD COLUMN accompanist VARCHAR(160) NULL;
 ALTER TABLE recital_items ADD COLUMN outcome_note TEXT NULL;
 UPDATE recitals SET published_at = updated_at WHERE status IN ('programmed','completed') AND published_at IS NULL;
 INSERT INTO schema_version (version) VALUES (123) ON DUPLICATE KEY UPDATE version = version;
+
+-- v124 — the student's own teacher says whether a recital piece is ready.
+ALTER TABLE recital_items ADD COLUMN teacher_verdict VARCHAR(10) NULL;
+ALTER TABLE recital_items ADD COLUMN teacher_note TEXT NULL;
+ALTER TABLE recital_items ADD COLUMN teacher_id INT NULL;
+ALTER TABLE recital_items ADD COLUMN teacher_at DATETIME NULL;
+ALTER TABLE recital_items ADD CONSTRAINT fk_ritem_teacher FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE SET NULL;
+INSERT INTO schema_version (version) VALUES (124) ON DUPLICATE KEY UPDATE version = version;

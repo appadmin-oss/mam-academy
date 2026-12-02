@@ -70,6 +70,7 @@ switch ($screen) {
     case 'gradebook':   $mamPortalOk(['screen' => 'gradebook']   + mam_iportal_gradebook($me));
     case 'analytics':   $mamPortalOk(['screen' => 'analytics']   + mam_iportal_analytics($me));
     case 'notices':     $mamPortalOk(['screen' => 'notices']     + mam_iportal_notices($me));
+    case 'recitals':    $mamPortalOk(['screen' => 'recitals']    + mam_iportal_recitals($me));
     case 'account':     $mamPortalOk(['screen' => 'account']     + mam_iportal_account($me));
     case 'cohort':
     case 'session':

@@ -141,6 +141,9 @@
      in a sentence an instructor can act on. A refusal that arrives with its own
      `message` (the announcement screen's "Not posted — …") keeps it. */
   var WORDS = {
+    not_your_student: 'You do not teach this student, so the office will ask their own teacher.',
+    note_required: 'Say in a sentence what to work on — the student reads it.',
+    already_decided: 'The office has already decided on this piece.',
     invalid_current_password: 'That is not your current password.',
     weak_password: 'The new password needs at least 8 characters.',
     has_submissions: 'Somebody has handed this in, so it stays.',
@@ -1577,6 +1580,31 @@
     }).catch(function (err) { paint(h1('Notices and resources') + empty('triangle-exclamation', errOf(err, 'Could not load notices.'))); });
   }
 
+  /* ── Recitals: is your student's piece ready? (recital-hall.php) ───────── */
+
+  function renderRecitals() {
+    paint(loading('Loading recital pieces…'));
+    screenReq('recitals').then(function (d) {
+      var ps = d.pieces || [];
+      var html = h1('Recitals', 'Pieces your students have offered. Say whether each is ready.') + '<div class="p-stack">';
+      if (!ps.length) html += empty('masks-theater', 'None of your students has offered a piece for a recital being planned.');
+      else html += '<p class="p-caption">' + esc(d.rule || '') + '</p>';
+      ps.forEach(function (p) {
+        var said = p.teacher_verdict === 'ready' ? '<span class="p-chip is-good">You said ready</span>'
+          : p.teacher_verdict === 'not_yet' ? '<span class="p-chip">You said not yet</span>' : '<span class="p-chip is-warn">Waiting for you</span>';
+        html += '<form class="p-card" data-form="recital-verdict" data-item="' + esc(p.id) + '" data-err-host novalidate>'
+          + '<div class="p-line"><h2 class="p-title">' + esc(p.title) + '</h2>' + said + '</div>'
+          + '<p class="p-caption">' + esc([p.student_name, p.composer, p.instrument, p.duration_min ? p.duration_min + ' min' : null].filter(Boolean).join(' · ')) + '</p>'
+          + '<p class="p-caption">' + esc([p.recital_title, p.starts_at ? fmtDate(p.starts_at) : 'date to be set', p.status === 'accepted' ? 'on the programme' : 'waiting for the office'].join(' · ')) + '</p>'
+          + fld('rvNote' + esc(p.id), 'If not yet: what to work on (the student reads this)', '<textarea id="rvNote' + esc(p.id) + '" name="note" maxlength="600">' + esc(p.teacher_note || '') + '</textarea>')
+          + errSlot()
+          + '<div class="p-actions"><button type="submit" class="p-action p-primary" value="ready">Ready</button>'
+          + '<button type="submit" class="p-action p-outline" value="not_yet">Not yet</button></div></form>';
+      });
+      paint(html + '</div>');
+    }).catch(function (err) { paint(h1('Recitals') + empty('triangle-exclamation', errOf(err, 'Could not load recital pieces.'))); });
+  }
+
   /* ── Your account ───────────────────────────────────────────────────────── */
 
   function renderAccount() {
@@ -1665,6 +1693,12 @@
   /* ── The writes for these screens. One submit listener, one click listener. ── */
 
   var FORMS = {
+    'recital-verdict': function (f, btn) {
+      var v = btn && btn.value === 'not_yet' ? 'not_yet' : 'ready';
+      if (v === 'not_yet' && fval(f, 'note').length < 8) return inlineErr(btn, 'Say in a sentence what to work on — the student reads it.', fel(f, 'note'));
+      write(btn, API.request('instructor/recital-verdict', { method: 'POST', body: { item_id: Number(f.dataset.item), verdict: v, note: fval(f, 'note') || undefined } }),
+        function () { renderRecitals(); }, v === 'ready' ? 'Told the office it is ready.' : 'Sent to the office and the student.');
+    },
     'sess-one': function (f, btn) {
       var date = fval(f, 'date'), time = fval(f, 'time');
       if (!date) return inlineErr(btn, 'Choose the date.', fel(f, 'date'));
@@ -1938,7 +1972,7 @@
     earnings: renderEarnings, a11y: renderA11y, space: renderSpace, concern: renderConcern, growth: renderGrowth, incidents: renderIncidents, collect: renderCollect,
     classes: renderClasses, cohort: renderCohort, session: renderSession, qr: renderQr, assignments: renderAssignments, handins: renderHandins,
     gradebook: renderGradebook, grades: renderGrades, analytics: renderAnalytics, notices: renderNotices, account: renderAccount,
-    record: renderRecord, handbook: renderHandbook
+    record: renderRecord, handbook: renderHandbook, recitals: renderRecitals
   };
   /**
    * The retired classic dashboard's `#tab` links, mapped onto this portal.

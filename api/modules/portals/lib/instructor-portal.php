@@ -41,7 +41,7 @@ const MAM_IPORTAL_TABS = ['home', 'register', 'marking', 'students', 'more'];
 /** Every screen the portal can route to, bar included. */
 const MAM_IPORTAL_SCREENS = ['home', 'register', 'marking', 'teachbacks', 'report', 'students', 'earnings', 'more',
     // Rebuilt from the retired classic dashboard (2026-11-30) — see the section at the foot of this file.
-    'classes', 'cohort', 'session', 'assignments', 'handins', 'gradebook', 'grades', 'analytics', 'notices', 'account', 'record'];
+    'classes', 'cohort', 'session', 'assignments', 'handins', 'gradebook', 'grades', 'analytics', 'notices', 'account', 'record', 'recitals'];
 
 /**
  * Which destination each rebuilt screen sits inside: one of the bar's five
@@ -52,8 +52,15 @@ const MAM_IPORTAL_HOME_OF = [
     'classes' => 'more', 'cohort' => 'more', 'session' => 'more',
     'assignments' => 'marking', 'handins' => 'marking',
     'gradebook' => 'more', 'grades' => 'more', 'analytics' => 'more',
-    'notices' => 'more', 'account' => 'more', 'record' => 'students',
+    'notices' => 'more', 'account' => 'more', 'record' => 'students', 'recitals' => 'more',
 ];
+
+/** Pieces the teacher's own students have offered for a recital, to say whether each is ready (recital-hall.php). */
+function mam_iportal_recitals(int $me): array {
+    $rows = function_exists('mam_recital_for_teacher') ? mam_recital_for_teacher($me) : [];
+    return ['pieces' => $rows, 'waiting' => count(array_filter($rows, fn($r) => !empty($r['waiting']))),
+            'rule' => 'Your answer goes to the office, who decide. "Not yet" goes to the student too, in your words — say what to work on.'];
+}
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Home — what needs doing, soonest first

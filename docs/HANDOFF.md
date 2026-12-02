@@ -55,6 +55,7 @@ of the `docs/*-audit-*.md` files and comes out of here.
 | **Instructor policy issued on faculty apply** | ✅ **shipped 2026-09-19** — the 12-clause policy is emailed and web-viewable at `/api/policy/FAC-<id>` |
 | **Site chrome rework (header · menu · footer)** | ✅ **shipped 2026-09-20** — `docs/design/2026-09-site-chrome/BUILD-NOTES-chrome.md`; chrome 145px → 101px, measured at nine widths |
 | **Student application rework (same handoff, Part 2)** | ✅ **shipped 2026-09-20** — 12 screens, one question each; `docs/design/2026-09-site-chrome/BUILD-NOTES-apply.md`. One instruction refused (the focus-area merge) — the academy may want to decide it |
+| **Recital Hall: the judgement layer (schema v124)** | ✅ **shipped 2026-12-03** — the teacher's word on readiness, a suggested running order, date checks, a two-day reminder, a badge and a wins line; §4z26 |
 | **The Recital Hall restored (schema v123)** | ✅ **shipped 2026-12-02** — console screen on the existing `recital_*` handlers, the public `/recital` on the site shell with a calendar file, guardians see when their child plays; plus a live-class security pass; §4z25 |
 | **Live classes: features and accountability (schema v122)** | ✅ **shipped 2026-12-02** — the class record, accountability flags, screened chat, a visible observer, the family summary, lobby and hands panel, music mode; §4z24. Not built: polls capture, a transcript summary, the post-class note's own deadline job |
 | **Video analysis (schema v120)** | ✅ **shipped 2026-12-02** — observations for teachers, never a score; worker in `workers/video-analysis/`; `docs/video-analysis.md`. Waits on the owner's Oracle account, R2 and the DPAs |
@@ -3020,3 +3021,34 @@ in `console.php`), `recital.php`, `portal-guardian.js`, `portal-student.js`; tes
 
 **Owner decisions**: first-name-only naming (changed from the initial — say if the initial
 should come back); the 75-minute guide.
+
+
+## 4z26. 2026-12-03 — the Recital Hall gets smarter: integrated with the libs it should talk to (schema v124)
+
+`api/modules/community/lib/recital-hall.php` (new, in the community manifest). Each feature is a
+question another part of the academy already answers; nothing here scores, ranks or decides alone.
+`test_recital.php` (196; five guarantees mutation-checked). Screenshots: `/home/user/ux/recital-hall/`.
+
+- **Readiness is the teacher's call** (teaching.php): proposing a piece notifies the student's own
+  teachers (`mam_recital_teachers_of()` — every candidate re-asked through `mam_teaches_student()`).
+  The instructor portal's More › **Recitals** screen lists their students' pieces with Ready / Not
+  yet (`POST /api/instructor/recital-verdict`); "not yet" needs a sentence, which also goes to the
+  student. Stored on the item (`teacher_verdict/_note/_id/_at`, v124). The console shows it on the
+  queue and the running order and asks for confirmation before accepting a "not yet". Advice only:
+  the office still decides.
+- **A suggested running order** (`mam_recital_suggest_order()`, pure, deterministic): by pacing,
+  never by level; shortest first; the longest in the middle, never last; no instrument or child twice
+  running where possible; an interval near halfway when the music passes 40 minutes. The console
+  shows it with its reasons and "Use this order" (posts the existing `recital_reorder`).
+- **Date checks** (`mam_recital_date_checks()`; scheduling closures + class sessions): a holiday or
+  break on the day, a past date while unpublished, pieces closing after the start, and performers who
+  have a class at the same time. Shown to the office only; nothing is blocked.
+- **Reminder** (`recital_reminder` automation, `run-jobs.php` step `recital_reminders`): 48 hours
+  out, each performer and guardian told THEIR piece and time and when to arrive; once per recital
+  (events dedupe), like the session reminders.
+- **Celebration** (achievements.php): completing a recital awards "Performed in a recital"
+  (`first_recital`, for standing up — never for how it went), and every performed piece is a line in
+  the family's wins feed.
+
+Not built: teacher sign-off as a hard gate (owner's call — it is advice now); per-level running
+time caps; a rehearsal session created automatically.

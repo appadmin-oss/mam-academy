@@ -553,3 +553,78 @@ if (function_exists('mam_console_events')) {
     $RH_badge = (int) (mam_db_row("SELECT COUNT(*) AS n FROM recital_items i JOIN recitals r ON r.id = i.recital_id WHERE i.status = 'proposed' AND r.status IN ('draft','open')")['n'] ?? 0);
     t_ok($RH_badge >= 1, 'and the rail badge counts real proposals');
 }
+
+t_group('recital hall — the teacher\'s word, pacing, the date, reminders, celebration (recital-hall.php)');
+
+$RJ_t = fn(callable $fn) => (function () use ($fn) { try { $fn(); return null; } catch (\Throwable $e) { return $e->getMessage(); } })();
+$RJ_mk = fn(string $tag, string $role) => (int) mam_db_insert('users', ['name' => ucfirst($tag) . ' RJ', 'email' => "rj.$tag@test.local", 'role' => $role, 'password_hash' => 'x', 'status' => 'active']);
+$RJ_teach = $RJ_mk('teach', 'instructor'); $RJ_other = $RJ_mk('other', 'instructor');
+$RJ_kid = $RJ_mk('kid', 'student'); $RJ_kid2 = $RJ_mk('kid2', 'student'); $RJ_mum = $RJ_mk('mum', 'parent');
+mam_db_insert('parent_links', ['parent_id' => $RJ_mum, 'student_id' => $RJ_kid]);
+$RJ_course = (int) mam_db_insert('courses', ['code' => 'rj_' . random_int(1000, 9999), 'name' => 'RJ Piano', 'kind' => 'elective', 'active' => 1, 'sort_order' => 99]);
+$RJ_co = (int) mam_db_insert('cohorts', ['course_id' => $RJ_course, 'instructor_id' => $RJ_teach, 'title' => 'RJ Piano 1', 'status' => 'active']);
+foreach ([$RJ_kid, $RJ_kid2] as $k) mam_db_insert('course_enrollments', ['student_id' => $k, 'course_id' => $RJ_course, 'cohort_id' => $RJ_co, 'status' => 'active']);
+
+t_eq(array_map('intval', array_column(mam_recital_teachers_of($RJ_kid), 'id')), [$RJ_teach], 'a student\'s teachers are the ones teaching.php says teach them');
+
+$RJ = mam_recital_create(['title' => 'RJ Spring Recital', 'starts_at' => mam_session_wall(time() + 30 * 3600)], $RC_admin);
+mam_recital_set_status($RJ, 'open', $RC_admin);
+$RJ_p = mam_recital_propose($RJ, $RJ_kid, ['title' => 'Für Elise', 'instrument' => 'Piano', 'duration_min' => 3]);
+t_ok((bool) mam_db_row("SELECT id FROM notifications WHERE user_id = ? AND type = 'recital.proposed'", [$RJ_teach]), 'proposing a piece asks the student\'s teacher');
+t_eq($RJ_t(fn() => mam_recital_teacher_verdict($RJ_p, $RJ_other, 'ready')), 'not_your_student', 'a teacher who does not teach the child has no say');
+t_eq($RJ_t(fn() => mam_recital_teacher_verdict($RJ_p, $RJ_teach, 'not_yet', 'no')), 'note_required', '"not yet" needs a sentence for the student');
+mam_recital_teacher_verdict($RJ_p, $RJ_teach, 'not_yet', 'The middle section still rushes — two more weeks of slow practice.');
+t_ok((bool) mam_db_row("SELECT id FROM notifications WHERE user_id = ? AND type = 'recital.teacher'", [$RJ_kid]), 'and the student hears it from their own teacher');
+$RJ_for = mam_recital_for_teacher($RJ_teach);
+t_eq([count($RJ_for), $RJ_for[0]['teacher_verdict'] ?? null], [1, 'not_yet'], 'the teacher\'s portal lists their student\'s piece with their answer');
+t_eq(mam_recital_for_teacher($RJ_other), [], '…and another teacher\'s lists nothing of it');
+t_eq(mam_db_row('SELECT status FROM recital_items WHERE id = ?', [$RJ_p])['status'], 'proposed', 'the teacher advises; the office still decides');
+mam_recital_teacher_verdict($RJ_p, $RJ_teach, 'ready');
+t_eq(mam_db_row('SELECT teacher_verdict FROM recital_items WHERE id = ?', [$RJ_p])['teacher_verdict'], 'ready', 'a teacher can change their mind');
+
+// Pacing: shortest first, longest in the middle, never the same instrument or child twice running.
+$RJ_pieces = [
+    ['id' => 1, 'section' => 'main', 'instrument' => 'Piano',  'duration_min' => 2, 'student_id' => 11],
+    ['id' => 2, 'section' => 'main', 'instrument' => 'Piano',  'duration_min' => 3, 'student_id' => 12],
+    ['id' => 3, 'section' => 'main', 'instrument' => 'Violin', 'duration_min' => 9, 'student_id' => 13],
+    ['id' => 4, 'section' => 'main', 'instrument' => 'Piano',  'duration_min' => 4, 'student_id' => 14],
+    ['id' => 5, 'section' => 'main', 'instrument' => 'Cello',  'duration_min' => 5, 'student_id' => 15],
+];
+$RJ_sg = mam_recital_suggest_order($RJ_pieces);
+$RJ_ids = array_column($RJ_sg['order'], 0);
+t_eq($RJ_ids[0], 1, 'the shortest piece opens');
+t_ok(end($RJ_ids) !== 3, 'the longest piece is never last');
+$RJ_inst = []; foreach ($RJ_pieces as $p) $RJ_inst[$p['id']] = $p['instrument'];
+$RJ_rep = 0; for ($i = 1; $i < count($RJ_ids); $i++) if ($RJ_inst[$RJ_ids[$i]] === $RJ_inst[$RJ_ids[$i - 1]]) $RJ_rep++;
+t_eq($RJ_rep, 0, 'no two pieces in a row on the same instrument when the programme allows it');
+t_eq(mam_recital_suggest_order($RJ_pieces), $RJ_sg, 'the same programme always gets the same suggestion');
+t_eq(count($RJ_sg['order']), 5, 'and nothing is dropped');
+$RJ_long = array_map(fn($p) => ['duration_min' => 12] + $p, $RJ_pieces);
+t_ok(mam_recital_suggest_order($RJ_long)['interval_after'] !== null, 'a long programme is offered an interval near halfway');
+
+// The date: a class the performer would be in.
+mam_db_insert('class_sessions', ['cohort_id' => $RJ_co, 'title' => 'RJ class', 'scheduled_at' => mam_session_wall(time() + 30 * 3600), 'status' => 'scheduled', 'duration_min' => 60, 'kind' => 'class']);
+$RJ_ck = array_column(mam_recital_date_checks(mam_recital($RJ), 20), 'kind');
+t_ok(in_array('class_clash', $RJ_ck, true), 'a performer with a class at the same time is flagged to the office');
+
+// Reminders: two days out, each family's own slot, once, gated.
+mam_recital_decide($RJ_p, 'accepted', $RC_admin);
+mam_recital_set_status($RJ, 'programmed', $RC_admin);
+mam_automation_set('recital_reminder', false);
+t_eq(mam_recital_reminder_sweep(), 0, 'with the automation off, nobody is reminded');
+mam_automation_set('recital_reminder', true);
+$RJ_n = mam_recital_reminder_sweep();
+t_ok($RJ_n >= 2, 'the performer and their guardian are reminded');
+$RJ_rem = mam_db_row("SELECT body FROM notifications WHERE user_id = ? AND type = 'recital.reminder'", [$RJ_mum]);
+t_ok($RJ_rem && str_contains((string) $RJ_rem['body'], 'Für Elise') && str_contains((string) $RJ_rem['body'], 'at about'), 'the guardian reads their child\'s piece and time');
+t_eq(mam_recital_reminder_sweep(), 0, 'a recital is reminded once');
+
+// Celebration: the badge for standing up, and the line in the family's wins.
+mam_db_update('recitals', ['starts_at' => mam_session_wall(time() - 3600)], ['id' => $RJ]);
+mam_recital_set_status($RJ, 'completed', $RC_admin);
+t_ok((bool) mam_db_row("SELECT id FROM achievements WHERE student_id = ? AND code = 'first_recital'", [$RJ_kid]), 'performing earns "Performed in a recital"');
+t_ok(in_array('Performed "Für Elise" in RJ Spring Recital', array_column(mam_wins_feed($RJ_kid, 20), 'text'), true), 'and it appears in the family\'s wins');
+t_eq($RJ_t(fn() => mam_recital_teacher_verdict($RJ_p, $RJ_teach, 'ready')), 'recital_closed', 'nothing is said about a finished recital');
+
+foreach (['DELETE FROM class_sessions WHERE cohort_id = ?', 'DELETE FROM course_enrollments WHERE cohort_id = ?', 'DELETE FROM cohorts WHERE id = ?'] as $RJ_sql) mam_db()->prepare($RJ_sql)->execute([$RJ_co]);
+mam_db()->prepare('DELETE FROM courses WHERE id = ?')->execute([$RJ_course]);

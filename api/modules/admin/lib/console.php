@@ -2360,6 +2360,23 @@ function mam_console_events(array $q = []): array {
             $out['teachers'][(int) $t['student_id']] = (string) $t['teacher'];
         }
     }
+    // The judgement layer (recital-hall.php): the date, the teacher's word, the pacing.
+    $out['checks'] = mam_console_try('ev.checks', fn() => mam_recital_date_checks($r, (int) $prog['total_min']), []);
+    $tids = array_values(array_unique(array_filter(array_map(fn($i) => (int) ($i['teacher_id'] ?? 0), $items))));
+    $out['verdict_by'] = [];
+    if ($tids) foreach (mam_console_rows('ev.vby', 'SELECT id, name FROM users WHERE id IN (' . implode(',', array_fill(0, count($tids), '?')) . ')', $tids) as $u) $out['verdict_by'][(int) $u['id']] = (string) $u['name'];
+    $pieces = array_values(array_filter($prog['items'], fn($x) => empty($x['interval'])));
+    $out['suggest'] = null;
+    if (in_array((string) $r['status'], ['draft', 'open'], true) && count($pieces) >= 3) {
+        $sg = mam_console_try('ev.suggest', fn() => mam_recital_suggest_order($pieces), null);
+        $now = array_map(fn($x) => [(int) $x['id'], (string) $x['section']], $pieces);
+        if ($sg && ($sg['order'] !== $now || ($sg['interval_after'] !== null && (int) ($r['interval_after'] ?? 0) !== $sg['interval_after']))) {
+            $titles = []; foreach ($pieces as $x) $titles[(int) $x['id']] = (string) $x['title'] . ' — ' . mam_recital_public_name((int) $x['student_id'], (string) $x['student_name']);
+            $sg['lines'] = array_map(fn($o) => $titles[$o[0]] ?? '', $sg['order']);
+            $sg['changed'] = $sg['order'] !== $now;
+            $out['suggest'] = $sg;
+        }
+    }
     if ((string) $r['status'] === 'completed') {
         foreach ($items as $it) {
             if ((string) $it['status'] !== 'performed') continue;
