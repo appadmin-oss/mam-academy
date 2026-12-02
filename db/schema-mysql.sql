@@ -4538,3 +4538,56 @@ CREATE TABLE IF NOT EXISTS admission_release_items (
   CONSTRAINT chk_relitem_outcome CHECK (outcome IN ('pending','released','skipped','cancelled'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO schema_version (version) VALUES (119) ON DUPLICATE KEY UPDATE version = version;
+
+-- v120 — the community (api/modules/community/lib/spaces.php): academy-wide spaces, who may start
+-- a thread, the starter spaces' seed key, pinned posts, one-level replies and
+-- edits on comments, several files on a post, read markers and @mentions.
+-- The visibility CHECK is replaced rather than altered (MySQL cannot alter a
+-- CHECK); the new one carries a new name so the file's CHECK names stay unique.
+ALTER TABLE class_spaces DROP CONSTRAINT chk_space_vis;
+ALTER TABLE class_spaces ADD CONSTRAINT chk_space_vis2 CHECK (visibility IN ('class','private','academy'));
+ALTER TABLE class_spaces ADD COLUMN who_posts VARCHAR(10) NOT NULL DEFAULT 'everyone';
+ALTER TABLE class_spaces ADD COLUMN seed_key VARCHAR(40) NULL;
+ALTER TABLE class_spaces ADD UNIQUE KEY uq_space_seed (seed_key);
+ALTER TABLE class_spaces ADD CONSTRAINT chk_space_who CHECK (who_posts IN ('everyone','staff'));
+ALTER TABLE space_posts ADD COLUMN pinned_at DATETIME NULL;
+ALTER TABLE space_posts ADD COLUMN pinned_by INT NULL;
+ALTER TABLE space_posts ADD CONSTRAINT fk_sp_pinby FOREIGN KEY (pinned_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE space_comments ADD COLUMN parent_id INT NULL;
+ALTER TABLE space_comments ADD COLUMN edited_at DATETIME NULL;
+ALTER TABLE space_comments ADD INDEX idx_sc_parent (parent_id);
+ALTER TABLE space_comments ADD CONSTRAINT fk_sc_parent FOREIGN KEY (parent_id) REFERENCES space_comments(id) ON DELETE CASCADE;
+CREATE TABLE IF NOT EXISTS space_post_media (
+  post_id  INT NOT NULL,
+  media_id INT NOT NULL,
+  position INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (post_id, media_id),
+  KEY idx_spmedia_media (media_id),
+  CONSTRAINT fk_spmedia_post FOREIGN KEY (post_id) REFERENCES space_posts(id) ON DELETE CASCADE,
+  CONSTRAINT fk_spmedia_media FOREIGN KEY (media_id) REFERENCES media_objects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS space_reads (
+  user_id      INT NOT NULL,
+  space_id     INT NOT NULL,
+  last_post_id INT NOT NULL DEFAULT 0,
+  seen_at      DATETIME NOT NULL,
+  PRIMARY KEY (user_id, space_id),
+  CONSTRAINT fk_sread_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_sread_space FOREIGN KEY (space_id) REFERENCES class_spaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS space_mentions (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  user_id    INT NOT NULL,
+  by_id      INT NULL,
+  post_id    INT NOT NULL,
+  comment_id INT NULL,
+  told_at    DATETIME NULL,
+  created_at DATETIME NOT NULL,
+  KEY idx_smention_user (user_id, id),
+  KEY idx_smention_post (post_id),
+  CONSTRAINT fk_smention_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_smention_by FOREIGN KEY (by_id) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_smention_post FOREIGN KEY (post_id) REFERENCES space_posts(id) ON DELETE CASCADE,
+  CONSTRAINT fk_smention_comment FOREIGN KEY (comment_id) REFERENCES space_comments(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_version (version) VALUES (120) ON DUPLICATE KEY UPDATE version = version;

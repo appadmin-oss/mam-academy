@@ -1394,6 +1394,10 @@ Two conventions these established:
   a minor without media consent shares video with the teacher only, words are screened
   before anybody sees them, and there are no private messages of any kind. Add a write
   path → run it through `mam_space_screen()`.
+- **The community (v120, HANDOFF §4z22)**: an `academy` space holds every student and
+  instructor, and an instructor there is role `member`, never `teacher` — only admins moderate
+  it. A mention reaches only people in the space and nobody while the item is held. Unread
+  counts visible class-audience posts only. Every new write path is re-screened, edits included.
 - **Concerns go through `mam_sg_raise()` / `mam_sg_auto()`.** Never refuse a safeguarding
   message — route it to the officer.
 - **The office issues through `mam_fee_issue_reviewed()`** (a second person reviews a

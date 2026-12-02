@@ -643,6 +643,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         // this button is how a database behind the code is brought level.
         'run_migrations' => 'migrate',
         'vetting_record' => 'users', 'vetting_delete' => 'users', 'safeguarding_mode' => 'settings',
+        // The community's moderation screen (console ?v=community, spaces.php v109).
+        'space_moderate' => 'media', 'space_academy_create' => 'media', 'space_starters' => 'media', 'space_archive' => 'media',
         'sg_update' => 'safeguarding', 'incident_record' => 'enrollments', 'incident_tell' => 'enrollments', 'incident_close' => 'enrollments', 'storage_save' => 'settings', 'live_save' => 'settings', 'dso_set' => 'users',
         'term_save' => 'settings', 'term_seed_year' => 'settings', 'term_census' => 'settings',
         'term_refund_reseed' => 'settings', 'closure_add' => 'settings', 'closure_delete' => 'settings',
@@ -1651,7 +1653,41 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
     }
 
-    // ─── Online classes: JaaS (v101, api/modules/live/lib/live-classes.php). Secrets are never echoed back. ───
+    // ─── The community (api/modules/community/lib/spaces.php, v120): the console's moderation screen. ───
+    // The same library functions the portals call, with this admin as the actor, so a
+    // decision taken here is the one a teacher would take in the space — reports are
+    // closed, the author is told, a held @mention is delivered on approval.
+    if (in_array($action, ['space_moderate', 'space_academy_create', 'space_starters', 'space_archive'], true)) {
+        $actor = mam_admin_actor();
+        if (!$actor) { header('Location: ?v=community&err=' . urlencode('This needs a signed-in admin, so the decision has a name on it.')); exit; }
+        try {
+            if ($action === 'space_moderate') {
+                $type = ($_POST['type'] ?? '') === 'comment' ? 'comment' : 'post';
+                $decision = ($_POST['decision'] ?? '') === 'remove' ? 'remove' : 'approve';
+                mam_space_moderate($actor, $type, (int) ($_POST['id'] ?? 0), $decision, (string) ($_POST['note'] ?? ''));
+                $msg = $decision === 'approve' ? 'It is up, and any reports on it are closed.' : 'Taken down. The author has been told.';
+            } elseif ($action === 'space_academy_create') {
+                mam_space_create((string) ($_POST['title'] ?? ''), 'academy', (int) $actor['id'], null, (string) ($_POST['about'] ?? ''),
+                    ($_POST['who_posts'] ?? '') === 'staff' ? 'staff' : 'everyone');
+                $msg = 'Space opened. Every student and instructor can see it now.';
+            } elseif ($action === 'space_starters') {
+                $n = mam_space_seed_starters((int) $actor['id']);
+                $msg = $n ? $n . ' starter space' . ($n === 1 ? '' : 's') . ' opened.' : 'The starter spaces are all open already.';
+            } else {
+                $sp = mam_space_get((int) ($_POST['id'] ?? 0));
+                if (!$sp) throw new RuntimeException('not_found');
+                $to = ($_POST['status'] ?? '') === 'archived' ? 'archived' : 'open';
+                mam_space_update((int) $sp['id'], ['status' => $to], (int) $actor['id']);
+                $msg = $to === 'archived' ? 'Archived. It is read-only now.' : 'Reopened.';
+            }
+            header('Location: ?v=community&ok=' . urlencode($msg)); exit;
+        } catch (Throwable $e) {
+            $msg = $e instanceof InvalidArgumentException ? $e->getMessage() : ($e->getMessage() === 'not_found' ? 'That was not found — it may already have been decided.' : 'That could not be done.');
+            header('Location: ?v=community&err=' . urlencode($msg)); exit;
+        }
+    }
+
+        // ─── Online classes: JaaS (v101, api/modules/live/lib/live-classes.php). Secrets are never echoed back. ───
     if ($action === 'live_save') {
         $prov = (string) ($_POST['provider'] ?? 'none');
         if (!in_array($prov, ['jaas', 'meet', 'jitsi', 'none'], true)) $prov = 'none';

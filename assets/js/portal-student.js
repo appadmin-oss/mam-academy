@@ -2184,7 +2184,7 @@
   /* The class space and the safeguarding form are shared with the other two
      portals (assets/js/portal-spaces.js); the server decides what each role
      sees, so this portal only hands over its own paint and toast. */
-  function renderSpace() { MAM_SPACES.mount(main, { toast: toast, paint: paint }); }
+  function renderSpace() { MAM_SPACES.mount(main, { toast: toast, paint: paint, mywork: true }); }
   function renderConcern() { MAM_SPACES.concernForm(main, { toast: toast, paint: paint }); }
   /* Which bar item lights for a screen the bar does not itself carry. Fees and
      Repertoire light NOTHING rather than borrowing another tab's highlight — a

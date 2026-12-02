@@ -55,6 +55,7 @@ of the `docs/*-audit-*.md` files and comes out of here.
 | **Instructor policy issued on faculty apply** | ✅ **shipped 2026-09-19** — the 12-clause policy is emailed and web-viewable at `/api/policy/FAC-<id>` |
 | **Site chrome rework (header · menu · footer)** | ✅ **shipped 2026-09-20** — `docs/design/2026-09-site-chrome/BUILD-NOTES-chrome.md`; chrome 145px → 101px, measured at nine widths |
 | **Student application rework (same handoff, Part 2)** | ✅ **shipped 2026-09-20** — 12 screens, one question each; `docs/design/2026-09-site-chrome/BUILD-NOTES-apply.md`. One instruction refused (the focus-area merge) — the academy may want to decide it |
+| **Community + My work (schema v120)** | ✅ **shipped 2026-11-26** — academy spaces, attachments, replies, edits, pins, @mentions, unread, home feed, My work, console Community screen; §4z22 |
 | Scholarship funds/awards, instalments, dunning | not started |
 | TanStack Table v8 | decided, **not implemented** |
 | htmx + strict CSP | needs a funding decision (doc 4's own framing) |
@@ -2774,3 +2775,63 @@ press "Bring them across". The nightly job does the rest on its own.
 `faithful model` (type was already 100% on it; colour 26–38%): NGG's neutral tokens, a light
 rail, sans page titles, one KPI strip, 14px corners, a bulk bar that appears when a row is ticked.
 
+
+
+## 4z22. 2026-11-26 — the community and "My work" (schema v120)
+
+Item 1 of §4z20's NEXT list. Built as v109 on `afv/brave-faraday-pdlh7o`, then moved onto
+`afv/stoic-cori-4sei09` (which had reached v119) as **v120**; JaaS live classes (item 2) take the
+next free number. Suite 7,921 green, 88 new assertions
+in `api/tests/test_community.php`, ten of them mutation-checked (break the rule → a named
+assertion fails).
+
+**What it is** (all in `api/modules/community/lib/spaces.php`, one route `api/routes/spaces.php`, one UI
+`assets/js/portal-spaces.js` shared by the three portals):
+- **Academy spaces** — `class_spaces.visibility = 'academy'` (CHECK widened by an @no-tx
+  rebuild; MySQL drops `chk_space_vis`, adds `chk_space_vis2`). Every active student and
+  instructor is in one. ⚠️ **An instructor there is role `member`, NOT `teacher`**:
+  teaching one class does not make an adult the moderator of every child, so only admins
+  decide held items there and "teacher only" means admins. Under vetting `enforce` an
+  uncleared instructor is not in academy spaces at all. Guardians read through a child
+  whose scope allows `class_space`.
+- **Starter spaces** (`MAM_SPACE_STARTERS`, keyed by `seed_key`, idempotent): Notice board
+  (`who_posts = staff`: staff start threads, everybody replies), Practice room, Show and tell.
+- **Posts**: up to 4 files (`space_post_media`; `space_posts.media_id` stays the first for
+  older readers, and `mam_space_post_can_view_media()` checks every attachment); author
+  edit, re-screened; staff pins (max 5, visible class-audience posts only, lead page 1 of a
+  feed and are not repeated); consent rule applies if ANY file is a photo/video.
+- **Comments**: one level of replies (a reply to a reply hangs under the top comment);
+  author edit (re-screened) and delete; staff take-down.
+- **@mentions** (`space_mentions`): only people IN the space, never the author; a HELD item
+  tells nobody until approved, and each person is told once (`told_at`).
+- **Unread** (`space_reads`): visible, class-audience posts by others newer than the
+  marker; opening a space moves it. Held posts are not counted.
+- **Home feed** `mam_space_home()` — newest across every open space, each post through its
+  own space's visibility check.
+- **My work** (student tab): upload by drop / picker / in-browser MediaRecorder (music mode:
+  no echo cancellation, noise suppression or AGC), per-file progress, Try again; files wait
+  private to the owner until shared to a space or handed in to a task; lists where each
+  went, the mark, and staff feedback with its moment in the recording. Delete only unused
+  files.
+- **Console → Governance → Community** (`media` cap; Students & families is at its six-section limit): held items, open reports,
+  academy spaces (archive/reopen, open new, open the starters). Handlers `space_*` in
+  `admin/index.php` call the same library functions. Badge = held in academy spaces + open
+  reports.
+
+**Found on the way:** on SQLite, `JOIN class_spaces ON s.id = COALESCE(p.space_id,
+pc.space_id)` after two LEFT JOINs returned NO rows (reproduced in isolation). The queue's
+report query resolves the post first instead — don't "simplify" it back.
+
+**Verified in a browser** (390px student, guardian, teacher; 1360px console): home feed with
+replies, the mention picker inserting a name and notifying the person, posting, My work
+upload and share-to-space, guardian read-only (no comment forms), teacher queue, console
+take-down with the author told.
+
+**Not done / open:**
+- Resumable uploads (retry restarts the file; a presigned PUT cannot resume).
+- Attaching My work to a **lesson** submission (lessons take a link today) and to a recital entry.
+- No moderation for a DSO who is not an admin from the console screen (they act via Safeguarding).
+- The academy directory lists up to 1,000 names; past that, @mention search would need SQL filtering.
+- MySQL: v120 has not been run against MariaDB locally (no server here) — CI's mysql job will.
+
+**NEXT** (unchanged order from §4z20): 2. JaaS live classes; 3. the Recital Hall.

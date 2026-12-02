@@ -176,6 +176,7 @@ $CN_providers = [
     'governance' => fn() => mam_console_governance(),
     'reports' => fn() => mam_console_reports(),
     'comms' => fn() => mam_console_comms(),
+    'community' => fn() => mam_console_community(),
     'vetting' => fn() => mam_console_vetting(),
     'safeguarding' => fn() => mam_console_safeguarding(['concern' => 1]),
     'dataprotection' => fn() => mam_console_dataprotection(),

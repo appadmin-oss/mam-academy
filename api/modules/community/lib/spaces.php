@@ -41,6 +41,21 @@
  *   · The future public community is a separate surface. Nothing here is ever
  *     shown to somebody who is not in the space, so turning that on cannot
  *     leak a class's videos.
+ *
+ * The community (schema v120) adds a third kind of space beside `class` and
+ * `private`: an `academy` space, which an admin opens and every student and
+ * instructor is in. It keeps every rule above, with two differences that are
+ * deliberate:
+ *   · an instructor in an academy space is a MEMBER (role `member`), not its
+ *     teacher. Teaching one class does not make an adult the moderator of every
+ *     child in the academy, so only admins (and the DSO, through safeguarding)
+ *     decide what is held there, and "teacher only" means admins only;
+ *   · under vetting `enforce`, an uncleared instructor is not in academy spaces
+ *     at all, for the same reason they are not in a class space with a child.
+ * And, in every kind of space: a post may carry up to four files, comments take
+ * one level of replies, authors may edit (and the words are screened again) or
+ * delete, staff may pin, @mentions tell the person named, and each person has a
+ * read marker so a space can say what is new. Still no private messages.
  */
 declare(strict_types=1);
 
@@ -48,6 +63,23 @@ const MAM_SPACE_BODY_MAX = 2000;
 const MAM_SPACE_COMMENT_MAX = 800;
 const MAM_SPACE_REPORTS_TO_HOLD = 3;
 const MAM_SPACE_REACTIONS = ['clap', 'heart', 'star'];
+const MAM_SPACE_ATTACH_MAX = 4;
+const MAM_SPACE_PINS_MAX = 5;
+const MAM_SPACE_MENTIONS_MAX = 10;
+
+/**
+ * The starter academy spaces an admin can open in one go. Keyed so opening
+ * them twice opens nothing new. `who_posts = staff` is a notice board: staff
+ * start threads, everybody may reply under them.
+ */
+const MAM_SPACE_STARTERS = [
+    'notices'  => ['title' => 'Notice board', 'who_posts' => 'staff',
+                   'about' => 'News from the academy. Staff post here; everybody can reply.'],
+    'practice' => ['title' => 'Practice room', 'who_posts' => 'everyone',
+                   'about' => 'Share what you are working on, ask how to get past a hard bar, cheer each other on.'],
+    'showcase' => ['title' => 'Show and tell', 'who_posts' => 'everyone',
+                   'about' => 'Performances you are proud of. Videos are checked before everybody sees them.'],
+];
 
 /* ─── Screening words ───────────────────────────────────────────────────── */
 
@@ -82,10 +114,14 @@ function mam_space_get(int $id): ?array {
 }
 
 /** Create a space. A cohort has at most one; asking again returns it. */
-function mam_space_create(string $title, string $visibility, ?int $by, ?int $cohortId = null, string $about = ''): int {
+function mam_space_create(string $title, string $visibility, ?int $by, ?int $cohortId = null, string $about = '',
+                          string $whoPosts = 'everyone', ?string $seedKey = null): int {
     $title = trim($title);
     if ($title === '' || mb_strlen($title) > 160) throw new InvalidArgumentException('Give the space a name of up to 160 characters.');
-    if (!in_array($visibility, ['class', 'private'], true)) throw new InvalidArgumentException('A space is open to its class or private.');
+    if (!in_array($visibility, ['class', 'private', 'academy'], true)) throw new InvalidArgumentException('A space is open to its class, to the whole academy, or private.');
+    if (!in_array($whoPosts, ['everyone', 'staff'], true)) $whoPosts = 'everyone';
+    if ($visibility === 'academy' && $cohortId) throw new InvalidArgumentException('An academy space belongs to no one class.');
+    if ($seedKey !== null && ($have = mam_db_row("SELECT id FROM class_spaces WHERE seed_key = ?", [$seedKey]))) return (int) $have['id'];
     if ($cohortId) {
         if ($have = mam_db_row("SELECT id FROM class_spaces WHERE cohort_id = ?", [$cohortId])) return (int) $have['id'];
         if (!mam_db_row("SELECT id FROM cohorts WHERE id = ?", [$cohortId])) throw new InvalidArgumentException('That class does not exist.');
@@ -93,9 +129,20 @@ function mam_space_create(string $title, string $visibility, ?int $by, ?int $coh
         throw new InvalidArgumentException('A space with no class has nobody in it until people are added — make it private.');
     }
     $id = (int) mam_db_insert('class_spaces', ['cohort_id' => $cohortId ?: null, 'title' => $title, 'about' => mb_substr(trim($about), 0, 1000) ?: null,
-        'visibility' => $visibility, 'created_by' => $by, 'created_at' => gmdate('Y-m-d H:i:s')]);
-    mam_audit('space_created', 'class_space', $id, ['cohort' => $cohortId, 'visibility' => $visibility]);
+        'visibility' => $visibility, 'who_posts' => $whoPosts, 'seed_key' => $seedKey, 'created_by' => $by, 'created_at' => gmdate('Y-m-d H:i:s')]);
+    mam_audit('space_created', 'class_space', $id, ['cohort' => $cohortId, 'visibility' => $visibility, 'who_posts' => $whoPosts]);
     return $id;
+}
+
+/** Open the starter academy spaces that are not open yet. Returns how many were opened. */
+function mam_space_seed_starters(?int $by): int {
+    $n = 0;
+    foreach (MAM_SPACE_STARTERS as $key => $def) {
+        if (mam_db_row("SELECT 1 FROM class_spaces WHERE seed_key = ?", [$key])) continue;
+        mam_space_create($def['title'], 'academy', $by, null, $def['about'], $def['who_posts'], $key);
+        $n++;
+    }
+    return $n;
 }
 
 /** The space for a cohort, made on first use with the cohort's own name. */
@@ -115,10 +162,15 @@ function mam_space_update(int $id, array $in, int $by): void {
     if (array_key_exists('about', $in)) $upd['about'] = mb_substr(trim((string) $in['about']), 0, 1000) ?: null;
     if (isset($in['visibility'])) {
         $v = (string) $in['visibility'];
-        if (!in_array($v, ['class', 'private'], true)) throw new InvalidArgumentException('A space is open to its class or private.');
-        if ($v === 'class' && !$s['cohort_id']) throw new InvalidArgumentException('Only a space that belongs to a class can be open to it.');
-        $upd['visibility'] = $v;
+        if ($s['visibility'] === 'academy' || $v === 'academy') {
+            if ($v !== $s['visibility']) throw new InvalidArgumentException('An academy space stays open to the academy; open a new space instead.');
+        } else {
+            if (!in_array($v, ['class', 'private'], true)) throw new InvalidArgumentException('A space is open to its class or private.');
+            if ($v === 'class' && !$s['cohort_id']) throw new InvalidArgumentException('Only a space that belongs to a class can be open to it.');
+            $upd['visibility'] = $v;
+        }
     }
+    if (isset($in['who_posts']) && in_array($in['who_posts'], ['everyone', 'staff'], true)) $upd['who_posts'] = $in['who_posts'];
     foreach (['review_media', 'students_comment'] as $k) if (isset($in[$k])) $upd[$k] = !empty($in[$k]) ? 1 : 0;
     if (isset($in['status']) && in_array($in['status'], ['open', 'archived'], true)) $upd['status'] = $in['status'];
     mam_db_update('class_spaces', $upd, ['id' => $id]);
@@ -136,6 +188,7 @@ function mam_space_teaches_cohort(int $cohortId, int $uid): bool {
 function mam_space_member_role(array $s, int $uid): ?string {
     $m = mam_db_row("SELECT role, status FROM space_members WHERE space_id = ? AND user_id = ?", [(int) $s['id'], $uid]);
     if ($m && $m['status'] === 'removed') return null;
+    if (($s['visibility'] ?? '') === 'academy') return mam_space_academy_role($uid);
     if ($m) return (string) $m['role'];
     $cid = (int) ($s['cohort_id'] ?? 0);
     if ($cid <= 0) return null;
@@ -150,7 +203,30 @@ function mam_space_member_role(array $s, int $uid): ?string {
 }
 
 /**
- * This person's role in a space: admin | teacher | student | guardian, or null.
+ * Who an academy space holds, from the account alone: an active student is a
+ * student; an active instructor is a member — never its teacher — and, under
+ * vetting `enforce`, only once cleared, because the space holds children.
+ */
+function mam_space_academy_role(int $uid): ?string {
+    $u = mam_db_row("SELECT * FROM users WHERE id = ?", [$uid]);
+    if (!$u || ($u['status'] ?? '') !== 'active') return null;
+    if (mam_user_has_role($u, 'student')) return 'student';
+    if (mam_user_has_role($u, 'instructor')) {
+        if (function_exists('mam_vetting_mode') && mam_vetting_mode() === 'enforce' && !mam_vetting_gate_cached($uid)['ok']) return null;
+        return 'member';
+    }
+    return null;
+}
+
+/** May this role start a thread here? A notice-board space (`who_posts = staff`) takes threads from staff and adult members only. */
+function mam_space_may_start(array $s, ?string $role): bool {
+    if (!$role || $role === 'guardian') return false;
+    if (($s['who_posts'] ?? 'everyone') === 'staff') return mam_space_is_staff($role) || $role === 'member';
+    return true;
+}
+
+/**
+ * This person's role in a space: admin | teacher | student | member | guardian, or null.
  * A guardian is returned only where their scope reaches class spaces, and
  * carries the children it is through, because a guardian sees their own
  * child's marks and nobody else's.
@@ -219,6 +295,7 @@ function mam_space_list_for(array $user): array {
               WHERE m.id IS NOT NULL OR $teach OR (s.visibility = 'class' AND ce.id IS NOT NULL)",
             array_merge($people, $people, $targs));
         foreach ($rows as $r) $ids[] = (int) $r['id'];
+        foreach (mam_db_all("SELECT id FROM class_spaces WHERE visibility = 'academy'") as $r) $ids[] = (int) $r['id'];
     }
     $out = [];
     foreach (array_unique($ids) as $id) {
@@ -228,7 +305,9 @@ function mam_space_list_for(array $user): array {
         if ($s['status'] === 'archived' && !mam_space_is_staff($role)) continue;
         $out[] = mam_space_summary($s, $role, $uid);
     }
-    usort($out, static fn($a, $b) => [$a['status'] === 'archived', $a['title']] <=> [$b['status'] === 'archived', $b['title']]);
+    // Academy spaces first (everybody shares them), then the person's classes, archived last.
+    usort($out, static fn($a, $b) => [$a['status'] === 'archived', $a['visibility'] !== 'academy', $a['title']]
+                                  <=> [$b['status'] === 'archived', $b['visibility'] !== 'academy', $b['title']]);
     return $out;
 }
 
@@ -245,12 +324,33 @@ function mam_space_summary(array $s, string $role, int $uid): array {
     return ['id' => $sid, 'title' => (string) $s['title'], 'about' => (string) ($s['about'] ?? ''), 'visibility' => (string) $s['visibility'],
             'status' => (string) $s['status'], 'role' => $role, 'cohort_id' => $s['cohort_id'] ? (int) $s['cohort_id'] : null,
             'review_media' => (int) $s['review_media'] === 1, 'students_comment' => (int) $s['students_comment'] === 1,
-            'members' => mam_space_member_count($s), 'tasks' => $open, 'held' => $held, 'to_mark' => $toMark];
+            'who_posts' => (string) ($s['who_posts'] ?? 'everyone'), 'may_start' => mam_space_may_start($s, $role) && $s['status'] === 'open',
+            'members' => mam_space_member_count($s), 'tasks' => $open, 'held' => $held, 'to_mark' => $toMark,
+            'unread' => mam_space_unread($s, $uid)];
+}
+
+/* ─── What is new ───────────────────────────────────────────────────────── */
+
+/** Posts in this space newer than this person last looked, that the whole space can see and that are not their own. */
+function mam_space_unread(array $s, int $uid): int {
+    $last = (int) (mam_db_row("SELECT last_post_id FROM space_reads WHERE user_id = ? AND space_id = ?", [$uid, (int) $s['id']])['last_post_id'] ?? 0);
+    return (int) (mam_db_row("SELECT COUNT(*) AS n FROM space_posts WHERE space_id = ? AND id > ? AND status = 'visible' AND audience = 'class'
+                                 AND (author_id IS NULL OR author_id <> ?)", [(int) $s['id'], $last, $uid])['n'] ?? 0);
+}
+
+/** Remember that this person has seen the space up to its newest post. Never moves backwards. */
+function mam_space_mark_read(array $s, int $uid): void {
+    $top = (int) (mam_db_row("SELECT MAX(id) AS m FROM space_posts WHERE space_id = ?", [(int) $s['id']])['m'] ?? 0);
+    $have = mam_db_row("SELECT last_post_id FROM space_reads WHERE user_id = ? AND space_id = ?", [$uid, (int) $s['id']]);
+    if ($have && (int) $have['last_post_id'] >= $top) return;
+    mam_db_upsert('space_reads', ['user_id' => $uid, 'space_id' => (int) $s['id'], 'last_post_id' => $top, 'seen_at' => gmdate('Y-m-d H:i:s')],
+        ['user_id', 'space_id'], ['last_post_id' => $top, 'seen_at' => gmdate('Y-m-d H:i:s')]);
 }
 
 /** Everyone in a space, for the members list (names only — no contact details, ever). */
 function mam_space_members(array $s): array {
     $sid = (int) $s['id']; $cid = (int) ($s['cohort_id'] ?? 0);
+    if (($s['visibility'] ?? '') === 'academy') return mam_space_academy_members($s);
     $people = [];
     if ($cid > 0) {
         // The class's current staff (teaching.php), not every teacher ever named on an enrolment.
@@ -277,7 +377,53 @@ function mam_space_members(array $s): array {
     return $out;
 }
 
-function mam_space_member_count(array $s): int { return count(mam_space_members($s)); }
+function mam_space_member_count(array $s): int {
+    if (($s['visibility'] ?? '') === 'academy') {
+        return (int) (mam_db_row("SELECT COUNT(*) AS n FROM users u WHERE u.status = 'active'
+              AND (u.role IN ('student','instructor') OR EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role IN ('student','instructor')))
+              AND NOT EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = ? AND m.user_id = u.id AND m.status = 'removed')", [(int) $s['id']])['n'] ?? 0);
+    }
+    return count(mam_space_members($s));
+}
+
+/**
+ * An academy space's directory: every active student and instructor, by name
+ * and nothing else — no email, no phone, no class. Staff are listed as staff
+ * so a child can tell an adult's post from a classmate's. Capped, because a
+ * directory is for finding a name to @mention, not for harvesting a roll.
+ */
+function mam_space_academy_members(array $s, int $cap = 1000): array {
+    $removed = [];
+    foreach (mam_db_all("SELECT user_id FROM space_members WHERE space_id = ? AND status = 'removed'", [(int) $s['id']]) as $r) $removed[(int) $r['user_id']] = true;
+    $enforce = function_exists('mam_vetting_mode') && mam_vetting_mode() === 'enforce';
+    $out = [];
+    // Classified in SQL, not per person: a directory of a thousand names must not cost a thousand queries.
+    foreach (mam_db_all("SELECT u.id, u.name,
+                                CASE WHEN u.role = 'student' OR EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = 'student') THEN 1 ELSE 0 END AS is_student
+                           FROM users u
+                          WHERE u.status = 'active'
+                            AND (u.role IN ('student','instructor') OR EXISTS (SELECT 1 FROM user_roles r2 WHERE r2.user_id = u.id AND r2.role IN ('student','instructor')))
+                          ORDER BY u.name LIMIT " . max(1, $cap)) as $r) {
+        $id = (int) $r['id'];
+        if (isset($removed[$id])) continue;
+        $student = (int) $r['is_student'] === 1;
+        if (!$student && $enforce && !mam_vetting_gate_cached($id)['ok']) continue;   // instructors are few; the gate is memoised
+        $out[] = ['id' => $id, 'name' => (string) $r['name'], 'role' => $student ? 'student' : 'teacher', 'how' => 'academy'];
+    }
+    usort($out, static fn($a, $b) => [$a['role'] !== 'teacher', $a['name']] <=> [$b['role'] !== 'teacher', $b['name']]);
+    return $out;
+}
+
+/** Who decides what is held in a space: its teachers, or for an academy space the admins. */
+function mam_space_moderator_ids(array $s): array {
+    if (($s['visibility'] ?? '') === 'academy') {
+        return array_map('intval', array_column(mam_db_all("SELECT DISTINCT u.id FROM users u WHERE u.status = 'active'
+            AND (u.role = 'admin' OR EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = 'admin'))"), 'id'));
+    }
+    $ids = [];
+    foreach (mam_space_members($s) as $m) if ($m['role'] === 'teacher') $ids[] = (int) $m['id'];
+    return $ids;
+}
 
 /**
  * Add people. A teacher may add only students they teach (so a private space
@@ -287,6 +433,14 @@ function mam_space_member_count(array $s): int { return count(mam_space_members(
 function mam_space_members_add(array $s, array $userIds, string $role, array $actor): array {
     $actorRole = mam_space_role($s, $actor);
     if (!mam_space_is_staff($actorRole)) throw new RuntimeException('forbidden');
+    if (($s['visibility'] ?? '') === 'academy') {
+        // Everybody is already in an academy space; "adding" means undoing a removal.
+        $n = 0;
+        foreach (array_slice(array_unique(array_map('intval', $userIds)), 0, 200) as $uid) {
+            $n += mam_db_update('space_members', ['status' => 'active', 'added_by' => (int) $actor['id']], ['space_id' => (int) $s['id'], 'user_id' => $uid, 'status' => 'removed']);
+        }
+        return ['added' => $n, 'refused' => []];
+    }
     if (!in_array($role, ['student', 'teacher'], true)) $role = 'student';
     $added = 0; $refused = [];
     foreach (array_slice(array_unique(array_map('intval', $userIds)), 0, 200) as $uid) {
@@ -367,7 +521,8 @@ function mam_space_tasks(array $s, array $user, string $role): array {
 /* ─── Posts ─────────────────────────────────────────────────────────────── */
 
 /**
- * Post to a space. $in: kind (post|submission|notice), body, media_id?, task_id?.
+ * Post to a space. $in: kind (post|submission|notice), body, media_ids[] (or
+ * the older single media_id), task_id?, mentions[] (user ids).
  * Returns ['id', 'status', 'audience', 'note'] — the note says, in a sentence,
  * why a post is waiting or who will see it.
  */
@@ -377,18 +532,15 @@ function mam_space_post(array $s, array $user, array $in): array {
     if ($s['status'] !== 'open') throw new InvalidArgumentException('This space is archived.');
     $uid = (int) $user['id'];
     $staff = mam_space_is_staff($role);
+    if (!mam_space_may_start($s, $role)) throw new InvalidArgumentException('Staff start the threads here. You can reply under any of them.');
     $kind = in_array($in['kind'] ?? '', ['post', 'submission', 'notice'], true) ? (string) $in['kind'] : 'post';
     if ($kind === 'notice' && !$staff) $kind = 'post';
-    if ($kind === 'submission' && $staff) throw new InvalidArgumentException('Teachers set tasks; students hand work in.');
+    if ($kind === 'submission' && ($staff || $role === 'member')) throw new InvalidArgumentException('Teachers set tasks; students hand work in.');
     $body = trim((string) ($in['body'] ?? ''));
     if (mb_strlen($body) > MAM_SPACE_BODY_MAX) throw new InvalidArgumentException('Keep a post under ' . MAM_SPACE_BODY_MAX . ' characters.');
-    $mediaId = (int) ($in['media_id'] ?? 0);
-    $media = null;
-    if ($mediaId > 0) {
-        $media = mam_db_row("SELECT * FROM media_objects WHERE id = ? AND owner_id = ? AND status = 'uploaded' AND purpose = 'community'", [$mediaId, $uid]);
-        if (!$media) throw new InvalidArgumentException('That file has not finished uploading.');
-        if ($media['scope_type'] && !($media['scope_type'] === 'space' && (int) $media['scope_id'] === (int) $s['id'])) throw new InvalidArgumentException('That file is already used somewhere else.');
-    }
+    $files = mam_space_post_files($s, $uid, $in);
+    $media = $files[0] ?? null;
+    $mediaId = $media ? (int) $media['id'] : 0;
     if ($body === '' && !$media) throw new InvalidArgumentException('Write something or add a file.');
 
     $task = null; $audience = 'class'; $notes = [];
@@ -402,15 +554,18 @@ function mam_space_post(array $s, array $user, array $in): array {
         $audience = $task['share'] === 'teacher' ? 'teacher' : 'class';
         if ($audience === 'teacher') $notes[] = 'Only your teacher will see it.';
     }
-    if (!$staff && $media && in_array($media['kind'], ['video', 'image'], true) && mam_space_needs_media_consent($uid)) {
+    $kinds = array_column($files, 'kind');
+    $picture = array_values(array_intersect($kinds, ['video', 'image']));
+    if (!$staff && $picture && mam_space_needs_media_consent($uid)) {
         $audience = 'teacher';
-        $notes[] = 'Only your teacher will see your ' . $media['kind'] . ', because your family has not yet agreed to class videos and photos.';
+        $notes[] = 'Only ' . (($s['visibility'] ?? '') === 'academy' ? 'the academy\'s staff' : 'your teacher') . ' will see your ' . $picture[0]
+            . ', because your family has not yet agreed to class videos and photos.';
     }
 
     $status = 'visible'; $holdReason = null;
     $scr = mam_space_screen($body);
     if ($scr['hold'] !== null) { $status = 'held'; $holdReason = $scr['hold']; }
-    elseif (!$staff && $media && (int) $s['review_media'] === 1 && in_array($media['kind'], ['video', 'image', 'audio'], true)) {
+    elseif (!$staff && $files && (int) $s['review_media'] === 1 && array_intersect($kinds, ['video', 'image', 'audio'])) {
         $status = 'held'; $holdReason = 'review';
     }
 
@@ -418,24 +573,144 @@ function mam_space_post(array $s, array $user, array $in): array {
     $existing = $task ? mam_db_row("SELECT id FROM space_posts WHERE task_id = ? AND author_id = ? AND status <> 'removed' AND reviewed_at IS NULL ORDER BY id DESC", [(int) $task['id'], $uid]) : null;
     $row = ['body' => $body !== '' ? $body : null, 'media_id' => $media ? $mediaId : null, 'audience' => $audience,
             'status' => $status, 'hold_reason' => $holdReason, 'max_score' => $task ? (int) $task['points'] : null];
+    $keep = array_map('intval', array_column($files, 'id'));
     if ($existing) {
         $id = (int) $existing['id'];
-        $old = mam_db_row("SELECT media_id FROM space_posts WHERE id = ?", [$id]);
+        $old = mam_space_post_media_ids($id);
         mam_db_update('space_posts', $row + ['edited_at' => gmdate('Y-m-d H:i:s')], ['id' => $id]);
-        if ($old && $old['media_id'] && (int) $old['media_id'] !== $mediaId) mam_media_delete((int) $old['media_id']);
+        mam_db()->prepare("DELETE FROM space_post_media WHERE post_id = ?")->execute([$id]);
+        foreach (array_diff($old, $keep) as $gone) mam_media_delete((int) $gone);
         $notes[] = 'This replaces what you handed in before.';
     } else {
         $id = (int) mam_db_insert('space_posts', $row + ['space_id' => (int) $s['id'], 'author_id' => $uid, 'kind' => $kind,
             'task_id' => $task ? (int) $task['id'] : null, 'created_at' => gmdate('Y-m-d H:i:s')]);
     }
-    if ($media) mam_media_attach($mediaId, $uid, 'space', (int) $s['id']);
+    foreach ($files as $i => $f) {
+        mam_db_insert('space_post_media', ['post_id' => $id, 'media_id' => (int) $f['id'], 'position' => $i]);
+        mam_media_attach((int) $f['id'], $uid, 'space', (int) $s['id']);
+    }
+    mam_space_mentions_record($s, $user, $id, null, (array) ($in['mentions'] ?? []), $status === 'visible' && $audience === 'class');
     if ($scr['safeguarding']) mam_sg_auto($uid, 'post', $id, 'wellbeing', 'Words in a class post were held for you to read.');
     if ($scr['safeguarding']) $notes[] = mam_sg_help_text(true);
-    elseif ($status === 'held') $notes[] = $holdReason === 'review' ? 'A teacher will check it before the class sees it.' : 'It is waiting for a teacher. ' . $holdReason;
+    elseif ($status === 'held') $notes[] = $holdReason === 'review'
+        ? (($s['visibility'] ?? '') === 'academy' ? 'Somebody from the academy will check it before everybody sees it.' : 'A teacher will check it before the class sees it.')
+        : 'It is waiting for a teacher. ' . $holdReason;
     if ($kind === 'notice' && $status === 'visible') mam_space_notify_class($s, 'Notice in ' . $s['title'], mb_substr($body, 0, 140), $uid);
     if ($kind === 'submission') mam_space_notify_teachers($s, 'Work handed in: ' . ($task['title'] ?? ''), (string) ($user['name'] ?? 'A student'), $id);
-    mam_audit('space_post', 'space_post', $id, ['space' => (int) $s['id'], 'kind' => $kind, 'status' => $status]);
+    mam_audit('space_post', 'space_post', $id, ['space' => (int) $s['id'], 'kind' => $kind, 'status' => $status, 'files' => count($files)]);
     return ['id' => $id, 'status' => $status, 'audience' => $audience, 'note' => implode(' ', $notes)];
+}
+
+/**
+ * The files a post carries, checked: this person's own, finished, community
+ * uploads, not already used in another space, at most MAM_SPACE_ATTACH_MAX.
+ * Accepts `media_ids` (a list) and the older single `media_id`.
+ */
+function mam_space_post_files(array $s, int $uid, array $in): array {
+    $ids = array_map('intval', (array) ($in['media_ids'] ?? []));
+    if (!empty($in['media_id'])) array_unshift($ids, (int) $in['media_id']);
+    $ids = array_values(array_unique(array_filter($ids, static fn($i) => $i > 0)));
+    if (count($ids) > MAM_SPACE_ATTACH_MAX) throw new InvalidArgumentException('A post can carry up to ' . MAM_SPACE_ATTACH_MAX . ' files.');
+    $out = [];
+    foreach ($ids as $mid) {
+        $m = mam_db_row("SELECT * FROM media_objects WHERE id = ? AND owner_id = ? AND status = 'uploaded' AND purpose = 'community'", [$mid, $uid]);
+        if (!$m) throw new InvalidArgumentException('That file has not finished uploading.');
+        if ($m['scope_type'] && !($m['scope_type'] === 'space' && (int) $m['scope_id'] === (int) $s['id'])) throw new InvalidArgumentException('That file is already used somewhere else.');
+        $out[] = $m;
+    }
+    return $out;
+}
+
+/** Every file on a post, in order (the first is also `space_posts.media_id`, for older readers). */
+function mam_space_post_media_ids(int $postId): array {
+    $ids = array_map('intval', array_column(mam_db_all("SELECT media_id FROM space_post_media WHERE post_id = ? ORDER BY position, media_id", [$postId]), 'media_id'));
+    if (!$ids) {
+        $p = mam_db_row("SELECT media_id FROM space_posts WHERE id = ?", [$postId]);
+        if ($p && $p['media_id']) $ids = [(int) $p['media_id']];
+    }
+    return $ids;
+}
+
+/**
+ * An author changes their own words. They are screened again exactly as new
+ * words are: harm holds the item and opens a concern; anything else that
+ * would hold a new post holds this one. Marked work is on the record, and a
+ * removed post stays removed.
+ */
+function mam_space_post_edit(int $postId, array $user, string $body): array {
+    $p = mam_db_row("SELECT * FROM space_posts WHERE id = ?", [$postId]);
+    $s = $p ? mam_space_get((int) $p['space_id']) : null;
+    if (!$p || !$s) throw new RuntimeException('not_found');
+    $uid = (int) $user['id'];
+    if ((int) $p['author_id'] !== $uid || !mam_space_role($s, $user)) throw new RuntimeException('forbidden');
+    if ($p['status'] === 'removed') throw new InvalidArgumentException('That was taken down.');
+    if ($p['reviewed_at'] !== null) throw new InvalidArgumentException('Marked work stays as it was marked.');
+    if ($s['status'] !== 'open') throw new InvalidArgumentException('This space is archived.');
+    $body = trim($body);
+    if (mb_strlen($body) > MAM_SPACE_BODY_MAX) throw new InvalidArgumentException('Keep a post under ' . MAM_SPACE_BODY_MAX . ' characters.');
+    if ($body === '' && !mam_space_post_media_ids($postId)) throw new InvalidArgumentException('Write something, or delete the post instead.');
+    $scr = mam_space_screen($body);
+    $upd = ['body' => $body !== '' ? $body : null, 'edited_at' => gmdate('Y-m-d H:i:s')];
+    if ($scr['hold'] !== null) { $upd['status'] = 'held'; $upd['hold_reason'] = $scr['hold']; }
+    mam_db_update('space_posts', $upd, ['id' => $postId]);
+    if ($scr['safeguarding']) mam_sg_auto($uid, 'post', $postId, 'wellbeing', 'Words in an edited class post were held for you to read.');
+    mam_audit('space_post_edited', 'space_post', $postId, ['held' => $scr['hold'] !== null]);
+    $status = $upd['status'] ?? (string) $p['status'];
+    return ['id' => $postId, 'status' => $status,
+            'note' => $scr['safeguarding'] ? mam_sg_help_text(true) : ($scr['hold'] !== null ? 'It is waiting for a teacher. ' . $scr['hold'] : 'Saved.')];
+}
+
+/** Pin or unpin a post. Staff only, a visible post only, and only a few at once — a wall of pins is no pin at all. */
+function mam_space_pin(int $postId, array $user, bool $on): void {
+    $p = mam_db_row("SELECT * FROM space_posts WHERE id = ?", [$postId]);
+    $s = $p ? mam_space_get((int) $p['space_id']) : null;
+    if (!$p || !$s) throw new RuntimeException('not_found');
+    if (!mam_space_is_staff(mam_space_role($s, $user))) throw new RuntimeException('forbidden');
+    if ($on) {
+        if ($p['status'] !== 'visible' || $p['audience'] !== 'class') throw new InvalidArgumentException('Only a post everybody can see can be pinned.');
+        $n = (int) (mam_db_row("SELECT COUNT(*) AS n FROM space_posts WHERE space_id = ? AND pinned_at IS NOT NULL AND id <> ?", [(int) $s['id'], $postId])['n'] ?? 0);
+        if ($n >= MAM_SPACE_PINS_MAX) throw new InvalidArgumentException('Unpin one first — a space keeps at most ' . MAM_SPACE_PINS_MAX . ' pinned.');
+        mam_db_update('space_posts', ['pinned_at' => gmdate('Y-m-d H:i:s'), 'pinned_by' => (int) $user['id']], ['id' => $postId]);
+    } else {
+        mam_db_update('space_posts', ['pinned_at' => null, 'pinned_by' => null], ['id' => $postId]);
+    }
+    mam_audit($on ? 'space_post_pinned' : 'space_post_unpinned', 'space_post', $postId, ['by' => (int) $user['id']]);
+}
+
+/* ─── @mentions ─────────────────────────────────────────────────────────── */
+
+/**
+ * Record who a post or comment names, and tell them — but only people in the
+ * space (a mention is not a way to reach somebody outside it), never the
+ * author, and only once the words are visible: a held item tells nobody until
+ * it is approved (mam_space_mentions_tell, from mam_space_moderate).
+ */
+function mam_space_mentions_record(array $s, array $author, int $postId, ?int $commentId, array $ids, bool $tellNow): int {
+    $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', $ids), static fn($i) => $i > 0))), 0, MAM_SPACE_MENTIONS_MAX);
+    if (!$ids) return 0;
+    $in = array_flip(array_map(static fn($m) => (int) $m['id'], mam_space_members($s)));
+    $n = 0;
+    foreach ($ids as $uid) {
+        if ($uid === (int) $author['id'] || !isset($in[$uid])) continue;
+        mam_db_insert('space_mentions', ['user_id' => $uid, 'by_id' => (int) $author['id'], 'post_id' => $postId, 'comment_id' => $commentId,
+            'created_at' => gmdate('Y-m-d H:i:s')]);
+        $n++;
+    }
+    if ($n && $tellNow) mam_space_mentions_tell($postId, $commentId);
+    return $n;
+}
+
+/** Tell everybody named in this post (or comment) who has not been told yet. */
+function mam_space_mentions_tell(int $postId, ?int $commentId): void {
+    $rows = mam_db_all("SELECT m.id, m.user_id, u.name AS by_name, s.title FROM space_mentions m
+                          JOIN space_posts p ON p.id = m.post_id JOIN class_spaces s ON s.id = p.space_id
+                          LEFT JOIN users u ON u.id = m.by_id
+                         WHERE m.post_id = ? AND " . ($commentId ? 'm.comment_id = ?' : 'm.comment_id IS NULL') . " AND m.told_at IS NULL",
+        $commentId ? [$postId, $commentId] : [$postId]);
+    foreach ($rows as $r) {
+        try { mam_notify((int) $r['user_id'], 'space', ($r['by_name'] ?: 'Somebody') . ' mentioned you in ' . $r['title'], 'Open the space to read it.', null); } catch (Throwable $e) {}
+        mam_db_update('space_mentions', ['told_at' => gmdate('Y-m-d H:i:s')], ['id' => (int) $r['id']]);
+    }
 }
 
 /** Does this student need media consent they do not have? Adults (age known) do not. */
@@ -473,6 +748,19 @@ function mam_space_feed(array $s, array $user, int $before = 0, int $limit = 20,
     if ($before > 0) { $where .= ' AND p.id < ?'; $args[] = $before; }
     if ($taskId > 0) { $where .= ' AND p.task_id = ?'; $args[] = $taskId; }
     if (!mam_space_is_staff($role)) $where .= " AND p.status <> 'removed'";
+    // Pinned posts lead the first page of the whole feed and are not repeated below it.
+    $pinned = [];
+    if ($taskId <= 0) {
+        if ($before <= 0) {
+            foreach (mam_db_all("SELECT p.*, u.name AS author_name, u.role AS author_role, t.title AS task_title
+                                   FROM space_posts p LEFT JOIN users u ON u.id = p.author_id LEFT JOIN space_tasks t ON t.id = p.task_id
+                                  WHERE p.space_id = ? AND p.pinned_at IS NOT NULL AND p.status = 'visible' ORDER BY p.pinned_at DESC LIMIT " . MAM_SPACE_PINS_MAX,
+                                 [(int) $s['id']]) as $p) {
+                if (mam_space_post_visible($p, $role, $uid, $kids)) $pinned[] = mam_space_post_view($p, $role, $uid, $kids);
+            }
+        }
+        $where .= " AND (p.pinned_at IS NULL OR p.status <> 'visible')";
+    }
     $rows = mam_db_all("SELECT p.*, u.name AS author_name, u.role AS author_role, t.title AS task_title
                           FROM space_posts p LEFT JOIN users u ON u.id = p.author_id LEFT JOIN space_tasks t ON t.id = p.task_id
                          WHERE $where ORDER BY p.id DESC LIMIT " . ($limit * 3), $args);
@@ -482,15 +770,55 @@ function mam_space_feed(array $s, array $user, int $before = 0, int $limit = 20,
         $out[] = mam_space_post_view($p, $role, $uid, $kids);
         if (count($out) >= $limit) break;
     }
-    return ['posts' => $out, 'more' => count($rows) >= $limit * 3 || count($out) >= $limit,
+    return ['posts' => array_merge($pinned, $out), 'more' => count($rows) >= $limit * 3 || count($out) >= $limit,
             'next' => $out ? (int) end($out)['id'] : 0];
+}
+
+/**
+ * The community home: the newest posts across every open space this person
+ * is in, each with the space it came from. Every post passes the same
+ * visibility check its own space's feed applies, with that space's role.
+ */
+function mam_space_home(array $user, int $before = 0, int $limit = 20): array {
+    $uid = (int) $user['id'];
+    $limit = max(1, min(50, $limit));
+    $ctx = [];
+    foreach (mam_space_list_for($user) as $sum) {
+        if ($sum['status'] !== 'open') continue;
+        $s = mam_space_get((int) $sum['id']);
+        $ctx[(int) $sum['id']] = ['s' => $s, 'role' => $sum['role'], 'title' => $sum['title'], 'visibility' => $sum['visibility'],
+            'kids' => $sum['role'] === 'guardian' ? mam_space_guardian_children($s, $uid) : []];
+    }
+    if (!$ctx) return ['posts' => [], 'more' => false, 'next' => 0];
+    $ids = array_keys($ctx);
+    $in = implode(',', array_fill(0, count($ids), '?'));
+    $args = $ids; $extra = '';
+    if ($before > 0) { $extra = ' AND p.id < ?'; $args[] = $before; }
+    $rows = mam_db_all("SELECT p.*, u.name AS author_name, u.role AS author_role, t.title AS task_title
+                          FROM space_posts p LEFT JOIN users u ON u.id = p.author_id LEFT JOIN space_tasks t ON t.id = p.task_id
+                         WHERE p.space_id IN ($in) AND p.status <> 'removed'$extra ORDER BY p.id DESC LIMIT " . ($limit * 3), $args);
+    $out = [];
+    foreach ($rows as $p) {
+        $c = $ctx[(int) $p['space_id']];
+        if (!mam_space_post_visible($p, $c['role'], $uid, $c['kids'])) continue;
+        $v = mam_space_post_view($p, $c['role'], $uid, $c['kids']);
+        $v['space'] = ['id' => (int) $p['space_id'], 'title' => $c['title'], 'visibility' => $c['visibility'], 'role' => $c['role']];
+        $out[] = $v;
+        if (count($out) >= $limit) break;
+    }
+    return ['posts' => $out, 'more' => count($rows) >= $limit * 3 || count($out) >= $limit, 'next' => $out ? (int) end($out)['id'] : 0];
 }
 
 function mam_space_post_view(array $p, string $role, int $uid, array $kids): array {
     $pid = (int) $p['id'];
     $author = (int) ($p['author_id'] ?? 0);
     $mayMark = mam_space_is_staff($role) || $author === $uid || in_array($author, $kids, true);
-    $media = $p['media_id'] ? mam_media_public_view(mam_db_row("SELECT * FROM media_objects WHERE id = ?", [(int) $p['media_id']])) : null;
+    $files = [];
+    foreach (mam_space_post_media_ids($pid) as $mid) {
+        $v = mam_media_public_view(mam_db_row("SELECT * FROM media_objects WHERE id = ?", [$mid]));
+        if ($v) $files[] = $v;
+    }
+    $media = $files[0] ?? null;
     $reactions = [];
     foreach (mam_db_all("SELECT kind, COUNT(*) AS n, SUM(CASE WHEN user_id = ? THEN 1 ELSE 0 END) AS mine FROM space_reactions WHERE post_id = ? GROUP BY kind", [$uid, $pid]) as $r) {
         $reactions[(string) $r['kind']] = ['n' => (int) $r['n'], 'mine' => (int) $r['mine'] > 0];
@@ -504,6 +832,7 @@ function mam_space_post_view(array $p, string $role, int $uid, array $kids): arr
         $comments[] = ['id' => (int) $c['id'], 'body' => (string) $c['body'], 'at_sec' => $c['at_sec'] !== null ? (float) $c['at_sec'] : null,
             'author' => (string) ($c['author_name'] ?? 'Somebody'), 'author_is_staff' => in_array($c['author_role'], ['instructor', 'admin'], true),
             'mine' => $ownC, 'status' => (string) $c['status'], 'hold_reason' => mam_space_is_staff($role) || $ownC ? $c['hold_reason'] : null,
+            'parent_id' => !empty($c['parent_id']) ? (int) $c['parent_id'] : null, 'edited_at' => $c['edited_at'] ?? null,
             'created_at' => (string) $c['created_at']];
     }
     return ['id' => $pid, 'kind' => (string) $p['kind'], 'body' => (string) ($p['body'] ?? ''),
@@ -512,7 +841,9 @@ function mam_space_post_view(array $p, string $role, int $uid, array $kids): arr
         'mine' => $author === $uid, 'task_id' => $p['task_id'] ? (int) $p['task_id'] : null, 'task_title' => $p['task_title'],
         'audience' => (string) $p['audience'], 'status' => (string) $p['status'],
         'hold_reason' => $p['status'] !== 'visible' && $mayMark ? (string) ($p['hold_reason'] ?? '') : null,
-        'media' => $media, 'reactions' => $reactions, 'comments' => $comments,
+        'media' => $media, 'attachments' => $files, 'reactions' => $reactions, 'comments' => $comments,
+        'pinned' => !empty($p['pinned_at']) && $p['status'] === 'visible',
+        'can_edit' => $author === $uid && $p['status'] !== 'removed' && $p['reviewed_at'] === null && $role !== 'guardian',
         'reviewed' => $p['reviewed_at'] !== null,
         'score' => $mayMark && $p['score'] !== null ? (int) $p['score'] : null,
         'max_score' => $mayMark && $p['max_score'] !== null ? (int) $p['max_score'] : null,
@@ -522,7 +853,8 @@ function mam_space_post_view(array $p, string $role, int $uid, array $kids): arr
 
 /** Read one post (the media proxy uses it to decide who may play a file). */
 function mam_space_post_can_view_media(int $mediaId, array $user): bool {
-    $p = mam_db_row("SELECT * FROM space_posts WHERE media_id = ? ORDER BY id DESC", [$mediaId]);
+    $p = mam_db_row("SELECT p.* FROM space_post_media pm JOIN space_posts p ON p.id = pm.post_id WHERE pm.media_id = ? ORDER BY p.id DESC", [$mediaId])
+      ?: mam_db_row("SELECT * FROM space_posts WHERE media_id = ? ORDER BY id DESC", [$mediaId]);
     if (!$p) return false;
     $s = mam_space_get((int) $p['space_id']);
     $role = $s ? mam_space_role($s, $user) : null;
@@ -546,7 +878,7 @@ function mam_space_post_remove(int $postId, array $user, string $note = ''): voi
 
 /* ─── Comments, reactions, reports ──────────────────────────────────────── */
 
-function mam_space_comment(int $postId, array $user, string $body, ?float $atSec = null): array {
+function mam_space_comment(int $postId, array $user, string $body, ?float $atSec = null, int $parentId = 0, array $mentions = []): array {
     $p = mam_db_row("SELECT * FROM space_posts WHERE id = ?", [$postId]);
     $s = $p ? mam_space_get((int) $p['space_id']) : null;
     if (!$p || !$s) throw new RuntimeException('not_found');
@@ -561,15 +893,27 @@ function mam_space_comment(int $postId, array $user, string $body, ?float $atSec
     $body = trim($body);
     if ($body === '') throw new InvalidArgumentException('Write a comment.');
     if (mb_strlen($body) > MAM_SPACE_COMMENT_MAX) throw new InvalidArgumentException('Keep a comment under ' . MAM_SPACE_COMMENT_MAX . ' characters.');
+    // One level of replies: a reply to a reply hangs under the comment it answers.
+    $parent = null;
+    if ($parentId > 0) {
+        $parent = mam_db_row("SELECT * FROM space_comments WHERE id = ? AND post_id = ?", [$parentId, $postId]);
+        if (!$parent || $parent['status'] !== 'visible') throw new InvalidArgumentException('That comment cannot be replied to.');
+        if (!empty($parent['parent_id'])) $parent = mam_db_row("SELECT * FROM space_comments WHERE id = ?", [(int) $parent['parent_id']]) ?: $parent;
+    }
     $scr = mam_space_screen($body);
     $status = $scr['hold'] !== null ? 'held' : 'visible';
     $id = (int) mam_db_insert('space_comments', ['post_id' => $postId, 'author_id' => $uid, 'body' => $body,
         'at_sec' => $atSec !== null && $atSec >= 0 ? round($atSec, 2) : null, 'status' => $status, 'hold_reason' => $scr['hold'],
-        'created_at' => gmdate('Y-m-d H:i:s')]);
+        'parent_id' => $parent ? (int) $parent['id'] : null, 'created_at' => gmdate('Y-m-d H:i:s')]);
     if ($scr['safeguarding']) mam_sg_auto($uid, 'comment', $id, 'wellbeing', 'Words in a class comment were held for you to read.');
+    $who = $staff ? 'Your teacher' : (($s['visibility'] ?? '') === 'academy' ? 'Somebody' : 'A classmate');
     if ($status === 'visible' && (int) $p['author_id'] !== $uid && $p['author_id']) {
-        try { mam_notify((int) $p['author_id'], 'space', ($staff ? 'Your teacher' : 'A classmate') . ' commented on your post', mb_substr($body, 0, 140), null); } catch (Throwable $e) {}
+        try { mam_notify((int) $p['author_id'], 'space', $who . ' commented on your post', mb_substr($body, 0, 140), null); } catch (Throwable $e) {}
     }
+    if ($status === 'visible' && $parent && (int) $parent['author_id'] !== $uid && (int) $parent['author_id'] !== (int) $p['author_id'] && $parent['author_id']) {
+        try { mam_notify((int) $parent['author_id'], 'space', $who . ' replied to you', mb_substr($body, 0, 140), null); } catch (Throwable $e) {}
+    }
+    mam_space_mentions_record($s, $user, $postId, $id, $mentions, $status === 'visible' && $p['audience'] === 'class');
     return ['id' => $id, 'status' => $status, 'note' => $scr['safeguarding'] ? mam_sg_help_text(true) : ($status === 'held' ? 'It is waiting for a teacher. ' . $scr['hold'] : '')];
 }
 
@@ -653,7 +997,45 @@ function mam_space_moderate(array $user, string $type, int $id, string $decision
         try { mam_notify((int) $row['author_id'], 'space', $decision === 'approve' ? 'Your post is up' : 'Your post was taken down',
             $decision === 'approve' ? 'Your class can see it now.' : (trim($note) !== '' ? mb_substr(trim($note), 0, 200) : 'Ask your teacher why.'), null); } catch (Throwable $e) {}
     }
+    if ($decision === 'approve' && $p['audience'] === 'class' && ($type === 'comment' || $p['status'] === 'held' || $row['status'] === 'held')) {
+        mam_space_mentions_tell((int) $p['id'], $type === 'comment' ? $id : null);
+    }
     mam_audit('space_moderated', $type === 'comment' ? 'space_comment' : 'space_post', $id, ['decision' => $decision, 'by' => (int) $user['id']]);
+}
+
+/** An author edits their own comment; the words are screened again. */
+function mam_space_comment_edit(int $commentId, array $user, string $body): array {
+    $c = mam_db_row("SELECT * FROM space_comments WHERE id = ?", [$commentId]);
+    $p = $c ? mam_db_row("SELECT * FROM space_posts WHERE id = ?", [(int) $c['post_id']]) : null;
+    $s = $p ? mam_space_get((int) $p['space_id']) : null;
+    if (!$c || !$s) throw new RuntimeException('not_found');
+    $uid = (int) $user['id'];
+    if ((int) $c['author_id'] !== $uid || !mam_space_role($s, $user)) throw new RuntimeException('forbidden');
+    if ($c['status'] === 'removed') throw new InvalidArgumentException('That was taken down.');
+    if ($s['status'] !== 'open') throw new InvalidArgumentException('This space is archived.');
+    $body = trim($body);
+    if ($body === '') throw new InvalidArgumentException('Write a comment, or delete it instead.');
+    if (mb_strlen($body) > MAM_SPACE_COMMENT_MAX) throw new InvalidArgumentException('Keep a comment under ' . MAM_SPACE_COMMENT_MAX . ' characters.');
+    $scr = mam_space_screen($body);
+    $upd = ['body' => $body, 'edited_at' => gmdate('Y-m-d H:i:s')];
+    if ($scr['hold'] !== null) { $upd['status'] = 'held'; $upd['hold_reason'] = $scr['hold']; }
+    mam_db_update('space_comments', $upd, ['id' => $commentId]);
+    if ($scr['safeguarding']) mam_sg_auto($uid, 'comment', $commentId, 'wellbeing', 'Words in an edited class comment were held for you to read.');
+    mam_audit('space_comment_edited', 'space_comment', $commentId, ['held' => $scr['hold'] !== null]);
+    return ['id' => $commentId, 'status' => $upd['status'] ?? (string) $c['status'],
+            'note' => $scr['safeguarding'] ? mam_sg_help_text(true) : ($scr['hold'] !== null ? 'It is waiting for a teacher. ' . $scr['hold'] : 'Saved.')];
+}
+
+/** The author deletes their own comment, or staff take one down. It stays, hidden, for the record. */
+function mam_space_comment_remove(int $commentId, array $user, string $note = ''): void {
+    $c = mam_db_row("SELECT * FROM space_comments WHERE id = ?", [$commentId]);
+    $p = $c ? mam_db_row("SELECT * FROM space_posts WHERE id = ?", [(int) $c['post_id']]) : null;
+    $s = $p ? mam_space_get((int) $p['space_id']) : null;
+    if (!$c || !$s) throw new RuntimeException('not_found');
+    $own = (int) $c['author_id'] === (int) $user['id'];
+    if (!$own && !mam_space_is_staff(mam_space_role($s, $user))) throw new RuntimeException('forbidden');
+    mam_db_update('space_comments', ['status' => 'removed', 'hold_reason' => $own ? 'Deleted by its author.' : (mb_substr(trim($note), 0, 200) ?: 'Removed by a teacher.')], ['id' => $commentId]);
+    mam_audit('space_comment_removed', 'space_comment', $commentId, ['by' => (int) $user['id'], 'own' => $own]);
 }
 
 /** Mark a submission: a score out of the task's points, and words. Teachers of the space only. */
@@ -701,7 +1083,20 @@ function mam_space_queue(array $user): array {
                             FROM space_posts p JOIN class_spaces s ON s.id = p.space_id LEFT JOIN space_tasks t ON t.id = p.task_id LEFT JOIN users u ON u.id = p.author_id
                            WHERE p.space_id IN ($in) AND p.kind = 'submission' AND p.status <> 'removed' AND p.reviewed_at IS NULL
                            ORDER BY p.created_at LIMIT 100", $ids);
-    return ['held' => $held, 'to_mark' => $toMark];
+    // The post is resolved FIRST (a comment's report through its comment). Joining class_spaces on a
+    // COALESCE of two LEFT-joined posts returned no rows at all on SQLite — measured, not assumed.
+    $reports = mam_db_all("SELECT r.id, r.reason, r.note, r.created_at, r.post_id, r.comment_id, u.name AS reporter,
+                                  p.space_id AS space_id, s.title AS space_title,
+                                  CASE WHEN r.comment_id IS NOT NULL THEN c.body ELSE p.body END AS body,
+                                  CASE WHEN r.comment_id IS NOT NULL THEN c.status ELSE p.status END AS item_status
+                             FROM space_reports r
+                             LEFT JOIN space_comments c ON c.id = r.comment_id
+                             JOIN space_posts p ON p.id = COALESCE(r.post_id, c.post_id)
+                             JOIN class_spaces s ON s.id = p.space_id
+                             LEFT JOIN users u ON u.id = r.reporter_id
+                            WHERE r.status = 'open' AND p.space_id IN ($in)
+                            ORDER BY r.id LIMIT 100", $ids);
+    return ['held' => $held, 'to_mark' => $toMark, 'reports' => $reports];
 }
 
 /* ─── Space marks in the rest of the system (classes audit §3.10) ────────── */
@@ -760,8 +1155,54 @@ function mam_space_notify_class(array $s, string $title, ?string $body, int $exc
 }
 
 function mam_space_notify_teachers(array $s, string $title, ?string $body, int $postId): void {
-    foreach (mam_space_members($s) as $m) {
-        if ($m['role'] !== 'teacher') continue;
-        try { mam_notify($m['id'], 'space', $title, $body, null); } catch (Throwable $e) {}
+    foreach (mam_space_moderator_ids($s) as $id) {
+        try { mam_notify($id, 'space', $title, $body, null); } catch (Throwable $e) {}
     }
+}
+
+/* ─── My work ───────────────────────────────────────────────────────────── */
+
+/**
+ * A student's own files: everything they have uploaded to share, newest first,
+ * with where each one went and what staff said about it — including the
+ * comments pinned to a moment in a video. Their own, so marks show.
+ */
+function mam_space_my_work(array $user, int $limit = 60): array {
+    $uid = (int) $user['id'];
+    $out = [];
+    foreach (mam_db_all("SELECT * FROM media_objects WHERE owner_id = ? AND purpose = 'community' AND status = 'uploaded' ORDER BY id DESC LIMIT " . max(1, min(200, $limit)), [$uid]) as $m) {
+        $view = mam_media_public_view($m);
+        if (!$view) continue;
+        $uses = [];
+        $posts = mam_db_all("SELECT DISTINCT p.*, s.title AS space_title, t.title AS task_title FROM space_posts p
+                               JOIN class_spaces s ON s.id = p.space_id LEFT JOIN space_tasks t ON t.id = p.task_id
+                               LEFT JOIN space_post_media pm ON pm.post_id = p.id
+                              WHERE p.author_id = ? AND (pm.media_id = ? OR p.media_id = ?) ORDER BY p.id DESC", [$uid, (int) $m['id'], (int) $m['id']]);
+        foreach ($posts as $p) {
+            $feedback = [];
+            foreach (mam_db_all("SELECT c.body, c.at_sec, c.created_at, u.name FROM space_comments c JOIN users u ON u.id = c.author_id
+                                  WHERE c.post_id = ? AND c.status = 'visible'
+                                    AND (u.role IN ('instructor','admin') OR EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role IN ('instructor','admin')))
+                                  ORDER BY CASE WHEN c.at_sec IS NULL THEN 1 ELSE 0 END, c.at_sec, c.id", [(int) $p['id']]) as $c) {
+                $feedback[] = ['body' => (string) $c['body'], 'at_sec' => $c['at_sec'] !== null ? (float) $c['at_sec'] : null,
+                               'by' => (string) $c['name'], 'created_at' => (string) $c['created_at']];
+            }
+            $uses[] = ['post_id' => (int) $p['id'], 'space_id' => (int) $p['space_id'], 'space' => (string) $p['space_title'],
+                'kind' => (string) $p['kind'], 'task' => $p['task_title'], 'status' => (string) $p['status'],
+                'reviewed' => $p['reviewed_at'] !== null, 'score' => $p['score'] !== null ? (int) $p['score'] : null,
+                'max' => $p['max_score'] !== null ? (int) $p['max_score'] : null, 'mark_note' => $p['feedback'], 'feedback' => $feedback];
+        }
+        $out[] = $view + ['name' => (string) ($m['original_name'] ?? ''), 'created_at' => (string) $m['created_at'],
+            'uses' => $uses, 'can_delete' => !$m['scope_type']];
+    }
+    return $out;
+}
+
+/** Delete a file from My work. Only one nobody has been shown yet — a file on a post is on the record. */
+function mam_space_work_delete(array $user, int $mediaId): void {
+    $m = mam_db_row("SELECT * FROM media_objects WHERE id = ? AND owner_id = ? AND purpose = 'community'", [$mediaId, (int) $user['id']]);
+    if (!$m || $m['status'] === 'deleted') throw new RuntimeException('not_found');
+    if ($m['scope_type']) throw new InvalidArgumentException('That file is on a post. Delete the post, or ask your teacher.');
+    if (!mam_media_delete($mediaId)) throw new RuntimeException('failed');
+    mam_audit('media_deleted_by_owner', 'media_object', $mediaId, []);
 }

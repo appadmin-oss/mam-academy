@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 119;
+const MAM_SCHEMA_TARGET = 120;
 
 /**
  * Open (and cache) the PDO connection.
@@ -4880,6 +4880,77 @@ function mam_db_migrate(PDO $db): void {
               UNIQUE (batch_id, admission_id)
             );
             CREATE INDEX IF NOT EXISTS idx_adm_relitem_adm ON admission_release_items(admission_id, outcome);
+        ",
+        /* v120 — the community (api/modules/community/lib/spaces.php). Academy-wide spaces join
+         * class and private ones, so `class_spaces.visibility` widens to admit
+         * 'academy' — a CHECK changes only by a rebuild, run @no-tx with
+         * foreign_keys OFF so dropping the old table does not cascade-delete
+         * every member, post and task. Alongside it: who may start a thread in
+         * a space (`who_posts`), a key for the starter spaces so seeding is
+         * idempotent, pinned posts, one-level replies and edits on comments,
+         * several files on one post, a read marker per person per space, and
+         * the @mentions that told somebody they were named. */
+        120 => "/* @no-tx */
+            PRAGMA foreign_keys=OFF;
+
+            CREATE TABLE class_spaces_new (
+              id           INTEGER PRIMARY KEY AUTOINCREMENT,
+              cohort_id    INTEGER UNIQUE REFERENCES cohorts(id) ON DELETE SET NULL,
+              title        TEXT NOT NULL,
+              about        TEXT,
+              visibility   TEXT NOT NULL DEFAULT 'class',
+              review_media INTEGER NOT NULL DEFAULT 1,
+              students_comment INTEGER NOT NULL DEFAULT 1,
+              status       TEXT NOT NULL DEFAULT 'open',
+              created_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+              updated_at   TEXT,
+              who_posts    TEXT NOT NULL DEFAULT 'everyone',
+              seed_key     TEXT UNIQUE,
+              CHECK(visibility IN ('class','private','academy')),
+              CHECK(review_media IN (0,1)),
+              CHECK(students_comment IN (0,1)),
+              CHECK(status IN ('open','archived')),
+              CHECK(who_posts IN ('everyone','staff'))
+            );
+            INSERT INTO class_spaces_new (id, cohort_id, title, about, visibility, review_media, students_comment, status, created_by, created_at, updated_at)
+              SELECT id, cohort_id, title, about, visibility, review_media, students_comment, status, created_by, created_at, updated_at FROM class_spaces;
+            DROP TABLE class_spaces;
+            ALTER TABLE class_spaces_new RENAME TO class_spaces;
+
+            ALTER TABLE space_posts ADD COLUMN pinned_at TEXT;
+            ALTER TABLE space_posts ADD COLUMN pinned_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+            ALTER TABLE space_comments ADD COLUMN parent_id INTEGER REFERENCES space_comments(id) ON DELETE CASCADE;
+            ALTER TABLE space_comments ADD COLUMN edited_at TEXT;
+            CREATE INDEX IF NOT EXISTS idx_sc_parent ON space_comments(parent_id);
+
+            CREATE TABLE IF NOT EXISTS space_post_media (
+              post_id  INTEGER NOT NULL REFERENCES space_posts(id) ON DELETE CASCADE,
+              media_id INTEGER NOT NULL REFERENCES media_objects(id) ON DELETE CASCADE,
+              position INTEGER NOT NULL DEFAULT 0,
+              PRIMARY KEY (post_id, media_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_spmedia_media ON space_post_media(media_id);
+            CREATE TABLE IF NOT EXISTS space_reads (
+              user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              space_id     INTEGER NOT NULL REFERENCES class_spaces(id) ON DELETE CASCADE,
+              last_post_id INTEGER NOT NULL DEFAULT 0,
+              seen_at      TEXT NOT NULL,
+              PRIMARY KEY (user_id, space_id)
+            );
+            CREATE TABLE IF NOT EXISTS space_mentions (
+              id         INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              by_id      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              post_id    INTEGER NOT NULL REFERENCES space_posts(id) ON DELETE CASCADE,
+              comment_id INTEGER REFERENCES space_comments(id) ON DELETE CASCADE,
+              told_at    TEXT,
+              created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_smention_user ON space_mentions(user_id, id);
+            CREATE INDEX IF NOT EXISTS idx_smention_post ON space_mentions(post_id);
+
+            PRAGMA foreign_keys=ON;
         ",
     ];
 

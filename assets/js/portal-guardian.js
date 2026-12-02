@@ -1326,7 +1326,7 @@
     dashboard: 'Home', children: 'Children', reports: 'Reports', finance: 'Fees',
     consents: 'Consents', messages: 'Messages', makeup: 'Make-up lessons',
     bursary: 'Bursary', timetable: 'Timetable', safeguarding: 'Safeguarding',
-    complaints: 'Complaints', a11y: 'Display & access', space: 'Class', concern: 'Tell the safeguarding officer', growth: 'Growth'
+    complaints: 'Complaints', a11y: 'Display & access', space: 'Community', concern: 'Tell the safeguarding officer', growth: 'Growth'
   };
   /* Which bottom-bar tab owns each destination, so a More-sheet screen does not
      leave every tab looking inactive. */

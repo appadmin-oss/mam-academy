@@ -281,6 +281,10 @@ function mam_console_nav(): array {
         ['key' => 'governance', 'label' => 'Governance', 'icon' => 'fa-scale-balanced', 'sections' => [
             ['key' => 'governance',     'label' => 'Audit trail',            'cap' => null],
             ['key' => 'safeguarding',   'label' => 'Safeguarding',           'cap' => 'safeguarding'],
+            /* The community's moderation desk: held posts, reports, the academy-wide spaces.
+               Beside Safeguarding because both decide what children are shown and said to;
+               Students & families is at the six-section limit. */
+            ['key' => 'community',      'label' => 'Community',              'cap' => 'media'],
             ['key' => 'dataprotection', 'label' => 'Data protection',        'cap' => 'users'],
             ['key' => 'system',         'label' => 'System health',          'cap' => 'settings'],
             ['key' => 'settings',       'label' => 'Settings & vocabulary',  'cap' => 'settings'],
@@ -346,6 +350,9 @@ function mam_console_badges(): array {
         [mam_session_now()]);
     $b['charges'] = mam_console_int('badge.charges',
         "SELECT COUNT(*) FROM accountability_charges WHERE status IN ('waiver_requested','disputed')");
+    $b['community'] = mam_console_int('badge.community',
+        "SELECT (SELECT COUNT(*) FROM space_posts p JOIN class_spaces s ON s.id = p.space_id WHERE p.status = 'held' AND s.visibility = 'academy')
+              + (SELECT COUNT(*) FROM space_reports r WHERE r.status = 'open')");
     $b['support'] = mam_console_int('badge.support',
         "SELECT COUNT(*) FROM support_tickets WHERE status IN ('open','pending','in_progress')");
     $b['deductions'] = mam_console_int('badge.deductions',
@@ -2923,6 +2930,32 @@ function mam_console_safeguarding(array $q = []): array {
         ],
         'officer' => mam_console_try('sg.dso', fn() => mam_vetting_dso(), null),
         'categories' => MAM_SG_CATEGORIES,
+    ];
+}
+
+/**
+ * The community moderation desk (spaces.php, v109). The queue is read AS this
+ * admin through the same function a teacher's "Waiting for you" uses, so the
+ * console cannot show an item the library would not let an admin decide.
+ */
+function mam_console_community(): array {
+    $me = mam_current_user() ?: (function_exists('mam_admin_actor') ? mam_admin_actor() : null);
+    $queue = $me ? mam_console_try('cm.queue', fn() => mam_space_queue($me), ['held' => [], 'reports' => [], 'to_mark' => []])
+                 : ['held' => [], 'reports' => [], 'to_mark' => []];
+    $academy = mam_console_rows('cm.academy', "SELECT s.id, s.title, s.about, s.who_posts, s.status, s.seed_key, s.created_at,
+            (SELECT COUNT(*) FROM space_posts p WHERE p.space_id = s.id AND p.status = 'visible') AS posts,
+            (SELECT MAX(p.created_at) FROM space_posts p WHERE p.space_id = s.id) AS last_post
+        FROM class_spaces s WHERE s.visibility = 'academy' ORDER BY s.status, s.title");
+    $seeded = array_filter(array_column($academy, 'seed_key'));
+    return [
+        'held' => $queue['held'] ?? [], 'reports' => $queue['reports'] ?? [], 'academy' => $academy,
+        'starters_missing' => count(array_diff(array_keys(MAM_SPACE_STARTERS), $seeded)),
+        'counts' => [
+            'held' => count($queue['held'] ?? []),
+            'reports' => count($queue['reports'] ?? []),
+            'spaces' => mam_console_int('cm.spaces', "SELECT COUNT(*) FROM class_spaces WHERE status = 'open'"),
+            'posts_7d' => mam_console_int('cm.posts', "SELECT COUNT(*) FROM space_posts WHERE created_at >= ?", [gmdate('Y-m-d H:i:s', time() - 7 * 86400)]),
+        ],
     ];
 }
 

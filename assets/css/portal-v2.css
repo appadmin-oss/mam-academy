@@ -338,7 +338,7 @@
    bare outline button (the student's "Prepare", every lesson control) drew at
    the browser's 13px default with no padding. MEASURED in the lessons pass.
    `.p-action.p-outline` is declared later and still wins for an action. */
-[data-portal="v2"] button.p-ghost, [data-portal="v2"] a.p-ghost,
+[data-portal="v2"] button.p-ghost, [data-portal="v2"] a.p-ghost, [data-portal="v2"] label.p-ghost,
 [data-portal="v2"] button.p-outline, [data-portal="v2"] a.p-outline,
 [data-portal="v2"] button.p-primary, [data-portal="v2"] a.p-primary {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -347,7 +347,7 @@
   font: 600 13px var(--font-ui); font-family: var(--font-ui);
   cursor: pointer; text-decoration: none;
 }
-[data-portal="v2"] button.p-ghost, [data-portal="v2"] a.p-ghost {
+[data-portal="v2"] button.p-ghost, [data-portal="v2"] a.p-ghost, [data-portal="v2"] label.p-ghost {
   background: var(--sunken); color: var(--text);
 }
 [data-portal="v2"] button.p-ghost i, [data-portal="v2"] a.p-ghost i { font-size: 12px; color: var(--text-3); }
@@ -1828,7 +1828,7 @@
 
   /* 34px is the DESKTOP control height §1 names ("Desktop controls ≥24px, 34px
      used here"). It applies here and at no narrower width. */
-  [data-portal="v2"] button.p-ghost, [data-portal="v2"] a.p-ghost,
+  [data-portal="v2"] button.p-ghost, [data-portal="v2"] a.p-ghost, [data-portal="v2"] label.p-ghost,
   [data-portal="v2"] button.p-primary, [data-portal="v2"] a.p-primary,
   [data-portal="v2"] .p-seg button {
     min-height: 34px; padding: 0 13px; font-size: 13px;
@@ -1971,6 +1971,38 @@
 [data-portal="v2"] .sp-people { list-style: none; margin: 8px 0; padding: 0; }
 [data-portal="v2"] .sp-people li { display: flex; gap: 8px; align-items: center; min-height: 40px; border-top: 1px solid var(--rule); }
 [data-portal="v2"] button.sp-tell { align-self: flex-start; }
+
+/* ── The community (v109): tabs, the new-in-a-space strip, files, replies, mentions ── */
+[data-portal="v2"] .sp-tabs { margin: 4px 0 14px; }
+[data-portal="v2"] .sp-strip { display: flex; gap: 8px; flex-wrap: wrap; }
+[data-portal="v2"] .sp-strip .p-chip { min-height: 36px; border: 0; cursor: pointer; font: 600 13px var(--font-ui); }
+[data-portal="v2"] button.sp-from { align-self: flex-start; font-size: 13px; }
+[data-portal="v2"] .sp-post.is-pinned { border-color: var(--accent); }
+[data-portal="v2"] .sp-attach { display: grid; gap: 8px; }
+[data-portal="v2"] .sp-attach.is-many { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+/* A reply is indented and tinted — never a bar down one side (DESIGN.md bans). */
+[data-portal="v2"] .sp-reply { margin-left: 22px; padding: 8px 12px; border-top: 0; background: var(--sunken); border-radius: var(--radius-control-sm); }
+[data-portal="v2"] .sp-cacts { display: inline-flex; gap: 10px; flex-wrap: wrap; margin-left: 6px; }
+[data-portal="v2"] .sp-drop { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-control); background: transparent; }
+[data-portal="v2"] .sp-drop.is-over { border-color: var(--accent); background: var(--sunken); }
+[data-portal="v2"] .sp-filebtns { display: flex; gap: 8px; flex-wrap: wrap; }
+[data-portal="v2"] label.sp-pick { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; }
+[data-portal="v2"] label.sp-pick:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+[data-portal="v2"] .sp-rec { display: flex; flex-direction: column; gap: 8px; }
+[data-portal="v2"] .sp-rec[hidden] { display: none; }
+[data-portal="v2"] .sp-rectime { font-variant-numeric: tabular-nums; }
+[data-portal="v2"] .sp-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+[data-portal="v2"] .sp-file { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--rule); }
+[data-portal="v2"] .sp-file progress { flex: 1 1 140px; height: 8px; accent-color: var(--accent); }
+[data-portal="v2"] .sp-mentionable { position: relative; }
+[data-portal="v2"] .sp-commentform { position: relative; }
+[data-portal="v2"] .sp-mentionbox { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 4px; list-style: none;
+  background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-control); box-shadow: 0 6px 18px rgba(24,32,44,0.14); }
+[data-portal="v2"] .sp-mentionbox li { min-height: 40px; display: flex; gap: 8px; align-items: center; padding: 6px 10px; cursor: pointer; border-radius: var(--radius-control-sm); }
+[data-portal="v2"] .sp-mentionbox li[aria-selected="true"], [data-portal="v2"] .sp-mentionbox li:hover { background: var(--sunken); }
+[data-portal="v2"] .sp-work { display: flex; flex-direction: column; gap: 8px; }
+[data-portal="v2"] .sp-use { border-top: 1px solid var(--rule); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 
 /* ── The online class page (portal/live.html, live-class.js) ── */
 [data-portal="v2"].lv-app, [data-portal="v2"] .lv-app { background: var(--bg); }

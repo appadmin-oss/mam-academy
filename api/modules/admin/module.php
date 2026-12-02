@@ -13,7 +13,7 @@ declare(strict_types=1);
 
 return [
     'name'    => 'admin',
-    'depends' => ['academics', 'admissions', 'comms', 'finance', 'identity', 'integrations', 'kernel', 'learning', 'live', 'safeguarding'],
+    'depends' => ['academics', 'admissions', 'comms', 'finance', 'identity', 'integrations', 'kernel', 'learning', 'community', 'live', 'safeguarding'],
     'libs'    => [
         'console',
         'console-phone',
