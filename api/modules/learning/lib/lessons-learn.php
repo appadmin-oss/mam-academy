@@ -321,7 +321,30 @@ function mam_lesson_tier(int $studentId, int $courseId): array {
     ][$tier];
     return ['tier' => $tier, 'name' => MAM_LESSON_TIERS[$tier] ?? 'Not started', 'pct' => $pct, 'done' => $doneOwn, 'total' => count($own),
         'exams_passed' => $passed, 'exam_avg' => $avg !== null ? (int) round($avg) : null, 'trial_best' => $trialBest !== null ? (int) round($trialBest) : null,
-        'next' => $next, 'trial_open' => $tier >= 5];
+        'next' => $next, 'trial_open' => $tier >= 5, 'to_next' => mam_lesson_tier_to_next($tier, $doneOwn, count($own), $passed)];
+}
+
+/**
+ * How far to the next tier, in COUNTS (the goal-gradient effect: "3 more
+ * lessons" pulls where "finish half" does not). Uses exactly the thresholds
+ * mam_lesson_tier() applies, so it can never promise a tier the rule would
+ * not give. Only countable conditions are counted; an exam AVERAGE is a
+ * quality bar, not a count, and stays in the sentence. `almost` is true only
+ * when one or two countable things are left and nothing uncountable is.
+ */
+function mam_lesson_tier_to_next(int $tier, int $done, int $total, int $passed): ?array {
+    if ($tier >= 6) return null;
+    if ($tier === 0) return ['name' => MAM_LESSON_TIERS[1], 'lessons' => null, 'exams' => null, 'avg_bar' => false, 'almost' => false, 'pct' => 0];
+    $th = [1 => 25, 2 => 50, 3 => 75, 4 => 100][$tier] ?? null;
+    $lessons = $th !== null && $total > 0 ? max(0, (int) ceil($th * $total / 100) - $done) : null;
+    $exams = $tier === 2 ? max(0, 2 - $passed) : null;
+    $avgBar = in_array($tier, [3, 4], true);           // an average, not a count
+    if ($tier === 5) return ['name' => MAM_LESSON_TIERS[6], 'lessons' => null, 'exams' => null, 'avg_bar' => false, 'almost' => false, 'pct' => 100];
+    $left = (int) $lessons + (int) $exams;
+    $needLessons = $th !== null && $total > 0 ? (int) ceil($th * $total / 100) : 0;
+    return ['name' => MAM_LESSON_TIERS[$tier + 1], 'lessons' => $lessons, 'exams' => $exams, 'avg_bar' => $avgBar,
+            'almost' => !$avgBar && $left >= 1 && $left <= 2,
+            'pct' => $needLessons > 0 ? (int) min(100, floor($done * 100 / $needLessons)) : 0];
 }
 
 /** Issue a certificate once (same student, kind and title), with a public reference. Returns the reference. */

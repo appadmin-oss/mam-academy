@@ -61,6 +61,18 @@
  */
 declare(strict_types=1);
 
+/**
+ * Split a balance (minor units) into n instalments: equal whole parts, the
+ * remainder on the FIRST. The one rule both the plan and its preview use.
+ */
+function mam_fee_plan_split(int $balance, int $n): array {
+    $n = max(1, $n);
+    $each = intdiv($balance, $n);
+    $out = array_fill(0, $n, $each);
+    $out[0] += $balance - $each * $n;
+    return $out;
+}
+
 /** Settings this file reads, with the shipped defaults the academy can change. */
 const MAM_FEE_SIBLING_PCT_DEFAULT   = 10.0;   // per cent off the post-aid balance
 const MAM_FEE_SIBLING_CAP_DEFAULT   = 60.0;   // in MAJOR units of the invoice currency
@@ -750,6 +762,18 @@ function mam_fee_invoice_get(int $invoiceId): ?array {
         'frozen_rate_label' => $frozen ? '₦' . number_format((int) round($frozen)) . ' to $1' : null,
         'charge'       => $charge,
         'plan'         => mam_fee_plan_for($invoiceId),
+        /* The honest contrast: what the aid and discounts took off the gross, in
+           the invoice's own currency (never a converted sum), and what has been
+           paid already. Null when there is nothing to say. */
+        'reduced_by'   => (int) $inv['gross_minor'] > $total ? mam_fee_display((int) $inv['gross_minor'] - $total, $cur) : null,
+        'paid_so_far'  => (int) $inv['paid_minor'] > 0 ? mam_fee_display((int) $inv['paid_minor'], $cur) : null,
+        /* What "pay in 3" would be, worked out by the SAME split the plan uses
+           (mam_fee_plan_split), so the button promises exactly what is created. */
+        'plan_preview' => $due > 0 && !mam_fee_plan_for($invoiceId) ? (function () use ($due, $cur) {
+            $sp = mam_fee_plan_split($due, 3);
+            return ['instalments' => 3, 'first' => mam_fee_display($sp[0], $cur), 'each' => mam_fee_display($sp[1], $cur),
+                    'same' => $sp[0] === $sp[1], 'total' => mam_fee_display($due, $cur)];
+        })() : null,
         'claims'       => mam_fee_claims_for($invoiceId),
         /* What this family asked about the invoice and what the office said (fee-review.php, v100). */
         'queries'      => function_exists('mam_fee_queries_for') ? array_map(static function ($q) use ($cur) {
@@ -807,15 +831,14 @@ function mam_fee_plan_create(int $invoiceId, int $instalments, ?int $requestedBy
         'created_at'   => date('Y-m-d H:i:s'),
     ]);
 
-    $each = intdiv($balance, $instalments);
-    $rem  = $balance - ($each * $instalments);
+    $split = mam_fee_plan_split($balance, $instalments);
     $from = (string) ($inv['due_on'] ?: (function_exists('mam_calendar_today') ? mam_calendar_today() : date('Y-m-d')));
     for ($i = 1; $i <= $instalments; $i++) {
         mam_db_insert('fee_plan_instalments', [
             'plan_id'      => $planId,
             'seq'          => $i,
             'due_on'       => date('Y-m-d', strtotime($from . ' +' . (($i - 1) * 30) . ' days')),
-            'amount_minor' => $each + ($i === 1 ? $rem : 0),
+            'amount_minor' => $split[$i - 1],
             'status'       => 'pending',
         ]);
     }

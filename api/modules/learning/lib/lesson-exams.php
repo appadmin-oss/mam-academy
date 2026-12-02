@@ -245,7 +245,9 @@ function mam_exam_view(int $studentId, int $sittingId): array {
             'pending' => (int) $s['pending'] === 1, 'submitted_at' => $s['submitted_at'],
             'appeal' => ['open' => $s['appealed_at'] === null && $s['status'] === 'marked'
                     && strtotime((string) $s['submitted_at'] . ' UTC') > time() - MAM_EXAM_APPEAL_DAYS * 86400,
-                'text' => $s['appeal_text'], 'outcome' => $s['appeal_outcome']],
+                'text' => $s['appeal_text'], 'outcome' => $s['appeal_outcome'],
+                // The last moment an appeal is accepted — the same rule as 'open' above, as a date to show.
+                'until' => $s['submitted_at'] ? gmdate('Y-m-d\TH:i:s\Z', strtotime((string) $s['submitted_at'] . ' UTC') + MAM_EXAM_APPEAL_DAYS * 86400) : null],
             'marks' => array_map(fn($m) => ['awarded' => $m['awarded'] ?? null, 'by' => $m['by'] ?? null,
                 'comment' => $m['comment'] ?? null, 'hold' => !empty($m['hold'])], $marks)];
     }

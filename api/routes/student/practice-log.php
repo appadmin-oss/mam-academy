@@ -12,7 +12,7 @@ $minutes = max(1, min(1440, (int)($in['minutes'] ?? 0)));
 $focus   = mam_str($in, 'focus', 120) ?: null;
 $notes   = mam_str($in, 'notes', 500) ?: null;
 $on      = mam_str($in, 'logged_on', 20);
-if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $on)) $on = mam_session_today(); // a Lagos day, like the stats that read it
+$on      = mam_practice_log_day($on); // today or yesterday, Lagos; any other date (future included) is not honoured
 
 $id = mam_db_insert('practice_logs', [
     'student_id' => (int)$u['id'],

@@ -94,7 +94,9 @@ t_eq($PR_kr['next_session']['cohort_title'], 'Strings A', 'the cohort travels wi
 
 $PR_detailK = mam_parent_child_detail($parentId, $PR_stu);
 t_ok(isset($PR_detailK['value_kpis']), 'child detail carries the KPI block');
-t_eq($PR_detailK['value_kpis']['practice_minutes'], 75, 'the KPI block in child detail matches a direct call');
+t_ok(!array_key_exists('practice_minutes', $PR_detailK['value_kpis']) && !array_key_exists('practice_hours', $PR_detailK['value_kpis']),
+    'the guardian\'s KPI block carries NO practice figure — practice_logs is MAM_PARENT_NEVER (it leaked here until 2026-12)');
+t_eq(count(array_filter($PR_detailK['wins'] ?? [], fn($w) => str_starts_with((string) $w['text'], 'Practised'))), 0, 'nor does the wins feed a guardian is sent');
 
 t_group('parents — unlink');
 

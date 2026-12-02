@@ -101,6 +101,9 @@ foreach ($kids as &$k) {
             $mk = mam_makeup_balance($sid);
             $k['credits_available'] = $mk['available'];
             $k['credits_allowance_left'] = $mk['allowance_left'];
+            // The nearest REAL expiry (credits come sorted by expires_on), so the card
+            // can say when the first one lapses — a date, never a countdown.
+            $k['credits_next_expiry'] = $mk['credits'][0]['expires_on'] ?? null;
         } catch (\Throwable $e) { mam_log('warn', 'dash_makeup_failed', ['student' => $sid, 'err' => $e->getMessage()]); }
     }
 

@@ -62,6 +62,10 @@
   /* Times are the academy's (Africa/Lagos) and labelled "WAT" — P.timeLagos. */
   function fmtTime(v) { return P.timeLagos ? P.timeLagos(v) : ''; }
   function fmtDate(v) { return P.dateLagos ? P.dateLagos(v, { year: undefined }) : ''; }
+  /* A UTC instant, said in Lagos time — the academy's clock (gotcha #14). */
+  function lagos(iso) {
+    return (P.dateTimeLagos ? P.dateTimeLagos(iso, { weekday: true }) : String(iso)) + ' (Lagos)';
+  }
   function fmtDay(v)  {
     var d = dt(v); if (!d) return '';
     var key = P.dayKeyLagos(d), today = P.dayKeyLagos(new Date());
@@ -367,6 +371,27 @@
         + esc(d.streak_private) + '</p>'
         + '</section>';
 
+      /* What they are working on: their own pieces and goals, shown back to
+         them (2026-12, the IKEA effect). An empty card invites them to start
+         one, rather than hiding the idea under More. */
+      var wo = d.working_on || {}, wp = wo.pieces || [], wg = wo.goals || [];
+      html += '<section class="p-card"><div class="p-line"><span class="p-label">What you’re working on</span></div>';
+      if (!wp.length && !wg.length) {
+        html += '<p class="p-body">Add the piece you are learning, and it will be here every day — and ready to pick when you log practice.</p>';
+      }
+      wp.forEach(function (r) {
+        html += '<p class="p-body"><i class="fa-solid fa-music" aria-hidden="true"></i> <strong>' + esc(r.title) + '</strong>'
+          + (r.composer ? ' <span class="p-caption">' + esc(r.composer) + '</span>' : '') + '</p>';
+      });
+      wg.forEach(function (g) {
+        html += '<div class="p-gap-t"><span class="p-title">' + esc(g.title) + '</span>'
+          + '<span class="p-caption"> · ' + (g.set_by === 'you' ? 'your goal' : 'from ' + esc(g.set_by))
+          + (g.target != null ? ' · ' + esc(g.now) + ' of ' + esc(g.target) : '') + (g.due_on ? ' · by ' + esc(fmtDay(g.due_on)) : '') + '</span>'
+          + (g.pct != null ? '<span class="p-bar" aria-hidden="true"><span class="is-strong" data-pct="' + Math.max(0, Math.min(100, Math.round(g.pct))) + '"></span></span>' : '')
+          + '</div>';
+      });
+      html += '<div class="p-actions"><button type="button" class="p-ghost" data-screen="repertoire">' + (wp.length ? 'Your pieces' : 'Add a piece') + '</button></div></section>';
+
       var ann = d.announcements || [];
       if (ann.length) {
         html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">From your class</span></div>'
@@ -508,6 +533,9 @@
       /* The practice log. A number and a focus, nothing else: every extra field
          is a reason not to log at all, and an unlogged day is the failure. */
       var pr = d.practice || {};
+      var lastLog = (d.logs || [])[0], lastMin = 0;
+      if (lastLog) lastMin = [10, 20, 30, 45, 60].reduce(function (best, m) { return Math.abs(m - lastLog.minutes) < Math.abs(best - lastLog.minutes) ? m : best; }, 10);
+      var pieces = (d.working_on || []).map(function (r) { return r.title; }).filter(Boolean).slice(0, 8);
       /* ⚠️ The week strip is a DISPLAY and the minute row is an INPUT, and at
          390 they sat 12px apart as two rows of same-sized pills under one
          heading — reading as a single twelve-button control. The strip keeps
@@ -516,14 +544,24 @@
       html += '<section class="p-card"><div class="p-line"><span class="p-label">This week</span>'
         + '<b class="p-num">' + esc(mins(pr.weekMin)) + ' in 7 days</b></div>'
         + weekDots(pr.weekDays)
-        + '<div class="s-ask">How long did you practise today?</div>'
-        + '<div class="s-mins" role="group" aria-label="How long did you practise today?">'
+        + '<div class="s-ask">How long did you practise?</div>'
+        /* Today, or yesterday: one forgotten evening should not cost a streak
+           that was kept. The server clamps to these two Lagos days. */
+        + '<div class="p-seg s-when" role="group" aria-label="When"><button type="button" data-when="today" aria-pressed="true">Today</button>'
+        + '<button type="button" data-when="yesterday" aria-pressed="false">Yesterday</button></div>'
+        + '<div class="s-mins" role="group" aria-label="How many minutes">'
+        /* A default instead of an empty choice: the length of the last session,
+           preselected and SAID so. One tap to change; nothing is saved until
+           "Log it". */
         + [10, 20, 30, 45, 60].map(function (m) {
-            return '<button type="button" data-min="' + m + '" aria-pressed="false">' + m + '</button>';
+            var on = lastMin === m;
+            return '<button type="button" data-min="' + m + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + m + '</button>';
           }).join('')
         + '</div>'
+        + (lastMin ? '<p class="p-caption">' + lastMin + ' minutes is selected, the same as last time.</p>' : '')
         + '<label class="p-field p-gap-t"><span>What did you work on? (optional)</span>'
-        + '<input type="text" id="pracFocus" maxlength="120" placeholder="Scales, the tricky bar in Book 2…"></label>'
+        + '<input type="text" id="pracFocus" maxlength="120" placeholder="Scales, the tricky bar in Book 2…" list="pracPieces"></label>'
+        + (pieces.length ? '<datalist id="pracPieces">' + pieces.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' : '')
         + '<button type="button" class="p-action" id="pracSave">Log it</button>'
         + '</section>';
 
@@ -732,7 +770,7 @@
       var lx = d.lesson_extra || {};
       if (lx.open_exam) {
         html += '<section class="p-card"><div class="p-title">You have an exam open</div>'
-          + '<p class="p-caption">The clock is running on the server, whether or not this page is open.</p>'
+          + '<p class="p-caption">' + (lx.open_exam_closes ? 'It closes at ' + esc(lagos(lx.open_exam_closes)) + ', whether or not this page is open.' : 'The clock is running on the server, whether or not this page is open.') + '</p>'
           + '<button type="button" class="p-primary p-gap-t" data-open-exam="' + esc(lx.open_exam) + '">Go back to it</button></section>';
       }
       (d.lessons || []).forEach(function (c) {
@@ -745,6 +783,13 @@
              the next step is — never a place on a list of classmates. */
           + (t ? '<div class="s-lsn-tier"><span class="p-chip' + (t.tier >= 5 ? ' is-good' : '') + '">' + esc(t.tier ? t.name : 'Not started') + '</span>'
             + '<span class="p-caption">' + esc(t.next) + '</span></div>' : '')
+          /* How close the next tier is, in things left to do — counted with the
+             tier's own thresholds, so "almost there" is only ever true. */
+          + (t && t.to_next && (t.to_next.lessons || t.to_next.exams) ? '<div class="s-lsn-tonext"><span class="p-caption">'
+            + esc((t.to_next.almost ? 'Almost there — ' : '') + [t.to_next.lessons ? t.to_next.lessons + ' more lesson' + (t.to_next.lessons === 1 ? '' : 's') : '',
+                t.to_next.exams ? t.to_next.exams + ' more lesson exam' + (t.to_next.exams === 1 ? '' : 's') + ' passed' : ''].filter(Boolean).join(' and ')
+              + ' to ' + t.to_next.name + (t.to_next.avg_bar ? ', with the exam average it asks for' : '') + '.')
+            + '</span><span class="p-bar" aria-hidden="true"><span class="is-strong" data-pct="' + Math.max(0, Math.min(100, t.to_next.pct | 0)) + '"></span></span></div>' : '')
           + (t && t.trial_open ? '<div class="s-lsn-trial"><label class="s-lsn-pledge"><input type="checkbox" data-pledge-trial="' + esc(c.course_id) + '">'
             + '<span>The work will be my own — no notes, no help, no other tabs.</span></label>'
             + '<button type="button" class="p-outline" data-trial="' + esc(c.course_id) + '">Sit the course trial · 30 minutes</button></div>' : '')
@@ -1394,7 +1439,7 @@
         + '<p class="p-caption p-gap-t">' + esc('The answer: ' + ap.outcome) + '</p></section>';
       else if (ap.text) html += notice('Your appeal is with your teacher.', null, 'scale-balanced');
       else if (ap.open) html += '<section class="p-card"><div class="p-label">Think a mark is wrong?</div>'
-        + '<p class="p-caption">You can appeal once, within a week. Say which question and why.</p>'
+        + '<p class="p-caption">You can appeal once' + (ap.until ? ', until ' + esc(lagos(ap.until)) : ', within a week') + '. Say which question and why.</p>'
         + '<label class="p-field p-gap-t"><span>Your appeal</span><textarea id="exAppeal" maxlength="2000"></textarea></label>'
         + '<button type="button" class="p-outline p-gap-t" id="exAppealSend" data-exam="' + esc(x.id) + '">Send the appeal</button></section>';
       paint(html + '</div>');
@@ -2402,6 +2447,8 @@
       return;
     }
 
+    var wb = t.closest('.s-when button');
+    if (wb) { $$('.s-when button').forEach(function (b) { b.setAttribute('aria-pressed', b === wb ? 'true' : 'false'); }); return; }
     var m = t.closest('.s-mins button');
     if (m) {
       $$('.s-mins button').forEach(function (b) { b.setAttribute('aria-pressed', b === m ? 'true' : 'false'); });
@@ -2410,10 +2457,13 @@
     if (t.closest('#pracSave')) {
       var chosen = $('.s-mins button[aria-pressed="true"]');
       if (!chosen) { toast('How long did you practise? Pick a length first.', 'bad'); return; }
+      var yest = !!$('.s-when button[data-when="yesterday"][aria-pressed="true"]');
+      var day = new Date(Date.now() + 3600000);                 // Lagos is UTC+1 all year
+      if (yest) day = new Date(day.getTime() - 86400000);
       write(t.closest('#pracSave'), API.request('student/practice-log', {
         method: 'POST',
-        body: { minutes: Number(chosen.dataset.min), focus: ($('#pracFocus') || {}).value || null }
-      }), function () { renderTrain(); }, 'Logged. That is today kept.');
+        body: { minutes: Number(chosen.dataset.min), focus: ($('#pracFocus') || {}).value || null, logged_on: day.toISOString().slice(0, 10) }
+      }), function () { renderTrain(); }, yest ? 'Logged for yesterday.' : 'Logged. That is today kept.');
       return;
     }
 

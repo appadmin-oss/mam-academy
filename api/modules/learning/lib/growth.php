@@ -21,6 +21,10 @@
  *     it cannot. A goal is never a ranking and never compared with a
  *     classmate's.
  *   · Teachers now see practice and streaks too — they could not before.
+ *     A GUARDIAN never does: `practice_logs` is in MAM_PARENT_NEVER, so
+ *     mam_growth_view() strips every practice figure for a parent viewer
+ *     (the weekly minutes, the trend line, the streak, a practice goal's
+ *     progress). The student's own screen says exactly this.
  */
 declare(strict_types=1);
 
@@ -217,12 +221,23 @@ function mam_goal_close(int $goalId, string $status, array $actor): void {
     mam_audit('goal_' . $status, 'user', (int) $g['student_id'], ['goal' => $goalId, 'by' => (int) $actor['id']]);
 }
 
+/** A guardian's copy of a growth view: no practice figure of any kind (MAM_PARENT_NEVER). */
+function mam_growth_without_practice(array $v): array {
+    foreach ($v['timeline']['weeks'] ?? [] as $i => $w) $v['timeline']['weeks'][$i]['practice_min'] = null;
+    if (isset($v['timeline']['summary'])) $v['timeline']['summary'] = array_values(array_filter($v['timeline']['summary'], static fn($x) => ($x['key'] ?? '') !== 'practice'));
+    $v['timeline']['practice'] = null;
+    foreach ($v['goals'] ?? [] as $i => $g) if (($g['kind'] ?? '') === 'practice_week') $v['goals'][$i]['progress'] = null;
+    $v['practice_private'] = true;
+    return $v;
+}
+
 /** Everything one growth screen needs: the timeline, goals, and — for a teacher only — the adaptive suggestion per course. */
 function mam_growth_view(int $studentId, array $viewer): array {
     if (!mam_growth_can_view($studentId, $viewer)) throw new RuntimeException('not_found');
     $u = mam_db_row('SELECT id, name FROM users WHERE id = ?', [$studentId]);
     $out = ['student' => ['id' => $studentId, 'name' => (string) ($u['name'] ?? '')], 'timeline' => mam_growth_timeline($studentId), 'goals' => mam_goals_for($studentId),
             'can_set_goals' => !mam_user_has_role($viewer, 'parent') || (int) $viewer['id'] === $studentId, 'goal_kinds' => MAM_GOAL_KINDS];
+    if ((int) $viewer['id'] !== $studentId && mam_user_has_role($viewer, 'parent') && !mam_user_has_role($viewer, 'admin')) $out = mam_growth_without_practice($out);
     if (mam_user_has_role($viewer, 'instructor') || mam_user_has_role($viewer, 'admin')) {
         $out['suggestions'] = [];
         foreach (mam_db_all("SELECT DISTINCT ce.course_id, c.name FROM course_enrollments ce JOIN courses c ON c.id = ce.course_id

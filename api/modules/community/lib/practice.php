@@ -52,3 +52,15 @@ function mam_practice_stats(int $studentId, ?int $now = null): array {
         'practiceStats' => ['streak' => $streak, 'weekMin' => $weekMin, 'total' => $total, 'sessions' => count($rows), 'weekDays' => $weekDays],
     ];
 }
+
+/**
+ * The Lagos day a practice log is filed under: today, or yesterday when the
+ * student says so - never another day. Yesterday exists so one evening a child
+ * forgot to log does not quietly end a streak they actually kept; anything
+ * further back (or in the future) is today. The client cannot choose a date.
+ */
+function mam_practice_log_day(?string $asked, ?int $now = null): string {
+    $today = mam_session_today($now);
+    $yesterday = (new DateTimeImmutable($today))->modify('-1 day')->format('Y-m-d');
+    return $asked === $yesterday ? $yesterday : $today;
+}

@@ -77,14 +77,19 @@ function mam_ach_evaluate(int $studentId): array {
  * §3.5 — the guardian "wins" feed: a gentle, reverse-chronological stream of a
  * child's positive moments, assembled from existing engines. Never negative.
  */
-function mam_wins_feed(int $studentId, int $limit = 15): array {
+/**
+ * $practice: whether practice logs appear. A GUARDIAN's feed passes false —
+ * `practice_logs` is in MAM_PARENT_NEVER, so no scope reaches them, and a
+ * "Practised 20 min" line is a practice log by another name.
+ */
+function mam_wins_feed(int $studentId, int $limit = 15, bool $practice = true): array {
     $wins = [];
     $soft = function (string $sql) use ($studentId) { try { return mam_db_all($sql, [$studentId]); } catch (\Throwable $e) { return []; } };
 
     foreach ($soft("SELECT title, awarded_at AS at FROM achievements WHERE student_id = ? ORDER BY awarded_at DESC LIMIT 10") as $r) {
         $wins[] = ['icon' => 'trophy', 'text' => 'Earned "' . $r['title'] . '"', 'at' => $r['at']];
     }
-    foreach ($soft("SELECT minutes, created_at AS at FROM practice_logs WHERE student_id = ? ORDER BY created_at DESC LIMIT 10") as $r) {
+    foreach ($practice ? $soft("SELECT minutes, created_at AS at FROM practice_logs WHERE student_id = ? ORDER BY created_at DESC LIMIT 10") : [] as $r) {
         $wins[] = ['icon' => 'music', 'text' => 'Practised ' . (int) $r['minutes'] . ' min', 'at' => $r['at']];
     }
     foreach ($soft("SELECT a.title AS t, COALESCE(f.updated_at, f.created_at) AS at

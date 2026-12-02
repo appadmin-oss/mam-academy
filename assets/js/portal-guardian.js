@@ -339,7 +339,10 @@
 
       var credits = c.credits_available;
       var credTile = '<div class="p-kpi"><b' + (credits == null ? ' class="is-none"' : '') + '>'
-        + (credits == null ? '—' : credits) + '</b><span>credits left</span></div>';
+        + (credits == null ? '—' : credits) + '</b><span>credits left'
+        /* The first credit's real expiry, where the family decides to use it
+           (loss aversion, told truthfully: a date from makeup_credits, no timer). */
+        + (credits > 0 && c.credits_next_expiry ? ' · first lapses ' + esc(fmtDate(c.credits_next_expiry)) : '') + '</span></div>';
 
       return '<section class="p-card">'
         + '<div class="p-who">'
@@ -741,6 +744,10 @@
       + (inv.due_on ? ' · due ' + esc(fmtDate(inv.due_on)) : '') + '</p>'
       + lines + credits + sibling
       + '<div class="p-line"><span class="p-strong">Total</span><b>' + esc(inv.total) + '</b></div>'
+      /* The contrast is the real one: the gross this invoice started from, and
+         what aid and discounts took off it — nothing invented, no "was" price. */
+      + (inv.reduced_by ? '<p class="p-caption">Before aid and discounts: ' + esc(inv.gross) + '. Reduced by ' + esc(inv.reduced_by) + '.</p>' : '')
+      + (inv.paid_so_far ? '<div class="p-line"><span>Paid so far</span><b>' + esc(inv.paid_so_far) + '</b></div>' : '')
 
       /* The charge, and the two rates kept apart. The FROZEN rate is what an audit
          reconciles against; the LIVE one is what the gateway is about to take, and
@@ -801,7 +808,9 @@
               })()
             + '</div>'
           : '<button type="button" class="p-action is-alt" data-plan="' + esc(inv.id) + '">'
-            + 'Pay in 3 instalments instead</button>')
+            + 'Pay in 3 instalments instead' + (inv.plan_preview
+              ? ' · ' + (inv.plan_preview.same ? '3 × ' + esc(inv.plan_preview.each) : esc(inv.plan_preview.first) + ', then 2 × ' + esc(inv.plan_preview.each))
+                + ', same total ' + esc(inv.plan_preview.total) : '') + '</button>')
       + (S.online === false ? '' : transferBlock(inv))
       + queryBlock(inv)
       + '</section>';
@@ -957,12 +966,15 @@
           /* null = not answered yet: shown as a question, never as "Declined". */
           var decided = v === true || v === 1 || v === false || v === 0;
           var yes = v === true || v === 1;
-          return '<section class="p-card' + (decided ? '' : ' is-urgent') + '">'
+          /* An unanswered consent is a QUESTION, not an alarm: it is optional and
+             saying no changes nothing else (parent/dashboard.php). Red and
+             "urgent" on it was pressure dressed as a warning (2026-12 audit). */
+          return '<section class="p-card">'
             + '<div class="p-who"><i class="fa-solid fa-' + esc(it.icon)
-            +   ' p-row-ico ' + (decided ? (yes ? 'is-good' : '') : 'is-bad') + '" aria-hidden="true"></i>'
+            +   ' p-row-ico ' + (decided && yes ? 'is-good' : '') + '" aria-hidden="true"></i>'
             +   '<span class="p-who-main"><span class="p-title">' + it.title + '</span></span></div>'
             + '<p class="p-body p-gap-t">' + it.blurb + '</p>'
-            + (!decided ? '<p class="p-caption p-gap-t p-strong">Not answered yet.</p>' : '')
+            + (!decided ? '<p class="p-caption p-gap-t">Not answered yet. It is your choice, and your answer changes nothing else about your child’s place.</p>' : '')
             + (decided
                 ? '<p class="p-caption p-gap-t">' + (yes ? 'Agreed' : 'Declined')
                   + (con.updated_at ? ' ' + esc(fmtDate(con.updated_at)) : '') + '.</p>'

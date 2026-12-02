@@ -173,6 +173,36 @@ function mam_sportal_owed(int $studentId): array {
  * is therefore a single object, not a list — a screen that offers four equal
  * next steps has not chosen one.
  */
+/**
+ * What the student is working on, in their own words: the pieces they are
+ * LEARNING (their repertoire) and their active goals with progress. Shown on
+ * Home and offered as suggestions in the practice log, so what they chose and
+ * built is in front of them rather than three taps away (the IKEA effect:
+ * people value, and come back to, what they made). Their own, so nothing
+ * here is compared with anybody's. Never throws.
+ */
+function mam_sportal_working_on(int $studentId): array {
+    $pieces = [];
+    try {
+        foreach (mam_repertoire_list($studentId) as $r) {
+            if (($r['status'] ?? '') !== 'learning') continue;
+            $pieces[] = ['title' => (string) $r['title'], 'composer' => (string) ($r['composer'] ?? '')];
+            if (count($pieces) >= 6) break;
+        }
+    } catch (Throwable $e) {}
+    $goals = [];
+    try {
+        foreach (mam_goals_for($studentId) as $g) {
+            if ($g['status'] !== 'active') continue;
+            $p = $g['progress'] ?? [];
+            $goals[] = ['title' => $g['title'], 'set_by' => $g['set_by'], 'due_on' => $g['due_on'],
+                        'now' => $p['now'] ?? null, 'target' => $p['target'] ?? null, 'pct' => isset($p['pct']) ? (int) round((float) $p['pct']) : null];
+            if (count($goals) >= 4) break;
+        }
+    } catch (Throwable $e) {}
+    return ['pieces' => $pieces, 'goals' => $goals];
+}
+
 function mam_sportal_home(int $studentId): array {
     $u = mam_db_row('SELECT name, avatar_url FROM users WHERE id = ?', [$studentId]) ?: [];
 
@@ -201,10 +231,14 @@ function mam_sportal_home(int $studentId): array {
         'next'      => $next,
         'next_step' => mam_sportal_next_step($studentId, $next),
         'practice'  => $practice,
+        'working_on' => mam_sportal_working_on($studentId),
         /* ⛔ by design (handoff §2.3): the streak is a commitment device, not a
            ranking. The sentence travels with the number so the screen cannot
            show one without the other. */
-        'streak_private' => 'Your streak is yours. Nobody else can see it — not your class, not your instructor.',
+        /* The sentence must be TRUE. It said "not your instructor" while the
+           growth screen shows your teachers your practice (growth.php, by design);
+           families never see it (MAM_PARENT_NEVER). Fixed 2026-12. */
+        'streak_private' => 'Your streak is yours. Your class never sees it and it is never compared with anyone. Your teachers can see your practice, to help you; your family cannot.',
         'owed'      => mam_sportal_owed($studentId),
         'announcements' => $announce,
         /* What else needs the student today, carried over from the classic
@@ -345,6 +379,7 @@ function mam_sportal_train(int $studentId): array {
         'target'    => $target,
         'practice'  => $practice,
         'logs'      => $logs,
+        'working_on' => mam_sportal_working_on($studentId)['pieces'],
         'takes'     => $takes,
         'teachback' => $teachback,
         /* ⛔ by design (handoff §2.1): exactly three self-checks, and the score
@@ -495,8 +530,12 @@ function mam_sportal_learn(int $studentId): array {
             try {
                 if (!function_exists('mam_exam_history')) return null;
                 $open = mam_exam_open_sitting($studentId);
+                /* The REAL closing time, stored when the sitting began — a
+                   student told only "the clock is running" cannot plan the
+                   minutes they have left. UTC; the page shows it in Lagos time. */
                 return ['certificates' => mam_lesson_certificates($studentId), 'exams' => mam_exam_history($studentId, 6),
-                    'open_exam' => $open ? (int) $open['id'] : null];
+                    'open_exam' => $open ? (int) $open['id'] : null,
+                    'open_exam_closes' => $open && !empty($open['deadline']) ? gmdate('Y-m-d\TH:i:s\Z', strtotime($open['deadline'] . ' UTC')) : null];
             } catch (Throwable $e) { return null; }
         })(),
     ];

@@ -90,8 +90,13 @@ t_ok(isset($SP_home['next_step']['screen']) && in_array($SP_home['next_step']['s
    the personal streak is what replaced it. The private sentence travels WITH
    the number so a template cannot show one without the other. */
 t_ok(!empty($SP_home['streak_private']), 'the streak carries its privacy sentence');
-t_ok(stripos($SP_home['streak_private'], 'nobody else') !== false,
-    '…and the sentence actually says nobody else sees it');
+/* The sentence must be TRUE (2026-12). It said "not your instructor" while the
+   growth screen shows teachers a student's practice by design; it now names
+   exactly who does and does not see it. */
+t_ok(stripos($SP_home['streak_private'], 'class never sees') !== false && stripos($SP_home['streak_private'], 'never compared') !== false,
+    '…and the sentence says the class never sees it and it is never compared');
+t_ok(stripos($SP_home['streak_private'], 'not your instructor') === false && stripos($SP_home['streak_private'], 'family cannot') !== false,
+    '…and it no longer claims teachers cannot see it (they can), while saying the family cannot (MAM_PARENT_NEVER)');
 $SP_json = json_encode($SP_home);
 foreach (['rank', 'leaderboard', 'position', 'percentile'] as $SP_bad) {
     t_ok(stripos($SP_json, $SP_bad) === false, "the Home payload carries no '$SP_bad'");

@@ -37,16 +37,17 @@
       html += '<section class="p-card"><h2 class="p-title">Week by week</h2><div class="gr-weeks">';
       weeks.slice().reverse().forEach(function (w) {
         var bits = [];
-        bits.push(w.practice_min ? w.practice_min + ' min practice' : 'no practice logged');
+        if (w.practice_min !== null && w.practice_min !== undefined) bits.push(w.practice_min ? w.practice_min + ' min practice' : 'no practice logged');
         bits.push(w.classes == null ? 'no class' : w.attended + ' of ' + w.classes + ' classes');
         if (w.lessons) bits.push(w.lessons + ' lesson' + (w.lessons > 1 ? 's' : '') + ' finished');
         if (w.handins) bits.push(w.handins + ' handed in' + (w.mark_avg != null ? ', marked ' + w.mark_avg + '%' : ''));
         if (w.band) bits.push('standing ' + w.band[0] + '–' + w.band[1]);
         html += '<div class="gr-week"><span class="p-label">' + esc(wk(w.week)) + '</span>'
-          + '<span class="p-bar" aria-hidden="true"><span class="is-secure" data-pct="' + pct(w.practice_min / maxP * 100) + '"></span></span>'
+          + (w.practice_min == null ? '' : '<span class="p-bar" aria-hidden="true"><span class="is-secure" data-pct="' + pct(w.practice_min / maxP * 100) + '"></span></span>')
           + '<span class="p-caption">' + esc(bits.join(' · ')) + '</span></div>';
       });
       html += '</div></section>';
+      if (g.practice_private) html += '<p class="p-caption">Practice is private to the student and their teachers, so it is not shown here.</p>';
       var p = g.timeline.practice;
       if (p && p.streak != null) html += '<p class="p-caption">Practice streak: ' + esc(p.streak) + ' day' + (p.streak === 1 ? '' : 's') + '.</p>';
 
