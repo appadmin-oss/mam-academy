@@ -30,7 +30,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             mam_ok(['updated' => mam_recital_update((int) ($in['id'] ?? 0), $in, $by)]);
         }
         if ($action === 'status') {
-            mam_ok(['changed' => mam_recital_set_status((int) ($in['id'] ?? 0), (string) ($in['status'] ?? ''), $by)]);
+            mam_ok(['changed' => mam_recital_set_status((int) ($in['id'] ?? 0), (string) ($in['status'] ?? ''), $by, isset($in['reason']) ? (string) $in['reason'] : null)]);
         }
         if ($action === 'decide') {
             mam_ok(['decided' => mam_recital_decide((int) ($in['item_id'] ?? 0), (string) ($in['decision'] ?? ''), $by, $in['note'] ?? null)]);
@@ -39,28 +39,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             mam_ok(['moved' => mam_recital_reorder((int) ($in['id'] ?? 0), (array) ($in['order'] ?? []), $by)]);
         }
         if ($action === 'add_item') {
-            // Staff can place a piece directly — a teacher who knows what a
-            // student should play does not need them to submit a form first.
-            $rid = (int) ($in['recital_id'] ?? 0);
-            $sid = (int) ($in['student_id'] ?? 0);
-            if ($rid < 1 || $sid < 1) mam_fail('validation', 422, ['fields' => ['recital_id', 'student_id']]);
-            $r = mam_recital($rid);
-            if (!$r) mam_fail('not_found', 404);
-            $title = trim((string) ($in['title'] ?? ''));
-            if ($title === '') mam_fail('validation', 422, ['fields' => ['title']]);
-            $itemId = mam_db_insert('recital_items', [
-                'recital_id'   => $rid,
-                'student_id'   => $sid,
-                'title'        => mb_substr($title, 0, 200),
-                'composer'     => isset($in['composer']) && $in['composer'] !== '' ? mb_substr(trim((string) $in['composer']), 0, 160) : null,
-                'instrument'   => isset($in['instrument']) && $in['instrument'] !== '' ? mb_substr(trim((string) $in['instrument']), 0, 80) : null,
-                'duration_min' => max(1, min(60, (int) ($in['duration_min'] ?? 4))),
-                'status'       => 'proposed',
-            ]);
-            // Placed by staff means it is already a yes; decide() does the
-            // positioning and the notification, so it is not duplicated here.
-            mam_recital_decide($itemId, 'accepted', $by, null);
-            mam_ok(['item_id' => $itemId]);
+            mam_ok(['item_id' => mam_recital_add_item((int) ($in['recital_id'] ?? 0), (int) ($in['student_id'] ?? 0), $in, $by)]);
+        }
+        if ($action === 'withdraw_item') {
+            mam_ok(['withdrawn' => mam_recital_staff_withdraw((int) ($in['item_id'] ?? 0), (string) ($in['reason'] ?? ''), $by)]);
         }
     } catch (InvalidArgumentException $e) {
         mam_fail('validation', 422, ['reason' => $e->getMessage()]);

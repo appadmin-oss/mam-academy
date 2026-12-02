@@ -42,6 +42,10 @@
 declare(strict_types=1);
 
 /** What a class page may report, and whose page may report it. */
+/** The connection reasons a student's page may report; anything else is dropped. */
+const MAM_LIVE_QUALITY_REASONS = ['connection failed', 'connection interrupted', 'reconnected', 'poor connection', 'camera error', 'microphone error'];
+/** Events one student's page may add to one class. */
+const MAM_LIVE_STUDENT_EVENT_CAP = 120;
 const MAM_LIVE_PAGE_KINDS = [
     'hand_up' => 'self', 'hand_down' => 'self', 'share_on' => 'self', 'share_off' => 'self', 'quality' => 'self',
     'rec_on' => 'moderator', 'rec_off' => 'moderator', 'mute_all' => 'moderator', 'removed' => 'moderator',
@@ -138,9 +142,22 @@ function mam_live_page_event(int $sid, array $user, string $kind, array $data = 
     [$open, $close] = mam_live_window($sess);
     if ($now < $open - 3600 || $now > $close + 600) return false;
     $clean = mam_live_clean_data($data);
+    if ($role === 'student') {
+        // Free text from a child reaching staff unscreened is a channel around
+        // the chat rules. A student's own events keep a reason only from a
+        // fixed list, and nothing else.
+        $clean = isset($clean['reason']) && in_array($clean['reason'], MAM_LIVE_QUALITY_REASONS, true) ? ['reason' => $clean['reason']] : [];
+        // And a page cannot flood the timeline (or inflate the hand count).
+        $n = (int) (mam_db_row('SELECT COUNT(*) AS n FROM live_events WHERE session_id = ? AND user_id = ? AND source = ?', [$sid, (int) $user['id'], 'api'])['n'] ?? 0);
+        if ($n >= MAM_LIVE_STUDENT_EVENT_CAP) return false;
+    }
     $raw = $clean ? json_encode($clean, JSON_UNESCAPED_UNICODE) : '';
-    // A connection drop is counted at most once in five minutes per person.
-    $bucket = $kind === 'quality' ? (int) floor($now / 300) : gmdate('YmdHis', $now);
+    // A connection drop is counted at most once in five minutes per person —
+    // measured from the last one, not by clock buckets (a bucket boundary let
+    // two drops thirty seconds apart both count).
+    if ($kind === 'quality' && mam_db_row("SELECT 1 FROM live_events WHERE session_id = ? AND user_id = ? AND kind = 'quality' AND at > ? AND at <= ?",
+            [$sid, (int) $user['id'], gmdate('Y-m-d H:i:s', $now - 300), gmdate('Y-m-d H:i:s', $now)])) return false;
+    $bucket = gmdate('YmdHis', $now);
     $idem = 'pg:' . $kind . ':' . $sid . ':' . (int) $user['id'] . ':' . $bucket . ':' . substr(hash('sha256', $raw), 0, 12);
     return mam_live_event($sid, (int) $user['id'], $kind, $now, 'api', $idem, $raw);
 }
@@ -196,7 +213,8 @@ function mam_live_summarise(int $sid, ?int $now = null): array {
         if (!$iv) continue;
         $u = mam_db_row('SELECT * FROM users WHERE id = ?', [$uid]);
         if (!$u) continue;
-        $role = mam_live_role($sess, $u);
+        $role = mam_live_role($sess, $u, $start);
+        if ($role === null) continue;   // not counted as an adult present, nor as a student
         $secs = 0; foreach ($iv as [$a, $b]) $secs += max(0, $b - $a);
         $mins = (int) round($secs / 60);
         if ($role === 'student') { if ($mins >= 3) $present++; continue; }
@@ -231,18 +249,24 @@ function mam_live_summarise(int $sid, ?int $now = null): array {
     else mam_db_insert('live_class_summaries', $row + ['session_id' => $sid]);
 
     // The teacher's clock from the call — only where they did not clock in themselves.
-    if ($teacherId && $teacherFirst) {
+    // Only once the class is over: a register run mid-class used to write the
+    // clock-out as "now" and then never correct it. A row the call wrote
+    // (source 'live') is recomputed; a row the teacher wrote is never touched.
+    if ($teacherId && $teacherFirst && $now >= $end) {
         $have = mam_db_row('SELECT * FROM instructor_clockins WHERE session_id = ? AND instructor_id = ?', [$sid, $teacherId]);
-        if (!$have || !$have['clock_in_at']) {
+        $first = !$have || !$have['clock_in_at'];
+        if ($first || (string) ($have['source'] ?? '') === 'live') {
             $grace = (int) (function_exists('mam_meeting_config') ? (mam_meeting_config()['clockin_grace_min'] ?? 5) : 5);
             $late = $row['late_start_min'] > $grace;
             $fields = ['clock_in_at' => gmdate('Y-m-d H:i:s', $teacherFirst), 'clock_out_at' => gmdate('Y-m-d H:i:s', (int) $teacherLast),
                        'status' => $late ? 'late' : 'present', 'minutes_late' => $late ? $row['late_start_min'] : 0, 'source' => 'live'];
             if ($have) mam_db_update('instructor_clockins', $fields, ['id' => (int) $have['id']]);
             else mam_db_insert('instructor_clockins', $fields + ['session_id' => $sid, 'instructor_id' => $teacherId]);
-            mam_audit('instructor_clock_from_call', 'class_session', $sid, ['instructor' => $teacherId, 'late' => $row['late_start_min']]);
-            // Gated inside, off by default, and separate from the student gate (CLAUDE.md gotcha #11).
-            if ($late && function_exists('mam_accountability_charge')) mam_accountability_charge('instructor', $teacherId, $sid, 'instructor_late', $row['late_start_min']);
+            if ($first) {
+                mam_audit('instructor_clock_from_call', 'class_session', $sid, ['instructor' => $teacherId, 'late' => $row['late_start_min']]);
+                // Gated inside, off by default, and separate from the student gate (CLAUDE.md gotcha #11). Once.
+                if ($late && function_exists('mam_accountability_charge')) mam_accountability_charge('instructor', $teacherId, $sid, 'instructor_late', $row['late_start_min']);
+            }
         }
     }
     return $row + ['session_id' => $sid];
@@ -307,7 +331,11 @@ function mam_live_record(int $sid, array $viewer): array {
     }
     $chat = [];
     foreach (mam_db_all('SELECT c.*, u.name FROM live_chat c LEFT JOIN users u ON u.id = c.user_id WHERE c.session_id = ? ORDER BY c.at, c.id', [$sid]) as $c) {
-        $chat[] = ['at' => $c['at'], 'who' => (string) ($c['name'] ?? 'Someone'), 'held' => $c['held'],
+        // A teacher sees THAT a message was held, in one wording for every kind
+        // of hold: "held for the safeguarding officer" would tell the teacher a
+        // child had raised something — and the concern may be about them.
+        $chat[] = ['at' => $c['at'], 'who' => (string) ($c['name'] ?? 'Someone'),
+                   'held' => $c['held'] ? ($full ? $c['held'] : 'Held.') : null,
                    'body' => $c['held'] && !$full ? null : (string) $c['body']];
     }
     $att = mam_db_all("SELECT r.display_name AS name, r.subject_type AS role, r.minutes, r.join_at, r.leave_at, sa.status

@@ -1901,6 +1901,7 @@
           html += '<div class="p-field p-gap-t"><label for="rcPiece-' + id + '">Piece</label><select id="rcPiece-' + id + '">'
             + el.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.title + (p.composer ? ' — ' + p.composer : '')) + '</option>'; }).join('') + '</select></div>'
             + '<div class="p-field"><label for="rcInst-' + id + '">Instrument</label><input type="text" id="rcInst-' + id + '" maxlength="60"></div>'
+            + '<div class="p-field"><label for="rcAcc-' + id + '">Accompanist (if any)</label><input type="text" id="rcAcc-' + id + '" maxlength="120"></div>'
             + '<div class="p-field"><label for="rcMin-' + id + '">Minutes</label><input type="number" id="rcMin-' + id + '" min="1" max="60" value="4" inputmode="numeric"></div>'
             + '<button type="button" class="p-action" data-rc-go="' + id + '">Put this piece forward</button>';
         } else {
@@ -1916,7 +1917,8 @@
             var live = x.recital_status === 'programmed' || x.recital_status === 'completed';
             return '<div class="p-row" data-err-host><span class="p-row-main"><span class="p-title">' + esc(x.title) + '</span>'
               + '<span class="p-caption">' + esc([x.composer, x.recital_title, x.starts_at ? fmtDay(x.starts_at) : null].filter(Boolean).join(' · ')) + '</span>'
-              + (x.note ? '<span class="p-body">' + esc(x.note) + '</span>' : '') + '</span>'
+              + (x.note ? '<span class="p-body">' + esc(x.note) + '</span>' : '')
+              + (x.outcome_note ? '<span class="p-caption">' + esc(x.outcome_note) + '</span>' : '') + '</span>'
               + '<span class="p-chip ' + st[1] + '">' + esc(st[0]) + '</span>'
               + (live ? '<a class="p-ghost" href="/recital/' + encodeURIComponent(x.slug) + '" target="_blank" rel="noopener">Programme<span class="p-sr"> (new tab)</span></a>' : '')
               + (x.status === 'proposed' || x.status === 'accepted' ? '<button type="button" class="p-ghost" data-rc-wd="' + esc(x.id) + '">Withdraw</button>' : '')
@@ -2779,9 +2781,9 @@
     if (rcg) {
       var rid = rcg.dataset.rcGo;
       write(rcg, API.request('student/recitals', { method: 'POST', body: { action: 'propose', recital_id: Number(rid),
-        repertoire_id: Number(($('#rcPiece-' + rid) || {}).value || 0), instrument: (($('#rcInst-' + rid) || {}).value || '').trim(),
+        repertoire_id: Number(($('#rcPiece-' + rid) || {}).value || 0), instrument: (($('#rcInst-' + rid) || {}).value || '').trim(), accompanist: (($('#rcAcc-' + rid) || {}).value || '').trim(),
         duration_min: Number(($('#rcMin-' + rid) || {}).value) || 4 } }),
-        function () { renderRecitals(); }, 'Put forward. Your teacher will decide soon.');
+        function () { renderRecitals(); }, 'Put forward. Ask your teacher whether it is ready — they decide with the office.');
       return;
     }
     var rcw = t.closest('[data-rc-wd]');

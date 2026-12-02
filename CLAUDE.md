@@ -1412,6 +1412,15 @@ Two conventions these established:
 - **Live-class attendance never overwrites a teacher's mark** (`method = 'instructor'`).
 - **The ability estimate learns only from first attempts at machine-marked questions** and
   is never shown to a student.
+- **The Recital Hall (v123, `recital.php` lib + console `events` + public `/recital`, HANDOFF §4z25)**:
+  recital times are LAGOS wall clock (`mam_recital_now()`/`mam_recital_iso()`, never `date()`); a
+  published programme is LOCKED (decide/reorder/add refused) — only "take off" with a reason still
+  works; a published-then-cancelled recital stays public (`mam_recital_is_public()`); without media
+  consent a child is printed by FIRST NAME only; the photographer's no-photo list is staff-only.
+- **Live-class audit (2026-12-02)**: a child waits (`waiting_for_teacher`) until a teacher is in
+  the call; `mam_teaches_session()` now ends with `mam_teaches_class()` (a one-session cover is
+  not the class); a teacher reads "Held." for every hold; an admin who doesn't teach the class is
+  always a visible observer with no mic/camera; chat/share/polls are in the signed token too.
 - **The live class record (v122, `live-record.php`, HANDOFF §4z24)**: what happens in a call is FACTS,
   never a score. Only a moderator's page reports a moderator's action; chat is off with children
   unless `live_chat_minors`, screened, and the timeline never holds its words; recording needs the

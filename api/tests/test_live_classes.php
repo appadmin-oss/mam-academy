@@ -40,6 +40,7 @@ mam_setting_set('jaas_kid', 'vpaas-magic-cookie-test/abc123');
 mam_setting_set('jaas_private_key', $LV_pem);
 mam_setting_set('meeting_default_provider', 'jaas');
 t_eq(mam_live_join($LV_sid, $LV_user($LV_t), $LV_start - 3600)['role'], 'teacher', 'a teacher can open the room early to set up');
+mam_live_event($LV_sid, $LV_t, 'beat', $LV_start - 30, 'api', 'lv-tbeat');   // the teacher is in the call
 $LV_j = mam_live_join($LV_sid, $LV_user($LV_kid1), $LV_start);
 t_eq($LV_j['provider'], 'jaas', 'with JaaS set up, the class is embedded');
 [$LV_h, $LV_b, $LV_s] = explode('.', $LV_j['jwt']);

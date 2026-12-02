@@ -156,13 +156,13 @@ t_group('recital — what the public may see');
 mam_consent_set($RC_s1, ['media' => true, 'photo' => true, 'data' => true]);
 mam_consent_set($RC_s2, ['media' => false, 'photo' => true, 'data' => true]);
 t_eq(mam_recital_public_name($RC_s1, 'Ada Grace Okafor'), 'Ada Grace Okafor', 'media consent earns a full name');
-t_eq(mam_recital_public_name($RC_s2, 'Benjamin Musa'), 'Benjamin M.', 'without it, first name and last initial');
+t_eq(mam_recital_public_name($RC_s2, 'Benjamin Musa'), 'Benjamin', 'without it, the first name only (NSPCC: never a surname, not even an initial)');
 // Never a silent omission — a child dropped from the programme because a form
 // was unsigned would be the cruellest reading of a consent flag.
 $pubItems = array_map('mam_recital_public_item', mam_recital_programme_full($RC_id)['items']);
 $names = array_column(array_filter($pubItems, fn($x) => empty($x['interval'])), 'performer');
 t_eq(count($names), 2, 'both students still appear on the public programme');
-t_ok(in_array('Benjamin M.', $names, true), 'the unconsented student is named privately, not removed');
+t_ok(in_array('Benjamin', $names, true), 'the unconsented student is named privately, not removed');
 
 // The public item must not leak internals.
 $one = $pubItems[0];
@@ -373,8 +373,10 @@ $RE_draft = mam_recital_create(['title' => 'Never Published'], $RC_admin);
 t_eq(mam_recital_email_programme($RE_draft, true, $RC_admin)['recipients'], 0, 'a draft programme is not emailed');
 // Nor is an empty one.
 $RE_empty = mam_recital_create(['title' => 'Empty Programme'], $RC_admin);
-mam_recital_set_status($RE_empty, 'programmed', $RC_admin);
-t_eq(mam_recital_email_programme($RE_empty, true, $RC_admin)['recipients'], 0, 'a programme with no accepted pieces is not emailed');
+$RE_refused = null;
+try { mam_recital_set_status($RE_empty, 'programmed', $RC_admin); } catch (RuntimeException $e) { $RE_refused = $e->getMessage(); }
+t_eq($RE_refused, 'nothing_accepted', 'an empty programme cannot be published at all');
+t_eq(mam_recital_email_programme($RE_empty, true, $RC_admin)['recipients'], 0, 'and is never emailed');
 
 // It must never throw. A mail server that is down cannot undo a publication.
 $noSuch = mam_recital_email_programme(999999, true, $RC_admin);
@@ -426,7 +428,7 @@ foreach ($items2 as &$__q) {
 }
 unset($__q);
 $html2 = mam_email_recital_programme(mam_recital($RE_rid), $items2, []);
-t_ok(strpos($html2, 'Zainab B.') !== false, 'a performer without media consent is named privately in the email too');
+t_ok(preg_match('/>Zainab( <|<)/', $html2) === 1, 'a performer without media consent is named privately in the email too');
 t_ok(strpos($html2, 'Zainab Bello') === false, 'and their full name does not appear');
 // But they are still ON the programme — never a silent omission.
 t_ok(strpos($html2, 'Second piece') !== false, 'their piece is still listed');
@@ -470,3 +472,84 @@ t_ok(strpos($html, 'Hall B</strong>') !== false || strpos($html, 'Hall B') !== f
 // line now precedes it and a clearing div closes the float.
 t_ok(strpos($html, 'clear:both') !== false, 'the floated CTA is cleared so the footer cannot ride up beside it');
 t_ok(strpos($html, 'Share this link') < strpos($html, 'View the programme online'), 'the share line is placed before the floated button, not after it');
+
+t_group('recital — restored hall (2026-12): Lagos time, the lock, the night itself');
+
+$RH_t = fn(callable $fn) => (function () use ($fn) { try { $fn(); return null; } catch (\Throwable $e) { return $e->getMessage(); } })();
+$RH_s = mam_db_insert('users', ['name' => 'Ada Okafor', 'email' => 'rh_s@test.local', 'role' => 'student', 'password_hash' => 'x', 'status' => 'active']);
+$RH_g = mam_db_insert('users', ['name' => 'Ngozi Okafor', 'email' => 'rh_g@test.local', 'role' => 'parent', 'password_hash' => 'x', 'status' => 'active']);
+mam_db_insert('parent_links', ['parent_id' => $RH_g, 'student_id' => $RH_s]);
+
+// The deadline is a Lagos wall time: an hour before it in Lagos is still open,
+// and the comparison must not use the server's UTC clock.
+$RH_close = mam_session_wall(time() + 1800);            // 30 min from now, Lagos
+$RH = mam_recital_create(['title' => 'RH Harmattan Recital', 'starts_at' => mam_session_wall(time() + 7 * 86400), 'submissions_close_at' => $RH_close], $RC_admin);
+mam_recital_set_status($RH, 'open', $RC_admin);
+t_ok(mam_recital_accepting(mam_recital($RH)), 'a call closing in 30 minutes (Lagos) is still open');
+mam_db_update('recitals', ['submissions_close_at' => mam_session_wall(time() - 1800)], ['id' => $RH]);
+t_ok(!mam_recital_accepting(mam_recital($RH)), 'and one that closed 30 minutes ago (Lagos) is shut — date() would still read it open for half an hour');
+mam_db_update('recitals', ['submissions_close_at' => null], ['id' => $RH]);
+t_eq(mam_recital_iso('2026-12-20 18:00:00'), '2026-12-20T18:00:00+01:00', 'a recital time leaves for a browser as an instant with Lagos\'s offset');
+
+// One add-a-piece implementation, which checks what the two copies did not.
+t_eq($RH_t(fn() => mam_recital_add_item($RH, 999999, ['title' => 'X'], $RC_admin)), 'student_required', 'staff cannot place a piece for nobody');
+t_eq($RH_t(fn() => mam_recital_add_item(999999, $RH_s, ['title' => 'X'], $RC_admin)), 'not_found', 'nor on a recital that does not exist');
+$RH_a = mam_recital_add_item($RH, $RH_s, ['title' => 'Gnossienne No. 1', 'composer' => 'Erik Satie (1866–1925)', 'accompanist' => 'Mr T. Bello', 'duration_min' => 4], $RC_admin);
+t_eq(mam_db_row('SELECT status FROM recital_items WHERE id = ?', [$RH_a])['status'], 'accepted', 'a staff-placed piece is accepted at once');
+$RH_p = mam_recital_propose($RH, $RH_s, ['title' => 'Arabesque No. 1', 'duration_min' => 5]);
+
+// Publishing stamps published_at; then the running order is LOCKED.
+mam_recital_set_status($RH, 'programmed', $RC_admin);
+t_ok(!empty(mam_recital($RH)['published_at']), 'publishing records when the programme went public');
+t_eq($RH_t(fn() => mam_recital_decide($RH_p, 'accepted', $RC_admin)), 'programme_locked', 'a decision behind a published programme is refused');
+t_eq($RH_t(fn() => mam_recital_reorder($RH, [['id' => $RH_a, 'section' => 'finale']], $RC_admin)), 'programme_locked', 'so is a reorder');
+t_eq($RH_t(fn() => mam_recital_add_item($RH, $RH_s, ['title' => 'Late'], $RC_admin)), 'programme_locked', 'and a piece placed by staff');
+$RH_pub = mam_recital_programme_full($RH)['items'];
+t_eq($RH_pub[0]['accompanist'] ?? null, 'Mr T. Bello', 'the accompanist is printed on the programme');
+t_eq(mam_recital_public_item($RH_pub[0])['performer'], 'Ada', 'a child without media consent is named by first name only');
+
+// Completing before the night would record performances that did not happen.
+t_eq($RH_t(fn() => mam_recital_set_status($RH, 'completed', $RC_admin)), 'not_yet_happened', 'a recital cannot be completed before it starts');
+
+// A child who is unwell is taken off — the one change the lock still takes —
+// and is NOT marked performed when the recital closes.
+t_eq($RH_t(fn() => mam_recital_staff_withdraw($RH_a, '', $RC_admin)), 'reason_required', 'taking a piece off needs a reason');
+t_ok(mam_recital_staff_withdraw($RH_a, 'Unwell on the day', $RC_admin), 'staff can take a piece off a published programme');
+mam_db_update('recitals', ['starts_at' => mam_session_wall(time() - 3600)], ['id' => $RH]);
+mam_recital_set_status($RH, 'completed', $RC_admin);
+$RH_row = mam_db_row('SELECT status, outcome_note FROM recital_items WHERE id = ?', [$RH_a]);
+t_eq($RH_row['status'], 'withdrawn', 'completing the recital leaves the withdrawn piece unperformed');
+t_eq($RH_row['outcome_note'], 'Unwell on the day', 'with the reason kept');
+t_eq($RH_t(fn() => mam_recital_staff_withdraw($RH_p, 'late', $RC_admin)), 'recital_closed', 'nothing is taken off a finished recital');
+
+// Cancelled: a published recital stays visible saying so; a draft never shows.
+$RH_c = mam_recital_create(['title' => 'RH Cancelled After Publishing', 'starts_at' => mam_session_wall(time() + 86400 * 10)], $RC_admin);
+$RH_ci = mam_recital_add_item($RH_c, $RH_s, ['title' => 'Minuet in G'], $RC_admin);
+mam_recital_set_status($RH_c, 'programmed', $RC_admin);
+t_eq($RH_t(fn() => mam_recital_set_status($RH_c, 'cancelled', $RC_admin)), 'reason_required', 'cancelling a published recital needs a sentence for the families');
+mam_recital_set_status($RH_c, 'cancelled', $RC_admin, 'The hall is closed for repairs; we will set a new date.');
+$RH_cr = mam_recital($RH_c);
+t_ok(mam_recital_is_public($RH_cr), 'a published-then-cancelled recital stays public');
+t_eq(mam_recital_public_card($RH_cr)['cancelled_reason'], 'The hall is closed for repairs; we will set a new date.', 'carrying its reason');
+$RH_d = mam_recital_create(['title' => 'RH Draft Cancelled'], $RC_admin);
+mam_recital_set_status($RH_d, 'cancelled', $RC_admin);
+t_ok(!mam_recital_is_public(mam_recital($RH_d)), 'a cancelled draft never existed for the public');
+$RH_slugs = array_column(mam_recital_public_list(100), 'slug');
+t_ok(in_array($RH_cr['slug'], $RH_slugs, true) && !in_array(mam_recital($RH_d)['slug'], $RH_slugs, true), 'the public list agrees with the page');
+t_ok((bool) mam_db_row("SELECT id FROM notifications WHERE user_id = ? AND type = 'recital.cancelled'", [$RH_g]), 'the guardian of a child on the programme is told it is cancelled');
+
+t_group('recital — the console screen reads what the lib writes');
+
+if (function_exists('mam_console_events')) {
+    $RH_o = mam_recital_create(['title' => 'RH Console Check', 'starts_at' => mam_session_wall(time() + 30 * 86400)], $RC_admin);
+    mam_recital_set_status($RH_o, 'open', $RC_admin);
+    $RH_op = mam_recital_propose($RH_o, $RH_s, ['title' => 'Für Elise', 'duration_min' => 3]);
+    mam_recital_add_item($RH_o, $RH_s, ['title' => 'Minuet', 'duration_min' => 2], $RC_admin);
+    mam_recital_add_item($RH_o, $RH_s, ['title' => 'Prelude', 'duration_min' => 2], $RC_admin);
+    $RH_cv = mam_console_events(['r' => $RH_o]);
+    t_eq(array_map('intval', array_column($RH_cv['proposed'], 'id')), [$RH_op], 'the queue shows the proposal (it read a status no CHECK admits, so it was always empty)');
+    t_eq(count($RH_cv['no_photo']), 1, 'a child playing twice is ONE line on the photographer\'s brief');
+    t_eq(count($RH_cv['no_photo'][0]['slots']), 2, '…naming both of their slots');
+    $RH_badge = (int) (mam_db_row("SELECT COUNT(*) AS n FROM recital_items i JOIN recitals r ON r.id = i.recital_id WHERE i.status = 'proposed' AND r.status IN ('draft','open')")['n'] ?? 0);
+    t_ok($RH_badge >= 1, 'and the rail badge counts real proposals');
+}

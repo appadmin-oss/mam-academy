@@ -468,7 +468,9 @@
         API.request('parent/child?student_id=' + encodeURIComponent(c.student_id), { method: 'GET' })
           .then(function (d) {
             var sm = (d && d.space_marks) || [];
-            if (sm.length && S.screen === 'reports' && selectedChild() === c) paint(backTo('children', 'Children') + body + spaceMarksCard(sm));
+            var rc = (d && d.recitals) || {};
+            var extra = (sm.length ? spaceMarksCard(sm) : '') + recitalsCard(rc, c.student_name);
+            if (extra && S.screen === 'reports' && selectedChild() === c) paint(backTo('children', 'Children') + body + extra);
           })
           .catch(function () {});
       })
@@ -476,6 +478,31 @@
         paint(backTo('children', 'Children')
           + empty('triangle-exclamation', esc(P.errText ? P.errText(err, 'Could not load the report.') : 'Could not load the report.')));
       });
+  }
+
+  /* The Recital Hall, for the person arranging the evening: when the child
+     steps out (the clock time off the printed programme), the programme link,
+     and — after the night — the recording, where the family agreed to one. A
+     proposal still under consideration is not shown: that is the child's own
+     business until a teacher has decided (mam_recital_for_guardian). */
+  function recitalsCard(rc, who) {
+    var up = rc.upcoming || [], past = rc.past || [];
+    if (!up.length && !past.length) return '';
+    var first = esc(String(who || '').split(/\s+/)[0]);
+    var row = function (x, done) {
+      return '<div class="p-row"><span class="p-row-main">'
+        + '<span class="p-title">' + esc(x.title) + (x.composer ? ' <span class="p-caption">· ' + esc(x.composer) + '</span>' : '') + '</span>'
+        + '<span class="p-caption">' + esc([x.recital_title, x.starts_at ? (done ? fmtDate(x.starts_at) : fmtDateTime(x.starts_at)) : 'Date to be confirmed', x.venue].filter(Boolean).join(' · ')) + '</span>'
+        + (!done && x.slot_at ? '<span class="p-body">' + first + ' plays at about <b class="p-num">' + esc(x.slot_at) + '</b></span>' : '')
+        + (done && x.audio_url ? '<audio controls preload="none" src="' + esc(x.audio_url) + '" aria-label="' + esc(x.title + ' — recording from the recital') + '"></audio>' : '')
+        + '</span>'
+        + '<a class="p-ghost" href="' + esc(x.programme_url) + '" target="_blank" rel="noopener">Programme<span class="p-sr"> (new tab)</span></a></div>';
+    };
+    return '<div class="p-gap-t"></div><section class="p-card is-flush"><div class="p-card-head">'
+      + '<span class="p-label">Recitals · ' + first + '</span></div><div class="p-rows">'
+      + up.map(function (x) { return row(x, false); }).join('')
+      + past.map(function (x) { return row(x, true); }).join('')
+      + '</div></section>';
   }
 
   /* Marked class-space work, drawn as the student's own Learn list draws it:

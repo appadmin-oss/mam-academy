@@ -52,8 +52,7 @@ $CR_pending = [
     'module_save', 'rubric_update',
     'fee_aid_revoke', 'meet_reconcile', 'meet_sync', 'module_import',
     'module_proposal_review', 'module_scaffold', 'notif_read_all',
-    'recital_add_item', 'recital_create', 'recital_email', 'recital_recording', 'recital_reorder',
-    'recital_status', 'recital_update', 'referral_reward', 'resource_add', 'rubric_create', 'rubric_delete',
+    'referral_reward', 'resource_add', 'rubric_create', 'rubric_delete',
     'save_email_branding', 'save_google_meet', 'save_promo_banner', 'seed_starter',
     'set_student_type', 'store_item_delete', 'store_item_save', 'user_delete', 'vetting_delete',
 ];

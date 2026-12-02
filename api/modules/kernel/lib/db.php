@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 122;
+const MAM_SCHEMA_TARGET = 123;
 
 /**
  * Open (and cache) the PDO connection.
@@ -5070,6 +5070,24 @@ function mam_db_migrate(PDO $db): void {
 
             ALTER TABLE class_sessions ADD COLUMN practice_set TEXT;
             PRAGMA foreign_keys=ON;
+        ",
+        /* v123 — the Recital Hall restored (HANDOFF §4z25).
+         * published_at: the first time a programme went public. A recital that
+         *   was published and then cancelled must STAY visible, saying so — the
+         *   families already have the link; a draft that was cancelled never
+         *   existed for them and stays hidden.
+         * cancelled_reason: what the cancelled page and the notice say.
+         * accompanist: printed on the programme (every conservatoire programme
+         *   names the pianist; a child's accompanist is usually their teacher).
+         * outcome_note: why an accepted piece was not played on the night
+         *   ("unwell") — set when staff withdraw it, so completing the recital
+         *   never records a performance that did not happen. */
+        123 => "
+            ALTER TABLE recitals ADD COLUMN published_at TEXT;
+            ALTER TABLE recitals ADD COLUMN cancelled_reason TEXT;
+            ALTER TABLE recital_items ADD COLUMN accompanist TEXT;
+            ALTER TABLE recital_items ADD COLUMN outcome_note TEXT;
+            UPDATE recitals SET published_at = updated_at WHERE status IN ('programmed','completed') AND published_at IS NULL;
         ",
     ];
 

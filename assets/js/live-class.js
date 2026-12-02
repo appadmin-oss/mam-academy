@@ -134,8 +134,8 @@
       });
       api.addListener('screenSharingStatusChanged', function (e) { report(e && e.on ? 'share_on' : 'share_off'); });
       api.addListener('peerConnectionFailure', function () { report('quality', { reason: 'connection failed' }); });
-      api.addListener('cameraError', function (e) { report('quality', { reason: 'camera: ' + ((e && e.type) || 'error') }); });
-      api.addListener('micError', function (e) { report('quality', { reason: 'microphone: ' + ((e && e.type) || 'error') }); });
+      api.addListener('cameraError', function (e) { report('quality', { reason: 'camera error' }); });
+      api.addListener('micError', function (e) { report('quality', { reason: 'microphone error' }); });
       api.addListener('outgoingMessage', function (e) {
         if (!e || e.privateMessage) return;   // private chat is off; never record it even if it somehow arrives
         MAM_API.request('/api/live/chat', { method: 'POST', body: { session: sid, text: e.message } })
@@ -272,6 +272,13 @@
         if (e && e.status === 401) { location.href = '/portal/login?next=' + encodeURIComponent(location.pathname + location.search); return; }
         var body = (e && (e.body || e.data)) || {};
         if (e && (e.code === 'not_open_yet' || body.error === 'not_open_yet') && (body.opens_at || e.opens_at)) { notOpen(body.opens_at || e.opens_at); return; }
+        if (e && (e.code === 'waiting_for_teacher' || body.error === 'waiting_for_teacher')) {
+          main.innerHTML = back() + '<div class="p-empty" role="status"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i><p>'
+            + esc(errText(e, 'Your teacher has not joined yet. This page will let you in as soon as they do.')) + '</p></div>';
+          if (retry) clearTimeout(retry);
+          retry = setTimeout(join, 15000);
+          return;
+        }
         if (e && (e.code === 'over' || body.error === 'over')) {
           main.innerHTML = back() + '<div class="p-empty"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><p>This class has finished.</p>'
             + '<a class="p-action" href="/portal/live.html?session=' + sid + '&summary=1">See the class summary</a></div>';

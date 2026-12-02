@@ -177,7 +177,10 @@ function mam_teaches_session(int $instructorId, int $sessionId, ?int $at = null)
     // Compatibility: a substitute set before v111 and not yet backfilled.
     if ((int) ($s['substitute_id'] ?? 0) === $instructorId
         && !mam_db_row("SELECT 1 FROM cohort_staff WHERE session_id = ? AND role = 'cover'", [$sessionId])) return true;
-    return $s['cohort_id'] !== null && mam_teaches($instructorId, (int) $s['cohort_id'], $at);
+    // The CLASS's teachers (lead, assistant, a class-wide cover). Not
+    // mam_teaches(): that is true on the day for a cover booked for ONE session,
+    // which gave them the teacher's reach over every other session that day.
+    return $s['cohort_id'] !== null && mam_teaches_class($instructorId, (int) $s['cohort_id'], $at);
 }
 
 /**

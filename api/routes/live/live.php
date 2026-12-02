@@ -19,7 +19,8 @@ $say = ['not_found' => [404, 'That class was not found.'], 'not_yours' => [403, 
         'over' => [409, 'That class has finished.'], 'jaas_key_invalid' => [500, 'The online class service is not set up correctly. Tell the office.'],
         'live_not_set_up' => [503, 'Live classes are not set up yet. The office adds JaaS keys in the console (Timetable & rooms → Integrations).'],
         'bad_kind' => [422, 'That is not something the class record keeps.'], 'moderator_only' => [403, 'Only the class\'s teacher can do that.'],
-        'chat_off' => [409, 'Chat is off in this class.'], 'empty' => [422, 'Write something first.']];
+        'chat_off' => [409, 'Chat is off in this class.'], 'empty' => [422, 'Write something first.'],
+        'waiting_for_teacher' => [409, 'Your teacher has not joined yet. This page will let you in as soon as they do.']];
 try {
     if ($step === 'join') mam_ok(['live' => mam_live_join((int) ($_GET['session'] ?? 0), $u, null, !empty($_GET['observe']))]);
     if ($step === 'record') mam_ok(['record' => mam_live_record((int) ($_GET['session'] ?? 0), $u)]);

@@ -55,6 +55,7 @@ of the `docs/*-audit-*.md` files and comes out of here.
 | **Instructor policy issued on faculty apply** | ✅ **shipped 2026-09-19** — the 12-clause policy is emailed and web-viewable at `/api/policy/FAC-<id>` |
 | **Site chrome rework (header · menu · footer)** | ✅ **shipped 2026-09-20** — `docs/design/2026-09-site-chrome/BUILD-NOTES-chrome.md`; chrome 145px → 101px, measured at nine widths |
 | **Student application rework (same handoff, Part 2)** | ✅ **shipped 2026-09-20** — 12 screens, one question each; `docs/design/2026-09-site-chrome/BUILD-NOTES-apply.md`. One instruction refused (the focus-area merge) — the academy may want to decide it |
+| **The Recital Hall restored (schema v123)** | ✅ **shipped 2026-12-02** — console screen on the existing `recital_*` handlers, the public `/recital` on the site shell with a calendar file, guardians see when their child plays; plus a live-class security pass; §4z25 |
 | **Live classes: features and accountability (schema v122)** | ✅ **shipped 2026-12-02** — the class record, accountability flags, screened chat, a visible observer, the family summary, lobby and hands panel, music mode; §4z24. Not built: polls capture, a transcript summary, the post-class note's own deadline job |
 | **Video analysis (schema v120)** | ✅ **shipped 2026-12-02** — observations for teachers, never a score; worker in `workers/video-analysis/`; `docs/video-analysis.md`. Waits on the owner's Oracle account, R2 and the DPAs |
 | **Community + My work (schema v121)** | ✅ **shipped 2026-11-26** — academy spaces, attachments, replies, edits, pins, @mentions, unread, home feed, My work, console Community screen; §4z22 |
@@ -2935,4 +2936,87 @@ guarantees mutation-checked).
 **Owner decisions** (defaults are the safe side): `live_recording_enabled`,
 `live_transcription_enabled`, `live_chat_minors`, `live_screenshare_students` — all off.
 
-**NEXT** (from §4z20): 3. the Recital Hall.
+**NEXT** (from §4z20): 3. the Recital Hall — done, §4z25.
+
+
+## 4z25. 2026-12-02 — the Recital Hall restored, and a live-class audit (schema v123)
+
+Item 3 of §4z20's NEXT list, with research (a brief on how music schools and safeguarding
+guidance run student recitals) and an independent review of the v122 live-class code.
+`api/modules/community/lib/recital.php`, `partials/admin-console/events.php` (+ its provider
+in `console.php`), `recital.php`, `portal-guardian.js`, `portal-student.js`; tests in
+`test_recital.php` (173) and `test_live_record.php` (81). Screenshots: `/home/user/ux/recital-hall/`.
+
+**What was broken before**
+- The console "Recitals & events" screen counted an item status (`submitted`) no code writes,
+  so its queue and rail badge were always empty; its Accept button posted `accept`, which the
+  lib refuses; it read photo consent from the table instead of the consent gate; it had no
+  create / publish / reorder / email / recordings controls at all.
+- Deadlines compared a Lagos wall time with the server's UTC clock (the call closed an hour late).
+- The running order was called "locked" once published, but nothing locked it.
+- A published-then-cancelled recital 404'd; families holding the link saw a broken page.
+- Staff-placed pieces were inserted twice over (console and API) with no checks.
+- `/recital` was a standalone page outside the site's design, with an inline `onerror`.
+
+**What it does now**
+- **Console** (Teaching → Recitals & events, `curriculum` cap): a stage track
+  (Draft → Taking pieces → Programme published → Performed, Cancelled as an outcome), each
+  move saying what it will do to families; the queue (Accept, or "Not this time" with a
+  required sentence for the child) showing each performer's teacher; the running order with
+  clock times, Up/Down, the interval, "Take off…" with a reason; place a piece (composer with
+  dates, movement, instrument, accompanist); the photographer's brief (one line per child, staff
+  only); re-send the programme; attach recordings after the night (media consent only); details.
+  A warning past 75 minutes including the interval (`MAM_RECITAL_GUIDE_MIN`).
+- **Lib rules**: publishing needs an accepted piece and stamps `published_at`; while
+  programmed, decide / reorder / add are refused (`programme_locked`) — re-open to change; a
+  child can still be taken off (`mam_recital_staff_withdraw`, reason kept in `outcome_note`) so
+  completing never marks a piece performed that nobody played; completing is refused before the
+  start time; cancelling a published recital needs a reason, which the page, the notices and
+  the guardians of every child on it receive. One `mam_recital_add_item()`. Office-readable
+  refusals: `mam_recital_error_words()`.
+- **Names**: without media consent a child is printed by FIRST NAME ONLY (was first name + last
+  initial). NSPCC's guidance is first names; no source endorsed the initial.
+- **Public `/recital`** on the site shell: the list (coming up / performed, cancelled shown),
+  the programme (accompanist, sections, interval, ends-about), "In the hall" etiquette
+  (own child only, no flash, don't post other children), access notes, `/recital/{slug}.ics`
+  (stable UID, rising SEQUENCE, STATUS:CANCELLED, no child named), MusicEvent JSON-LD with the
+  Lagos offset and EventCancelled (Google shows no rich result for minors' events — the markup
+  is for calendars and share sheets).
+- **Guardians**: the report screen gains "Recitals · <child>" — the piece, the date, "plays at
+  about 16:00", the programme link, and after the night the recording where the family agreed.
+- **Students**: an accompanist field; a piece taken off shows why. Times reach both portals as
+  instants with Lagos's offset.
+
+**Live classes — the audit (fixed)**
+- A child could sit in the call before the teacher with no lobby and no adult: students now get
+  `waiting_for_teacher` until one of the class's teachers is present (the page waits and retries).
+- `mam_teaches_session()` ended with `mam_teaches()`, true on the day for a cover booked for ONE
+  session — giving them the teacher's reach over the class's other sessions. It now asks
+  `mam_teaches_class()` (teaching.php; the whole repo benefits).
+- A teacher saw "Held for the safeguarding officer to read" — a tip-off if the concern is about
+  them. Non-full viewers now read "Held." for every kind of hold.
+- The teacher's clock from the call froze at the first mid-class summary; it is written once the
+  class is over and recomputed while it is the call's (`source = 'live'`), never over a teacher's own.
+- An observer had microphone and camera buttons; an admin who joined without `observe=1` was an
+  unmarked moderator. Observers get no mic/camera/whiteboard; an admin who does not teach the
+  class always joins as a visible observer.
+- Chat, screen share and polls are now also in the SIGNED token's `context.features`
+  (`send-groupchat`, `screen-sharing`, `create-polls`), not only the page config a student can edit.
+- A student's own events keep no free text (a fixed list of connection reasons) and are capped
+  per class (`MAM_LIVE_STUDENT_EVENT_CAP`); in-class calls are rate-limited per USER
+  (`mw_rate_limit_user`), since a hybrid class shares one IP.
+- Roles in summaries are judged as at the class's start; someone we cannot place is never
+  counted as the adult in the room. The 5-minute connection-drop dedupe no longer flakes on a
+  clock bucket. A test that compared the guardian's attendance with itself now asserts it.
+
+**Not built (and why)**
+- JaaS `RECORDING_UPLOADED` / `TRANSCRIPTION_UPLOADED` / `CHAT_UPLOADED` webhooks: documented by
+  8x8; fetching and storing those files needs the R2 store and DPAs the owner has not set up.
+- Teacher sign-off as a required step before a student's proposal can be accepted (the research's
+  strongest point): the console names the teacher and says to ask; a formal step needs an
+  instructor-portal screen.
+- A performance certificate; volunteer roles (page-turner, usher); recording expiry dates.
+- Chat posts long after a class are still accepted (a safeguarding message is never refused).
+
+**Owner decisions**: first-name-only naming (changed from the initial — say if the initial
+should come back); the 75-minute guide.

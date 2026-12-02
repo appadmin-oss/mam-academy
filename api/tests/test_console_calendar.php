@@ -26,7 +26,7 @@ foreach (['term_save', 'term_seed_year', 'term_refund_reseed', 'closure_add', 'c
     t_ok(str_contains($CC_adm, "'$CC_a' => 'settings'"), "…which the `settings` capability gates");
 }
 t_ok(str_contains($CC_ui, "mam_admin_can(\$adminUser, 'settings')"), 'and the forms are offered under that same capability');
-t_ok(str_contains($CC_adm, "'concern', 't'] as \$k"),
+t_ok(str_contains($CC_adm, "'concern', 't', 'r'] as \$k"),
     'a handler\'s `t=` survives the console redirect, so a saved term comes back open for editing');
 
 $CC_d = mam_console_calendar(['t' => 999999]);

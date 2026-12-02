@@ -31,6 +31,10 @@ declare(strict_types=1);
 
 const MAM_RECITAL_STATUSES = ['draft', 'open', 'programmed', 'completed', 'cancelled'];
 const MAM_RECITAL_ITEM_STATUSES = ['proposed', 'accepted', 'declined', 'withdrawn', 'performed'];
+/** Minutes, interval included, past which the console warns. Louisville caps a
+ *  whole student recital at 75 minutes with changeovers and the interval; a
+ *  child's audience is younger than a conservatoire's (research brief 2026-12-02). */
+const MAM_RECITAL_GUIDE_MIN = 75;
 
 /** Legal recital transitions. A programme cannot go back to a draft. */
 function mam_recital_transitions(): array {
@@ -120,15 +124,29 @@ function mam_recital_update(int $id, array $f, ?int $by = null): bool {
  * item 'performed' and promotes the student's repertoire entry — the single
  * moment where playing a piece in public becomes a fact in their record.
  */
-function mam_recital_set_status(int $id, string $to, ?int $by = null): bool {
+function mam_recital_set_status(int $id, string $to, ?int $by = null, ?string $reason = null): bool {
     $r = mam_recital($id);
     if (!$r) throw new RuntimeException('not_found');
     $from = (string) $r['status'];
     if ($from === $to) return false;
     if (!in_array($to, MAM_RECITAL_STATUSES, true)) throw new InvalidArgumentException('bad_status');
     if (!mam_recital_can_transition($from, $to)) throw new RuntimeException('illegal_transition');
+    // A programme with nobody on it is not a programme: publishing it would
+    // email families an empty running order.
+    if ($to === 'programmed' && !mam_recital_items($id, ['accepted'])) throw new RuntimeException('nothing_accepted');
+    // A recital is completed only once it has happened. Completing it early
+    // would mark every accepted piece performed before anyone played it.
+    if ($to === 'completed' && !empty($r['starts_at']) && mam_recital_now() < str_replace('T', ' ', (string) $r['starts_at'])) {
+        throw new RuntimeException('not_yet_happened');
+    }
+    $reason = $reason !== null ? trim($reason) : '';
+    // Families already holding the link are owed a sentence, not a vanished page.
+    if ($to === 'cancelled' && !empty($r['published_at']) && mb_strlen($reason) < 8) throw new InvalidArgumentException('reason_required');
 
-    mam_db_update('recitals', ['status' => $to, 'updated_at' => date('Y-m-d H:i:s')], ['id' => $id]);
+    $set = ['status' => $to, 'updated_at' => date('Y-m-d H:i:s')];
+    if ($to === 'programmed' && empty($r['published_at'])) $set['published_at'] = date('Y-m-d H:i:s');
+    if ($to === 'cancelled' && $reason !== '') $set['cancelled_reason'] = mb_substr($reason, 0, 500);
+    mam_db_update('recitals', $set, ['id' => $id]);
 
     if ($to === 'completed') {
         foreach (mam_db_all("SELECT id, student_id, repertoire_id FROM recital_items WHERE recital_id = ? AND status = 'accepted'", [$id]) as $it) {
@@ -167,7 +185,55 @@ function mam_recital_accepting(array $r, ?string $now = null): bool {
     if ((string) $r['status'] !== 'open') return false;
     $close = $r['submissions_close_at'] ?? null;
     if ($close === null || $close === '') return true;
-    return ($now ?: date('Y-m-d H:i:s')) < (string) $close;
+    // Every recital time is a LAGOS wall-clock time (typed into a
+    // datetime-local by the office), so "now" must be Lagos too. date() is UTC
+    // here and left the call open an hour after the published deadline.
+    return ($now ?: mam_recital_now()) < str_replace('T', ' ', (string) $close);
+}
+
+/** A refusal code as a sentence for the office. Unknown text passes through
+ *  (a handler's own InvalidArgumentException is already a sentence). */
+function mam_recital_error_words(string $code): string {
+    $w = [
+        'programme_locked'  => 'The programme is published, so the running order is locked. Re-open it for submissions to change it — families will need the programme again.',
+        'recital_closed'    => 'This recital has finished or been cancelled; it can no longer change.',
+        'nothing_accepted'  => 'Accept at least one piece before publishing — an empty programme would be emailed to nobody.',
+        'not_yet_happened'  => 'The recital has not started yet. Mark it performed after the night.',
+        'reason_required'   => 'Write a reason — the family will read it.',
+        'illegal_transition'=> 'That step is not possible from here.',
+        'title_required'    => 'A title is needed.',
+        'student_required'  => 'Choose an active student.',
+        'withdrawn'         => 'That piece was withdrawn; the student can put it forward again.',
+        'already_performed' => 'That piece has already been performed.',
+        'not_their_recording' => 'That recording belongs to a different student.',
+        'not_audio'         => 'Only an audio recording can be published to the gallery.',
+        'not_found'         => 'That recital or piece no longer exists.',
+    ];
+    return $w[$code] ?? $code;
+}
+
+/** "Now" in the form recital times are stored in (Lagos wall clock). */
+function mam_recital_now(): string {
+    return function_exists('mam_session_now') ? mam_session_now() : date('Y-m-d H:i:s');
+}
+
+/** A stored recital time as an instant with Lagos's offset, for a browser or a calendar. */
+function mam_recital_iso(?string $wall): ?string {
+    if ($wall === null || $wall === '') return null;
+    return function_exists('mam_session_iso') ? mam_session_iso($wall) : $wall;
+}
+
+/**
+ * The running order is LOCKED once it is public. Changing who plays, or in what
+ * order, behind a programme families have already been sent is the failure the
+ * lifecycle exists to prevent — so a decision, a reorder or a staff-placed
+ * piece is refused while the recital is programmed (re-open it first: that is a
+ * deliberate, audited act) and after it has finished.
+ */
+function mam_recital_assert_editable(array $r): void {
+    $st = (string) $r['status'];
+    if ($st === 'programmed') throw new RuntimeException('programme_locked');
+    if (in_array($st, ['completed', 'cancelled'], true)) throw new RuntimeException('recital_closed');
 }
 
 /** Recitals a student may currently propose a piece for. */
@@ -217,6 +283,7 @@ function mam_recital_propose(int $recitalId, int $studentId, array $f): int {
         'arranger'      => isset($f['arranger']) && $f['arranger'] !== '' ? mb_substr(trim((string) $f['arranger']), 0, 160) : null,
         'movement'      => isset($f['movement']) && $f['movement'] !== '' ? mb_substr(trim((string) $f['movement']), 0, 160) : null,
         'instrument'    => isset($f['instrument']) && $f['instrument'] !== '' ? mb_substr(trim((string) $f['instrument']), 0, 80) : null,
+        'accompanist'   => isset($f['accompanist']) && trim((string) $f['accompanist']) !== '' ? mb_substr(trim((string) $f['accompanist']), 0, 160) : null,
         // A duration is what makes a running order possible at all. Clamped so
         // one optimistic entry cannot push the interval past midnight.
         'duration_min'  => max(1, min(60, (int) ($f['duration_min'] ?? 4))),
@@ -240,6 +307,65 @@ function mam_recital_withdraw(int $itemId, int $studentId): bool {
 }
 
 /**
+ * Staff take a piece off the programme — the child is unwell, or did not come
+ * on the night. Allowed while the programme is public (the one change a locked
+ * running order must still take), and before completing, so "performed" is
+ * never written for a piece nobody played. The reason is kept on the item; the
+ * family is told kindly.
+ */
+function mam_recital_staff_withdraw(int $itemId, string $reason, ?int $by = null): bool {
+    $it = mam_db_row('SELECT ri.*, r.status AS recital_status FROM recital_items ri JOIN recitals r ON r.id = ri.recital_id WHERE ri.id = ?', [$itemId]);
+    if (!$it) throw new RuntimeException('not_found');
+    if (in_array((string) $it['recital_status'], ['completed', 'cancelled'], true)) throw new RuntimeException('recital_closed');
+    if (!in_array((string) $it['status'], ['proposed', 'accepted'], true)) return false;
+    $reason = trim($reason);
+    if (mb_strlen($reason) < 3) throw new InvalidArgumentException('reason_required');
+    mam_db_update('recital_items', ['status' => 'withdrawn', 'outcome_note' => mb_substr($reason, 0, 300),
+        'decided_by' => $by, 'decided_at' => date('Y-m-d H:i:s')], ['id' => $itemId]);
+    if (function_exists('mam_notify')) {
+        try {
+            mam_notify((int) $it['student_id'], 'recital.withdrawn', 'Your piece is off this programme',
+                '"' . $it['title'] . '" will not be played this time. Your teacher can talk about the next recital with you.',
+                '/portal/student/#recitals');
+        } catch (\Throwable $e) { /* never block the change on a notification */ }
+    }
+    if (function_exists('mam_audit')) mam_audit('recital_staff_withdraw', 'recital_item', $itemId, ['reason' => $reason, 'by' => $by]);
+    return true;
+}
+
+/**
+ * Staff place a piece directly — a teacher who knows what a student should
+ * play does not need them to submit a form first. ONE implementation for the
+ * console form and the JSON route (they used to insert separately, and neither
+ * checked the recital, the student or the lock).
+ */
+function mam_recital_add_item(int $recitalId, int $studentId, array $f, ?int $by = null): int {
+    $r = mam_recital($recitalId);
+    if (!$r) throw new RuntimeException('not_found');
+    mam_recital_assert_editable($r);
+    $stu = mam_db_row("SELECT id FROM users WHERE id = ? AND status = 'active'", [$studentId]);
+    if (!$stu) throw new InvalidArgumentException('student_required');
+    $title = trim((string) ($f['title'] ?? ''));
+    if ($title === '') throw new InvalidArgumentException('title_required');
+    $opt = fn(string $k, int $n) => isset($f[$k]) && trim((string) $f[$k]) !== '' ? mb_substr(trim((string) $f[$k]), 0, $n) : null;
+    $id = mam_db_insert('recital_items', [
+        'recital_id'   => $recitalId,
+        'student_id'   => $studentId,
+        'title'        => mb_substr($title, 0, 200),
+        'composer'     => $opt('composer', 160),
+        'movement'     => $opt('movement', 160),
+        'instrument'   => $opt('instrument', 80),
+        'accompanist'  => $opt('accompanist', 160),
+        'duration_min' => max(1, min(60, (int) ($f['duration_min'] ?? 4))),
+        'status'       => 'proposed',
+    ]);
+    // Placed by staff means it is already a yes; decide() does the positioning
+    // and the notification.
+    mam_recital_decide($id, 'accepted', $by, null);
+    return $id;
+}
+
+/**
  * Staff decision on a proposal. Accepting places the item at the end of its
  * section, so a curator's first job is only ever "yes or no" — ordering is a
  * separate, deliberate act (mam_recital_reorder).
@@ -249,6 +375,10 @@ function mam_recital_decide(int $itemId, string $decision, ?int $by = null, ?str
     $it = mam_db_row('SELECT * FROM recital_items WHERE id = ?', [$itemId]);
     if (!$it) throw new RuntimeException('not_found');
     if ((string) $it['status'] === 'performed') throw new RuntimeException('already_performed');
+    if ((string) $it['status'] === 'withdrawn') throw new RuntimeException('withdrawn');
+    $r = mam_recital((int) $it['recital_id']);
+    if (!$r) throw new RuntimeException('not_found');
+    mam_recital_assert_editable($r);
 
     $set = ['status' => $decision, 'decided_by' => $by, 'decided_at' => date('Y-m-d H:i:s')];
     if ($note !== null && $note !== '') $set['note'] = mb_substr($note, 0, 1000);
@@ -268,6 +398,9 @@ function mam_recital_decide(int $itemId, string $decision, ?int $by = null, ?str
  * @param array $order [[item_id, section], …] in the order they will be played
  */
 function mam_recital_reorder(int $recitalId, array $order, ?int $by = null): int {
+    $r = mam_recital($recitalId);
+    if (!$r) throw new RuntimeException('not_found');
+    mam_recital_assert_editable($r);
     $n = 0; $pos = [];
     foreach ($order as $row) {
         $itemId  = (int) ($row['id'] ?? $row[0] ?? 0);
@@ -346,6 +479,7 @@ function mam_recital_programme_full(int $recitalId): array {
             'arranger'      => $it['arranger'],
             'movement'      => $it['movement'],
             'instrument'    => $it['instrument'],
+            'accompanist'   => $it['accompanist'] ?? null,
             'duration_min'  => $dur,
             'status'        => (string) $it['status'],
             'note'          => $it['note'],
@@ -388,7 +522,20 @@ function mam_recital_programme_full(int $recitalId): array {
 /** Recitals visible to the public: programmed or completed, newest first. */
 function mam_recital_public_list(int $limit = 20): array {
     $lim = max(1, min(100, $limit));
-    return mam_db_all("SELECT * FROM recitals WHERE status IN ('programmed','completed') ORDER BY COALESCE(starts_at, created_at) DESC LIMIT $lim");
+    return mam_db_all("SELECT * FROM recitals WHERE " . mam_recital_public_where() . " ORDER BY COALESCE(starts_at, created_at) DESC LIMIT $lim");
+}
+
+/** SQL: recitals a visitor may see — a programme, a finished one, or one that
+ *  was PUBLISHED and then cancelled (families hold the link; it must say so). */
+function mam_recital_public_where(string $a = ''): string {
+    $p = $a !== '' ? $a . '.' : '';
+    return "({$p}status IN ('programmed','completed') OR ({$p}status = 'cancelled' AND {$p}published_at IS NOT NULL))";
+}
+
+/** May a visitor see this recital's page? */
+function mam_recital_is_public(array $r): bool {
+    $st = (string) $r['status'];
+    return in_array($st, ['programmed', 'completed'], true) || ($st === 'cancelled' && !empty($r['published_at']));
 }
 
 /** Everything a student has ever put forward, across all recitals. */
@@ -473,9 +620,15 @@ function mam_recital_notify_cancelled(int $recitalId): void {
             $sid = (int) $it['student_id'];
             if (isset($seen[$sid])) continue;
             $seen[$sid] = true;
-            mam_notify($sid, 'recital.cancelled', $r['title'] . ' has been cancelled',
-                'We are sorry — this recital will not go ahead. Your teacher will be in touch about the next one.',
-                '/portal/student/#recitals');
+            $why = trim((string) ($r['cancelled_reason'] ?? ''));
+            $body = 'We are sorry — this recital will not go ahead.' . ($why !== '' ? ' ' . $why : '') . ' Your teacher will be in touch about the next one.';
+            mam_notify($sid, 'recital.cancelled', $r['title'] . ' has been cancelled', $body, '/portal/student/#recitals');
+            // The guardian arranging the evening needs this more than anyone.
+            if ((string) $it['status'] === 'accepted' && function_exists('mam_parent_guardians_of')) {
+                foreach (mam_parent_guardians_of($sid) as $g) {
+                    mam_notify((int) $g['id'], 'recital.cancelled', $r['title'] . ' has been cancelled', $body, '/recital/' . $r['slug']);
+                }
+            }
         }
     } catch (\Throwable $e) { /* a cancellation still stands if mail fails */ }
 }
@@ -497,6 +650,8 @@ function mam_recital_public_card(array $r): array {
         'status'         => (string) $r['status'],
         'description'    => $r['description'],
         'programme_note' => $r['programme_note'],
+        'cancelled_reason' => (string) $r['status'] === 'cancelled' ? ($r['cancelled_reason'] ?? null) : null,
+        'starts_iso'     => mam_recital_iso($r['starts_at'] ?? null),
         'url'            => '/recital/' . $r['slug'],
     ];
 }
@@ -509,7 +664,10 @@ function mam_recital_public_card(array $r): array {
  * teaches children and already runs a consent register (§8.4). So MEDIA
  * consent is what earns a full name on a page anyone can read; without it the
  * student still appears, still gets their piece printed, and is named as
- * first name plus last initial.
+ * FIRST NAME ONLY. (It was first name plus last initial until 2026-12-02;
+ * NSPCC's guidance on publishing children's names is the first name alone, and
+ * no source endorses the initial — a surname initial plus a school and a date is
+ * often enough to find a child.)
  *
  * ⚠️ This used to borrow `mam_leaderboard_display_name()` behind a
  * `function_exists` guard, with this as the fallback. The cohort effort
@@ -529,7 +687,7 @@ function mam_recital_public_name(int $studentId, string $name): string {
     $trimmed = trim($name);
     if ($trimmed === '') return 'A student';
     $parts = preg_split('/\s+/', $trimmed) ?: [];
-    return $parts[0] . (count($parts) > 1 ? ' ' . mb_strtoupper(mb_substr((string) end($parts), 0, 1)) . '.' : '');
+    return (string) $parts[0];
 }
 
 /**
@@ -554,6 +712,7 @@ function mam_recital_public_item(array $it): array {
         'arranger'     => $it['arranger'],
         'movement'     => $it['movement'],
         'instrument'   => $it['instrument'],
+        'accompanist'  => $it['accompanist'] ?? null,
         'duration_min' => (int) $it['duration_min'],
         'at'           => $it['at'],
     ];
@@ -701,6 +860,8 @@ function mam_recital_for_guardian(int $studentId): array {
         // student's own business until a teacher has decided.
         if (!in_array($itemSt, ['accepted', 'performed'], true)) continue;
         if (!in_array($status, ['programmed', 'completed'], true)) continue;
+        // A child taken off a programme they were on is told directly
+        // (mam_recital_staff_withdraw); the guardian list shows what is real.
 
         $slot = null;
         try {
@@ -714,10 +875,12 @@ function mam_recital_for_guardian(int $studentId): array {
             'recital_title' => (string) $it['recital_title'],
             'slug'          => (string) $it['slug'],
             'venue'         => $it['venue'],
-            'starts_at'     => $it['starts_at'],
+            'starts_at'     => mam_recital_iso($it['starts_at']),
             'title'         => (string) $it['title'],
             'composer'      => $it['composer'],
             'instrument'    => $it['instrument'],
+            // A clock time on the recital's own day, read off the printed
+            // programme — a label, not an instant.
             'slot_at'       => $slot,
             'programme_url' => '/recital/' . $it['slug'],
             'audio_url'     => mam_recital_recording_published((int) $it['id']) ? '/api/media/recital-take?item=' . (int) $it['id'] : null,
@@ -850,12 +1013,21 @@ function mam_recital_student_view(int $studentId): array {
         mam_repertoire_list($studentId),
         fn($p) => in_array((string) $p['status'], ['polished', 'performed'], true)
     ));
+    // Times go to the browser as instants with Lagos's offset, so a diaspora
+    // family's phone does not read a Lagos wall time as its own.
     $calls = array_map(function (array $r) {
-        return ['id' => (int) $r['id'], 'submissions_close_at' => $r['submissions_close_at']] + mam_recital_public_card($r);
+        $c = ['id' => (int) $r['id'], 'submissions_close_at' => mam_recital_iso($r['submissions_close_at'])] + mam_recital_public_card($r);
+        $c['starts_at'] = mam_recital_iso($r['starts_at']);
+        $c['doors_open_at'] = mam_recital_iso($r['doors_open_at']);
+        return $c;
     }, mam_recital_open_calls());
+    $subs = array_map(function (array $s) {
+        $s['starts_at'] = mam_recital_iso($s['starts_at'] ?? null);
+        return $s;
+    }, mam_recital_for_student($studentId));
     return [
         'open_calls'  => $calls,
-        'submissions' => mam_recital_for_student($studentId),
+        'submissions' => $subs,
         'eligible'    => $eligible,
     ];
 }

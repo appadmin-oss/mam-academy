@@ -57,6 +57,7 @@ DirectoryIndex index.php index.html index.htm
 
   # The Recital Hall — /recital/{slug} is the public concert programme, and
   # bare /recital lists them. Both land on recital.php.
+  RewriteRule ^recital/([A-Za-z0-9-]+)\.ics$ recital.php?slug=$1&ics=1 [L,QSA]
   RewriteRule ^recital/([A-Za-z0-9-]+)/?$ recital.php?slug=$1 [L,QSA]
 
   # Meeting link redirects: /session/{id}/join and /class/{id}/join → join.php.

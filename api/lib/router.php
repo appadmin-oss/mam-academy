@@ -130,6 +130,19 @@ function mw_rate_limit(string $bucket, int $limit, int $windowSec): callable {
     };
 }
 /**
+ * Throttle per SIGNED-IN USER rather than per address. For calls made from a
+ * class page every minute: a hybrid class or a carrier-grade NAT puts the whole
+ * room on one IP, and an IP bucket then refuses beats and marks children absent.
+ * Run after mw_user(); falls back to the IP when nobody is signed in.
+ */
+function mw_rate_limit_user(string $bucket, int $limit, int $windowSec): callable {
+    return function (callable $next) use ($bucket, $limit, $windowSec) {
+        $u = function_exists('mam_current_user') ? mam_current_user() : null;
+        mam_rate_limit($bucket, $u ? 'u:' . (int) $u['id'] : mam_client_ip(), $limit, $windowSec);
+        $next();
+    };
+}
+/**
  * Throttle FAILURES, not requests — for sign-in, where a request that succeeds
  * cost the caller nothing to be forgiven for. The handler records the failure
  * itself, because only it knows whether one happened.

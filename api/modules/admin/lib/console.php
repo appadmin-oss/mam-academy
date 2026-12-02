@@ -248,7 +248,10 @@ function mam_console_nav(): array {
             ['key' => 'timetable',  'label' => 'Timetable & rooms',  'cap' => null],
             ['key' => 'attendance', 'label' => 'Attendance',         'cap' => null],
             ['key' => 'calendar',   'label' => 'Academic calendar',  'cap' => null],
-            ['key' => 'events',     'label' => 'Recitals & events',  'cap' => null],
+            // 'curriculum', the cap every recital_* handler needs: programming a
+            // recital is an academic judgement, and a screen whose every button
+            // refuses its reader is worse than no screen.
+            ['key' => 'events',     'label' => 'Recitals & events',  'cap' => 'curriculum'],
         ]],
         ['key' => 'curriculum', 'label' => 'Curriculum', 'icon' => 'fa-book-open', 'sections' => [
             ['key' => 'curriculum', 'label' => 'Lessons',             'cap' => 'curriculum'],
@@ -362,7 +365,7 @@ function mam_console_badges(): array {
     $b['store'] = mam_console_int('badge.store',
         "SELECT COUNT(*) FROM store_orders WHERE status = 'pending'");
     $b['events'] = mam_console_int('badge.events',
-        "SELECT COUNT(*) FROM recital_items WHERE status = 'submitted'");
+        "SELECT COUNT(*) FROM recital_items i JOIN recitals r ON r.id = i.recital_id WHERE i.status = 'proposed' AND r.status IN ('draft','open')");
     $b['identity'] = mam_console_int('badge.identity', "SELECT COUNT(*) FROM identity_review WHERE status = 'open'");
     $b['guardians'] = mam_console_int('badge.guardians',
         "SELECT COUNT(*) FROM users u WHERE u.role = 'student' AND u.status = 'active'
@@ -2300,26 +2303,75 @@ function mam_console_calendar(array $q = []): array {
    ───────────────────────────────────────────────────────────────────────── */
 
 function mam_console_events(array $q = []): array {
+    // Every list read goes through the recital lib, so the console cannot
+    // disagree with the programme a family is sent. The old screen read an item
+    // status ('submitted') no CHECK admits, so its queue and badge were always
+    // empty, and its Accept button posted a decision the lib refuses.
     $recitals = mam_console_rows('ev.recitals',
-        "SELECT r.id, r.slug, r.title, r.venue, r.starts_at, r.status, r.interval_min,
-                (SELECT COUNT(*) FROM recital_items i WHERE i.recital_id = r.id) items,
-                (SELECT COUNT(*) FROM recital_items i WHERE i.recital_id = r.id AND i.status = 'submitted') pending,
-                (SELECT COALESCE(SUM(i.duration_min),0) FROM recital_items i WHERE i.recital_id = r.id AND i.status = 'accepted') minutes
-           FROM recitals r ORDER BY r.starts_at DESC LIMIT 20");
-    $sel = (int) ($q['recital'] ?? 0);
+        "SELECT r.id, r.slug, r.title, r.venue, r.starts_at, r.status, r.published_at,
+                (SELECT COUNT(*) FROM recital_items i WHERE i.recital_id = r.id AND i.status = 'proposed') proposed,
+                (SELECT COUNT(*) FROM recital_items i WHERE i.recital_id = r.id AND i.status IN ('accepted','performed')) programmed
+           FROM recitals r ORDER BY CASE WHEN r.status IN ('completed','cancelled') THEN 1 ELSE 0 END, COALESCE(r.starts_at, r.created_at) DESC LIMIT 30");
+    $sel = (int) ($q['r'] ?? $q['recital'] ?? 0);
     if ($sel <= 0 && $recitals) $sel = (int) $recitals[0]['id'];
-
-    $items = $sel > 0 ? mam_console_rows('ev.items',
-        "SELECT i.id, i.title, i.composer, i.duration_min, i.status, i.section, i.sort_order,
-                u.name performer, i.student_id,
-                (SELECT photo_consent FROM student_consents sc WHERE sc.student_id = i.student_id) photo_consent
-           FROM recital_items i LEFT JOIN users u ON u.id = i.student_id
-          WHERE i.recital_id = ? ORDER BY (i.status = 'accepted') DESC, i.sort_order, i.id", [$sel]) : [];
-
-    $recital = null;
-    foreach ($recitals as $r) if ((int) $r['id'] === $sel) { $recital = $r; break; }
-
-    return ['recitals' => $recitals, 'selected' => $sel, 'recital' => $recital, 'items' => $items];
+    $out = ['recitals' => $recitals, 'selected' => $sel, 'recital' => null, 'items' => [], 'running' => [],
+            'proposed' => [], 'off' => [], 'transitions' => [], 'total_min' => 0, 'ends_at' => null,
+            'no_photo' => [], 'recordings' => [], 'students' => [], 'teachers' => [], 'guide_min' => MAM_RECITAL_GUIDE_MIN,
+            'new' => !empty($q['new'])];
+    $r = $sel > 0 ? mam_console_try('ev.recital', fn() => mam_recital($sel), null) : null;
+    if (!$r) return $out;
+    $out['recital'] = $r;
+    $out['transitions'] = mam_recital_transitions()[(string) $r['status']] ?? [];
+    $items = mam_console_try('ev.items', fn() => mam_recital_items($sel), []);
+    $out['items'] = $items;
+    $prog = mam_console_try('ev.programme', fn() => mam_recital_programme_full($sel), ['items' => [], 'total_min' => 0, 'ends_at' => null]);
+    $out['running'] = $prog['items'];
+    $out['total_min'] = (int) $prog['total_min'];
+    $out['ends_at'] = $prog['ends_at'];
+    foreach ($items as $it) {
+        $st = (string) $it['status'];
+        if ($st === 'proposed') $out['proposed'][] = $it;
+        if (in_array($st, ['declined', 'withdrawn'], true)) $out['off'][] = $it;
+    }
+    // Who may be photographed, and who is named in full — the consent GATE, never
+    // a column read (default-deny: no record is a no).
+    $sids = array_values(array_unique(array_map(fn($i) => (int) $i['student_id'], $items)));
+    $consent = [];
+    foreach ($sids as $sid) {
+        $consent[$sid] = ['photo' => mam_consent_allows($sid, 'photo'), 'media' => mam_consent_allows($sid, 'media')];
+    }
+    $out['consent'] = $consent;
+    // One line per CHILD (a child playing twice is one person to brief on), with every slot they play.
+    foreach ($prog['items'] as $row) {
+        if (empty($row['student_id']) || !empty($consent[(int) $row['student_id']]['photo'])) continue;
+        $k = (int) $row['student_id'];
+        $out['no_photo'][$k] ??= ['student_name' => (string) $row['student_name'], 'slots' => []];
+        $out['no_photo'][$k]['slots'][] = '#' . (int) $row['position'] . ($row['at'] ? ' at ' . $row['at'] : '');
+    }
+    $out['no_photo'] = array_values($out['no_photo']);
+    // Readiness is the teacher's call (research brief): show who teaches each
+    // performer beside their proposal, so the office can ask them.
+    if ($sids) {
+        $ph = implode(',', array_fill(0, count($sids), '?'));
+        foreach (mam_console_rows('ev.teachers',
+            "SELECT ce.student_id, MIN(u.name) teacher FROM course_enrollments ce
+               JOIN cohorts c ON c.id = ce.cohort_id JOIN users u ON u.id = c.instructor_id
+              WHERE ce.student_id IN ($ph) AND ce.status IN ('active','pending') GROUP BY ce.student_id", $sids) as $t) {
+            $out['teachers'][(int) $t['student_id']] = (string) $t['teacher'];
+        }
+    }
+    if ((string) $r['status'] === 'completed') {
+        foreach ($items as $it) {
+            if ((string) $it['status'] !== 'performed') continue;
+            $out['recordings'][(int) $it['id']] = mam_console_try('ev.rec', fn() => mam_recital_available_recordings((int) $it['student_id'], 10), []);
+        }
+    }
+    if (in_array((string) $r['status'], ['draft', 'open'], true)) {
+        $out['students'] = mam_console_rows('ev.students',
+            "SELECT DISTINCT u.id, u.name FROM users u JOIN user_roles ur ON ur.user_id = u.id AND ur.role = 'student'
+              WHERE u.status = 'active' ORDER BY u.name LIMIT 600");
+    }
+    return $out;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────

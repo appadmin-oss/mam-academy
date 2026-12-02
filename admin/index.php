@@ -113,7 +113,7 @@ function mam_admin_console_return(string $screen): void {
         /* A handler may name WHICH record to come back to — the lesson just
            saved, the course it sits in. Only these names, and only short plain
            values: anything else in the handler's query is still dropped. */
-        foreach (['lesson', 'course', 'program', 'concern', 't'] as $k) {
+        foreach (['lesson', 'course', 'program', 'concern', 't', 'r'] as $k) {
             if (isset($q[$k]) && is_string($q[$k]) && preg_match('/^[a-z0-9_-]{1,20}$/i', $q[$k])) $keep[$k] = $q[$k];
         }
         /* ── Student management (console Students → a student, People & access,
@@ -686,6 +686,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         'recital_create' => 'curriculum', 'recital_update' => 'curriculum', 'recital_status' => 'curriculum',
         'recital_decide' => 'curriculum', 'recital_reorder' => 'curriculum', 'recital_add_item' => 'curriculum',
         'recital_recording' => 'curriculum', 'recital_email' => 'curriculum',
+        'recital_withdraw_item' => 'curriculum', 'recital_interval' => 'curriculum',
         'course_create' => 'curriculum', 'course_update' => 'curriculum', 'course_toggle' => 'curriculum',
         'program_create' => 'curriculum', 'program_update' => 'curriculum',
         'link_course' => 'curriculum', 'unlink_course' => 'curriculum',
@@ -3424,7 +3425,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 header('Location: ' . $back . '&ok=' . urlencode('Recital updated.')); exit;
             }
             if ($action === 'recital_status') {
-                mam_recital_set_status($rid, (string)($_POST['status'] ?? ''), $by);
+                mam_recital_set_status($rid, (string)($_POST['status'] ?? ''), $by, (string)($_POST['reason'] ?? '') ?: null);
                 $msg = ['open' => 'Submissions are open — students can now offer a piece.',
                         'programmed' => 'Programme published. Performers and their guardians have been told.',
                         'completed' => 'Recital closed. Every performed piece is now marked performed in the student\'s repertoire.',
@@ -3433,8 +3434,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 header('Location: ' . $back . '&ok=' . urlencode($msg)); exit;
             }
             if ($action === 'recital_decide') {
-                mam_recital_decide((int)($_POST['item_id'] ?? 0), (string)($_POST['decision'] ?? ''), $by, (string)($_POST['note'] ?? '') ?: null);
-                header('Location: ' . $back . '&ok=' . urlencode($_POST['decision'] === 'accepted' ? 'Accepted and added to the running order.' : 'Declined — the student has been told kindly.')); exit;
+                $dec = (string)($_POST['decision'] ?? '');
+                // A decline goes to a child: it carries a reason and a next step,
+                // never a bare "rejected" (research brief, 2026-12-02).
+                if ($dec === 'declined' && mb_strlen(trim((string)($_POST['note'] ?? ''))) < 8) throw new InvalidArgumentException('Write the student a sentence: why not this time, and what to bring next.');
+                mam_recital_decide((int)($_POST['item_id'] ?? 0), $dec, $by, (string)($_POST['note'] ?? '') ?: null);
+                header('Location: ' . $back . '&ok=' . urlencode($dec === 'accepted' ? 'Accepted and added to the running order.' : 'Declined — the student has been told kindly.')); exit;
             }
             if ($action === 'recital_reorder') {
                 // The order arrives as "itemId:section" in running order.
@@ -3462,22 +3467,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 header('Location: ' . $back . '&ok=' . urlencode($sub === null ? 'Recording removed.' : 'Recording published to the listen-back gallery.')); exit;
             }
             if ($action === 'recital_add_item') {
-                $sid = (int)($_POST['student_id'] ?? 0);
-                if ($sid < 1 || trim((string)($_POST['title'] ?? '')) === '') throw new InvalidArgumentException('student and title are required');
-                $itemId = mam_db_insert('recital_items', [
-                    'recital_id'   => $rid,
-                    'student_id'   => $sid,
-                    'title'        => mb_substr(trim((string)$_POST['title']), 0, 200),
-                    'composer'     => trim((string)($_POST['composer'] ?? '')) ?: null,
-                    'instrument'   => trim((string)($_POST['instrument'] ?? '')) ?: null,
-                    'duration_min' => max(1, min(60, (int)($_POST['duration_min'] ?? 4))),
-                    'status'       => 'proposed',
-                ]);
-                mam_recital_decide($itemId, 'accepted', $by, null);
+                mam_recital_add_item($rid, (int)($_POST['student_id'] ?? 0), $_POST, $by);
                 header('Location: ' . $back . '&ok=' . urlencode('Added to the programme.')); exit;
             }
+            if ($action === 'recital_withdraw_item') {
+                mam_recital_staff_withdraw((int)($_POST['item_id'] ?? 0), (string)($_POST['reason'] ?? ''), $by);
+                header('Location: ' . $back . '&ok=' . urlencode('Taken off the programme. The student has been told.')); exit;
+            }
+            if ($action === 'recital_interval') {
+                mam_recital_update($rid, ['interval_after' => ($_POST['interval_after'] ?? '') === '' ? null : (int)$_POST['interval_after'],
+                    'interval_min' => (int)($_POST['interval_min'] ?? 15)], $by);
+                header('Location: ' . $back . '&ok=' . urlencode('Interval placed.')); exit;
+            }
         } catch (\Throwable $ex) {
-            header('Location: ' . $back . '&err=' . urlencode('Could not do that: ' . $ex->getMessage())); exit;
+            header('Location: ' . $back . '&err=' . urlencode(mam_recital_error_words($ex->getMessage()))); exit;
         }
     }
 

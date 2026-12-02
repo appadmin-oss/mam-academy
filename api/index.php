@@ -106,11 +106,11 @@ $r->post('/media/done',   function () use ($f) { $GLOBALS['mam_media_step'] = 'd
 $r->get ('/media/object', $f('media/object.php'), [mw_rate_limit('media_object', 600, 600)]);
 // Live online classes (v101, api/modules/live/lib/live-classes.php): the token to join, a heartbeat, the register from the call.
 $r->get ('/live/join',     $f('live/live.php'), [mw_user(), mw_rate_limit('live_join', 60, 600)]);
-$r->post('/live/beat',     function () use ($f) { $GLOBALS['mam_live_step'] = 'beat'; ($f('live/live.php'))(); }, [mw_csrf(), mw_user(), mw_rate_limit('live_beat', 400, 3600)]);
+$r->post('/live/beat',     function () use ($f) { $GLOBALS['mam_live_step'] = 'beat'; ($f('live/live.php'))(); }, [mw_csrf(), mw_user(), mw_rate_limit_user('live_beat', 200, 3600), mw_rate_limit('live_beat_ip', 6000, 3600)]);
 $r->post('/live/register', function () use ($f) { $GLOBALS['mam_live_step'] = 'register'; ($f('live/live.php'))(); }, [mw_csrf(), mw_user(), mw_rate_limit('live_reg', 60, 600)]);
 // The class record (v122, api/modules/live/lib/live-record.php): what the page saw, chat (screened), the record, the family summary.
-$r->post('/live/event',    function () use ($f) { $GLOBALS['mam_live_step'] = 'event'; ($f('live/live.php'))(); }, [mw_csrf(), mw_user(), mw_rate_limit('live_event', 600, 3600)]);
-$r->post('/live/chat',     function () use ($f) { $GLOBALS['mam_live_step'] = 'chat'; ($f('live/live.php'))(); }, [mw_csrf(), mw_user(), mw_rate_limit('live_chat', 120, 600)]);
+$r->post('/live/event',    function () use ($f) { $GLOBALS['mam_live_step'] = 'event'; ($f('live/live.php'))(); }, [mw_csrf(), mw_user(), mw_rate_limit_user('live_event', 300, 3600), mw_rate_limit('live_event_ip', 6000, 3600)]);
+$r->post('/live/chat',     function () use ($f) { $GLOBALS['mam_live_step'] = 'chat'; ($f('live/live.php'))(); }, [mw_csrf(), mw_user(), mw_rate_limit_user('live_chat', 60, 600), mw_rate_limit('live_chat_ip', 1200, 600)]);
 $r->get ('/live/record',   function () use ($f) { $GLOBALS['mam_live_step'] = 'record'; ($f('live/live.php'))(); }, [mw_user(), mw_rate_limit('live_record', 120, 600)]);
 $r->get ('/live/summary',  function () use ($f) { $GLOBALS['mam_live_step'] = 'summary'; ($f('live/live.php'))(); }, [mw_user(), mw_rate_limit('live_summary', 120, 600)]);
 // Scheduling integrations (calendar-feeds.php, kapso.php): subscribed calendars

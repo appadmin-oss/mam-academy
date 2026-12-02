@@ -4692,3 +4692,12 @@ CREATE TABLE IF NOT EXISTS live_class_summaries (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ALTER TABLE class_sessions ADD COLUMN practice_set TEXT NULL;
 INSERT INTO schema_version (version) VALUES (122) ON DUPLICATE KEY UPDATE version = version;
+
+-- v123 — the Recital Hall restored: publication date, cancellation reason,
+-- accompanist, and why an accepted piece was not played.
+ALTER TABLE recitals ADD COLUMN published_at DATETIME NULL;
+ALTER TABLE recitals ADD COLUMN cancelled_reason TEXT NULL;
+ALTER TABLE recital_items ADD COLUMN accompanist VARCHAR(160) NULL;
+ALTER TABLE recital_items ADD COLUMN outcome_note TEXT NULL;
+UPDATE recitals SET published_at = updated_at WHERE status IN ('programmed','completed') AND published_at IS NULL;
+INSERT INTO schema_version (version) VALUES (123) ON DUPLICATE KEY UPDATE version = version;

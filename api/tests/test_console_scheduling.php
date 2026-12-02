@@ -95,7 +95,8 @@ t_ok(mam_meeting_jitsi_room($SC_on1) !== mam_meeting_jitsi_room($SC_on2) && preg
 $SC_claims = static function (string $jwt): array { return json_decode((string) mam_b64url_decode(explode('.', $jwt)[1]), true) ?: []; };
 $SC_startTs = mam_session_ts('2033-02-02 09:00:00'); // the session time is Lagos wall-clock
 $SC_tj = mam_live_join($SC_on2, mam_db_row('SELECT * FROM users WHERE id = ?', [$SC_teach2]), $SC_startTs - 600);
-$SC_sj = mam_live_join($SC_on2, mam_db_row('SELECT * FROM users WHERE id = ?', [$SC_kid]), $SC_startTs);
+mam_live_event($SC_on2, $SC_teach2, 'beat', $SC_startTs - 30, 'api', 'sc-tbeat');   // the teacher is in the call
+$SC_sj = mam_live_join($SC_on2, mam_db_row('SELECT * FROM users WHERE id = ?', [$SC_teach2 ? $SC_kid : $SC_kid]), $SC_startTs);
 $SC_tc = $SC_claims($SC_tj['jwt']); $SC_scl = $SC_claims($SC_sj['jwt']);
 t_eq([$SC_tc['context']['user']['moderator'] ?? '', $SC_scl['context']['user']['moderator'] ?? ''], ['true', 'false'], 'the teacher\'s token moderates, the student\'s does not');
 t_ok($SC_tj['jwt'] !== $SC_sj['jwt'] && ($SC_scl['context']['user']['name'] ?? '') === 'Kid ' . $SC_tag, 'each person gets their own named token');

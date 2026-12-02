@@ -91,8 +91,13 @@ $LR_set(['jaas_app_id' => 'vpaas-magic-cookie-test', 'jaas_kid' => 'vpaas-magic-
 $LR_claims = static fn(string $jwt) => json_decode((string) base64_decode(strtr(explode('.', $jwt)[1], '-_', '+/')), true);
 $LR_jt = mam_live_join($LR_sess, $LR_user($LR_teach));
 t_eq($LR_claims($LR_jt['jwt'])['context']['features']['recording'], 'true', 'the teacher\'s token may record when every child consented');
+// A child is never let into a call with no teacher in it (no lobby, no adult).
+t_throws(fn() => mam_live_join($LR_sess, $LR_user($LR_kid)), 'waiting_for_teacher', 'a student waits until their teacher is in the call');
+mam_live_event($LR_sess, $LR_teach, 'beat', time(), 'api', 'lr-tbeat-' . time());
 $LR_js = mam_live_join($LR_sess, $LR_user($LR_kid));
 t_eq($LR_claims($LR_js['jwt'])['context']['features']['recording'], 'false', 'a student\'s token never may');
+t_eq([$LR_claims($LR_js['jwt'])['context']['features']['send-groupchat'] ?? null, $LR_claims($LR_js['jwt'])['context']['features']['screen-sharing'] ?? null],
+    ['false', 'false'], 'chat off and no screen share are in the SIGNED token, not only the page a student can edit');
 mam_consent_set($LR_kid2, ['media' => false]);
 t_eq($LR_claims(mam_live_join($LR_sess, $LR_user($LR_teach))['jwt'])['context']['features']['recording'], 'false', 'one family saying no takes recording away from the teacher');
 $LR_set(['live_recording_enabled' => 0]);
@@ -111,6 +116,8 @@ t_eq([$LR_obs['role'], $LR_obs['moderator']], ['observer', false], 'an admin obs
 t_ok(str_ends_with($LR_obs['name'], '(Observer)') && str_ends_with($LR_claims($LR_obs['jwt'])['context']['user']['name'], '(Observer)'),
     'everyone in the call sees the name marked "(Observer)"');
 t_eq($LR_obs['config']['startWithVideoMuted'], true, 'camera and microphone start off');
+t_ok(!array_intersect(['microphone', 'camera', 'whiteboard', 'raisehand'], $LR_obs['config']['toolbarButtons']), '…and have no button to turn them on');
+t_eq(mam_live_join($LR_sess, $LR_user($LR_admin))['role'], 'observer', 'an admin who does not teach the class is an observer even without asking — never an unmarked moderator');
 t_ok((bool) mam_db_row("SELECT 1 FROM live_events WHERE session_id = ? AND user_id = ? AND kind = 'observer'", [$LR_sess, $LR_admin]), 'the joining is on the timeline');
 t_ok(mam_live_join($LR_sess, $LR_user($LR_dso), null, true)['role'] === 'observer', 'the safeguarding officer may observe');
 t_throws(fn() => mam_live_join($LR_sess, $LR_user($LR_other), null, true), 'not_yours', 'another teacher may not');
@@ -156,12 +163,16 @@ $LR_full = mam_live_record($LR_sess, $LR_user($LR_admin));
 t_ok($LR_full['full'] && in_array('my uncle hits me when I play wrong', array_column($LR_full['chat'], 'body'), true), 'an admin sees every message, held ones included');
 $LR_tv = mam_live_record($LR_sess, $LR_user($LR_teach));
 t_ok(!$LR_tv['full'] && !in_array('my uncle hits me when I play wrong', array_column($LR_tv['chat'], 'body'), true), 'the class\'s teacher sees that a message was held, not its words');
+$LR_heldWords = array_values(array_unique(array_filter(array_column($LR_tv['chat'], 'held'))));
+t_eq($LR_heldWords, ['Held.'], '…nor WHY: a safeguarding hold and a contact-details hold read the same to the teacher');
 t_ok(count(array_filter($LR_tv['timeline'], static fn($e) => $e['kind'] === 'observer')) >= 1, 'the teacher sees that the class was observed');
 t_throws(fn() => mam_live_record($LR_sess, $LR_user($LR_other)), 'not_yours', 'another teacher sees nothing');
 t_ok(mam_live_record($LR_sess, $LR_user($LR_dso))['full'], 'the safeguarding officer sees everything');
+mam_live_reconcile($LR_sess);   // the register from the call writes the child's attendance
 $LR_fam = mam_live_family_summary($LR_sess, $LR_kid, $LR_user($LR_mum));
 $LR_famJson = json_encode($LR_fam);
-t_eq([$LR_fam['you']['status'] ?? null, $LR_fam['covered'], $LR_fam['practise']], [$LR_fam['you']['status'] ?? null, 'Bow hold, détaché', 'Open strings, 10 minutes a day'],
+t_ok(is_array($LR_fam['you'] ?? null) && in_array($LR_fam['you']['status'], ['present', 'late', 'left_early', 'absent'], true), 'a guardian sees their own child\'s attendance');
+t_eq([$LR_fam['covered'], $LR_fam['practise']], ['Bow hold, détaché', 'Open strings, 10 minutes a day'],
     'a guardian sees what the class covered and was set to practise');
 t_ok(!str_contains($LR_famJson, 'Tobi') && !str_contains($LR_famJson, 'Bow holds;') && !str_contains($LR_famJson, 'bar 9'),
     '…and no other child\'s name, not the teacher\'s private notes, and no chat');
@@ -182,8 +193,47 @@ foreach (['live_chat', 'live_events', 'live_class_summaries'] as $LR_k) {
 t_ok(isset(mam_dp_processor_registry()['jaas']), 'JaaS (8x8) is in the processor register');
 
 $LR_set(['jaas_app_id' => '', 'jaas_kid' => '', 'jaas_private_key' => '', 'safeguarding_officer_user_id' => 0]);
+t_group('live record — the 2026-12-02 audit: cover reach, the clock, a child\'s free text');
+
+// A cover booked for ONE session reaches that session — and not the class's
+// other session the same day (mam_teaches() is true for them on the day).
+$LR_cover = $LR_u('cover', 'instructor');
+$LR_sess2 = (int) mam_db_insert('class_sessions', ['cohort_id' => $LR_co, 'title' => 'Scales', 'scheduled_at' => mam_session_wall($LR_startTs + 2 * 3600),
+    'status' => 'scheduled', 'duration_min' => 60, 'kind' => 'class', 'mode' => 'online']);
+mam_cohort_staff_add($LR_co, $LR_cover, 'cover', $LR_sess2, mam_session_today(), mam_session_today(), $LR_admin);
+t_eq(mam_live_role(mam_live_session($LR_sess2), $LR_user($LR_cover)), 'teacher', 'a cover is the teacher of the session they cover');
+t_eq(mam_live_role(mam_live_session($LR_sess), $LR_user($LR_cover)), null, '…and nothing on the class\'s other session that day');
+t_throws(fn() => mam_live_record($LR_sess, $LR_user($LR_cover)), 'not_yours', 'so they cannot read the other session\'s record');
+
+// The teacher's clock from the call: nothing while the class runs; once it is
+// over, written — and recomputed later, because the call wrote it.
+$LR_ck = (int) mam_db_insert('class_sessions', ['cohort_id' => $LR_co, 'title' => 'Clock', 'scheduled_at' => mam_session_wall(time() - 3 * 3600),
+    'status' => 'scheduled', 'duration_min' => 60, 'kind' => 'class', 'mode' => 'online']);
+$LR_ckStart = time() - 3 * 3600;
+mam_live_event($LR_ck, $LR_teach, 'joined', $LR_ckStart + 60, 'webhook', 'lr-ck-j-' . $LR_t);
+mam_live_event($LR_ck, $LR_teach, 'left', $LR_ckStart + 20 * 60, 'webhook', 'lr-ck-l1-' . $LR_t);
+mam_live_summarise($LR_ck, $LR_ckStart + 20 * 60);
+t_eq(mam_db_row('SELECT 1 AS x FROM instructor_clockins WHERE session_id = ?', [$LR_ck]), null, 'no clock is written while the class is still running');
+mam_live_summarise($LR_ck);
+t_eq(substr((string) mam_db_row('SELECT clock_out_at FROM instructor_clockins WHERE session_id = ?', [$LR_ck])['clock_out_at'], 0, 16), gmdate('Y-m-d H:i', $LR_ckStart + 20 * 60), 'after the class it is written from the call');
+mam_live_event($LR_ck, $LR_teach, 'joined', $LR_ckStart + 25 * 60, 'webhook', 'lr-ck-j2-' . $LR_t);
+mam_live_event($LR_ck, $LR_teach, 'left', $LR_ckStart + 60 * 60, 'webhook', 'lr-ck-l2-' . $LR_t);
+mam_live_summarise($LR_ck);
+t_eq(substr((string) mam_db_row('SELECT clock_out_at FROM instructor_clockins WHERE session_id = ?', [$LR_ck])['clock_out_at'], 0, 16), gmdate('Y-m-d H:i', $LR_ckStart + 60 * 60), 'and corrected when more of the call arrives (it was frozen at the first summary)');
+mam_db()->prepare("UPDATE instructor_clockins SET source = 'manual', clock_out_at = '2000-01-01 00:00:00' WHERE session_id = ?")->execute([$LR_ck]);
+mam_live_summarise($LR_ck);
+t_eq((string) mam_db_row('SELECT clock_out_at FROM instructor_clockins WHERE session_id = ?', [$LR_ck])['clock_out_at'], '2000-01-01 00:00:00', 'a clock the teacher wrote themselves is never touched');
+
+// A child's page cannot put words in front of staff outside the screened chat.
+mam_live_page_event($LR_sess, $LR_user($LR_kid2), 'hand_up', ['name' => 'call me on 0803 123 4567', 'reason' => 'free text here']);
+$LR_raw = (string) (mam_db_row("SELECT raw FROM live_events WHERE session_id = ? AND user_id = ? AND kind = 'hand_up' ORDER BY id DESC", [$LR_sess, $LR_kid2])['raw'] ?? '');
+t_ok(!str_contains($LR_raw, '0803') && !str_contains($LR_raw, 'free text'), 'a student\'s event keeps no free text');
+$LR_kept = 0;
+for ($i = 0; $i < MAM_LIVE_STUDENT_EVENT_CAP + 10; $i++) $LR_kept += mam_live_page_event($LR_sess, $LR_user($LR_kid2), 'hand_down', ['count' => $i], time() + $i) ? 1 : 0;
+t_ok($LR_kept < MAM_LIVE_STUDENT_EVENT_CAP + 10, 'and one page cannot flood the class record');
+
 // Leave the shared test database's catalogue as it was (other tests count the seeded courses).
-foreach (['DELETE FROM class_sessions WHERE cohort_id = ?', 'DELETE FROM course_enrollments WHERE cohort_id = ?', 'DELETE FROM cohorts WHERE id = ?'] as $LR_sql) {
+foreach (['DELETE FROM cohort_staff WHERE cohort_id = ?', 'DELETE FROM class_sessions WHERE cohort_id = ?', 'DELETE FROM course_enrollments WHERE cohort_id = ?', 'DELETE FROM cohorts WHERE id = ?'] as $LR_sql) {
     mam_db()->prepare($LR_sql)->execute([$LR_co]);
 }
 mam_db()->prepare('DELETE FROM courses WHERE id = ?')->execute([$LR_course]);
