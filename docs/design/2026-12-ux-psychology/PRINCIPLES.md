@@ -50,8 +50,31 @@ pins each item below.
 to children, invented popularity or scarcity, any default on consent, terms or payment, and any
 practice figure for a guardian.
 
-**Not done (next):** a first-week onboarding checklist in the student and guardian portals
-(`mam_onboarding_batch` already computes it; split "yours to do" from "the academy's part");
-a guardian "Lately" card from wins (now practice-free) above the consent rows; instructor
-scheduling defaults from the class's last session; a per-lesson figure on invoices (needs a line
-kind that says a quantity is lessons).
+## Second pass (2026-12-02, same day)
+
+**The owner overruled the practice change:** "Parents need to know their child's progress."
+A guardian now sees practice as progress — minutes over the last seven days, this week's days,
+the streak, "Practised 20 min" wins, the growth view's weekly minutes. What stays the student's
+is the LOG: its notes and what was played (`MAM_PARENT_NEVER` keeps naming `practice_logs`).
+Making that true needed one real fix: the growth timeline embedded the full practice rows,
+notes included — it now carries the figures only (`practiceStats`), which also made its
+"Practice streak" line render for the first time (it read `.streak` off the wrong object).
+The student's sentence now says it: teachers see your practice; your family sees how much,
+never your notes. Tests plant a note and assert no guardian payload carries it.
+
+Built from the "not done" list:
+- **Getting started** (goal gradient): `mam_onboarding_for($id, 'student'|'guardian')` groups the
+  derived checklist by who acts — *yours to do*, *for the child to do*, *the academy's part* — with
+  the screen to act on. Student Home (below the one next step) and the guardian dashboard. Money is
+  never an item; a child's consents are the guardian's; null when complete, so it disappears.
+- **"Lately"** (reciprocity): the children's good news above the guardian's "This week" asks.
+- **Instructor scheduling defaults** (decision fatigue): `mam_iportal_schedule_defaults()` — the
+  class's latest session that ran sets time, length, room, kind and weekday, and the date is the next
+  free one; the form says "Filled in from the last session, …". No history, no claim.
+- **Motion** (the owner's "UX animation principles"): motion marks CHANGE, never presence. A tick
+  that became true since this device last looked pops in; a new "Lately" row rises 6px; once, under
+  300ms, ease-out. A first visit animates nothing. Reduced motion keeps a fade, no movement.
+
+**Still not done:** a per-lesson figure on invoices. A fee line has a free `kind` and a `qty`, but
+nothing says a quantity is *lessons*; printing "≈ ₦X a lesson" off a guess would be an invented
+contrast. It needs a line kind (or unit) that states it, set where tuition lines are written.

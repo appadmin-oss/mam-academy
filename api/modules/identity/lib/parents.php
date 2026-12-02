@@ -127,6 +127,8 @@ const MAM_PARENT_SCOPES = [
 /**
  * Things no guardian scope ever reaches. Checked before the grants, so this is a
  * refusal and not the absence of a permission.
+ * `practice_logs` means the LOG — its rows, notes and focus. Practice FIGURES
+ * (minutes, days, streak) are progress a family sees (owner, 2026-12-02).
  */
 const MAM_PARENT_NEVER = ['practice_logs', 'teachback_recordings', 'student_instructor_messages', 'takes'];
 
@@ -418,6 +420,16 @@ function mam_parent_weekly_status(int $studentId): array {
             ? 'Not enough assessed work yet'
             : mam_parent_light_label($masLight, 'Mastery'),
         'mastery_band'     => $band,
+        /* Practice as PROGRESS (owner, 2026-12-02): minutes over the last seven
+           days, the streak, and which days of this week were practised — never
+           the log's notes or what was played. Null when the engine is absent. */
+        'practice'         => (function () use ($studentId) {
+            if (!function_exists('mam_practice_stats')) return null;
+            try { $p = mam_practice_stats($studentId)['practiceStats'];
+                  return ['last7_min' => (int) $p['weekMin'], 'streak' => (int) $p['streak'],
+                          'week_days' => array_map(static fn($d) => ['d' => $d['d'], 'on' => (bool) $d['on']], $p['weekDays'])]; }
+            catch (\Throwable $e) { return null; }
+        })(),
         'preparation'      => $prep,        // not_started / in_progress / completed
         'teachback'        => $teachback,   // null / submitted / reviewed
     ];
@@ -446,16 +458,16 @@ function mam_parent_child_detail(int $parentId, int $studentId): array {
         'instructor_feedback' => mam_parent_instructor_feedback($studentId),
         // §3.1/§3.5 — badges earned and the gentle "wins" stream.
         'achievements' => function_exists('mam_ach_evaluate') ? mam_ach_evaluate($studentId) : [],
-        // Never the practice lines: practice_logs is MAM_PARENT_NEVER (2026-12 fix — they leaked here).
-        'wins'         => function_exists('mam_wins_feed') ? mam_wins_feed($studentId, 12, false) : [],
+        // Practice shows as progress ("Practised 20 min"), never as the log's notes.
+        'wins'         => function_exists('mam_wins_feed') ? mam_wins_feed($studentId, 12) : [],
         // §8.4 — the guardian's current consent settings for this child.
         'consent'      => function_exists('mam_consent_get') ? mam_consent_get($studentId) : null,
         // §1.7 — the recital programme (polished + performed pieces).
         'programme'    => function_exists('mam_repertoire_programme') ? mam_repertoire_programme($studentId) : [],
         // §5.2 — the four numbers a guardian actually opens the page for,
         // computed once here rather than derived ad hoc in the portal.
-        // Without the practice figures: a guardian's payload carries no practice (MAM_PARENT_NEVER).
-        'value_kpis'   => array_diff_key(mam_parent_value_kpis($studentId, $report), ['practice_minutes' => 1, 'practice_hours' => 1]),
+        // Practice minutes are progress a family is entitled to see (owner, 2026-12-02).
+        'value_kpis'   => mam_parent_value_kpis($studentId, $report),
         // The Recital Hall — what the child is performing, when they step out,
         // and what they have already played. The single most useful thing a
         // guardian can be told, and it was previously nowhere in this payload.

@@ -232,13 +232,16 @@ function mam_sportal_home(int $studentId): array {
         'next_step' => mam_sportal_next_step($studentId, $next),
         'practice'  => $practice,
         'working_on' => mam_sportal_working_on($studentId),
+        /* Getting started — shown only while incomplete, BELOW the one next step
+           (PRODUCT.md: one next step per screen; a checklist must not displace it). */
+        'onboarding' => (function () use ($studentId) { try { return mam_onboarding_for($studentId, 'student'); } catch (Throwable $e) { return null; } })(),
         /* ⛔ by design (handoff §2.3): the streak is a commitment device, not a
            ranking. The sentence travels with the number so the screen cannot
            show one without the other. */
         /* The sentence must be TRUE. It said "not your instructor" while the
            growth screen shows your teachers your practice (growth.php, by design);
            families never see it (MAM_PARENT_NEVER). Fixed 2026-12. */
-        'streak_private' => 'Your streak is yours. Your class never sees it and it is never compared with anyone. Your teachers can see your practice, to help you; your family cannot.',
+        'streak_private' => 'Your streak is never shown to your class or compared with anyone. Your teachers see your practice, to help you; your family sees how much you practise each week, never your notes.',
         'owed'      => mam_sportal_owed($studentId),
         'announcements' => $announce,
         /* What else needs the student today, carried over from the classic

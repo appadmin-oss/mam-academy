@@ -43,6 +43,39 @@
 
   /* Dates and times in the academy's zone, labelled (P.dateTimeLagos): a
      guardian abroad sees the hour the class starts in Lagos, and "WAT" says so. */
+  /* Getting started (2026-12): the derived checklist, grouped by who acts —
+     what is yours, what is the learner's, what is the academy's — so a family is
+     never shown the office's work as theirs. Only while incomplete; "almost
+     there" only when one or two items are left. */
+  /* Motion marks CHANGE, never presence (2026-12, DESIGN.md › Motion): an item
+     is "new" only if it was not here on this device's last visit. The first
+     visit records and animates nothing — otherwise everything would move. */
+  function sinceLast(key, ids) {
+    var seen = null, fresh = {};
+    try { seen = JSON.parse(localStorage.getItem('mam-seen:' + key) || 'null'); } catch (e) { seen = null; }
+    if (Array.isArray(seen)) ids.forEach(function (id) { if (seen.indexOf(id) < 0) fresh[id] = true; });
+    try { localStorage.setItem('mam-seen:' + key, JSON.stringify(ids.slice(0, 50))); } catch (e) {}
+    return fresh;
+  }
+  function onboardingCard(o, title, learnerWord, seenKey) {
+    if (!o) return '';
+    var all = [].concat(o.yours || [], o.learner || [], o.academy || []);
+    var fresh = sinceLast('onb:' + (seenKey || ''), all.filter(function (it) { return it.done; }).map(function (it) { return it.key; }));
+    var row = function (it) {
+      return '<li class="p-onb-item' + (it.done ? ' is-done' : '') + (it.done && fresh[it.key] ? ' is-new' : '') + '"><i class="fa-solid fa-' + (it.done ? 'circle-check' : 'circle') + '" aria-hidden="true"></i> '
+        + '<span>' + esc(it.label) + '</span>' + (it.done ? '<span class="p-sr"> (done)</span>' : '')
+        + (!it.done && it.screen ? ' <button type="button" class="p-link" data-screen="' + esc(it.screen) + '">Do it</button>' : '') + '</li>';
+    };
+    var group = function (label, items) {
+      return items.length ? '<h3 class="p-label p-gap-t">' + label + '</h3><ul class="p-onb">' + items.map(row).join('') + '</ul>' : '';
+    };
+    return '<section class="p-card"><div class="p-line"><span class="p-strong">' + esc(title) + '</span>'
+      + '<b class="p-num">' + esc(o.done) + ' of ' + esc(o.total) + '</b></div>'
+      + '<span class="p-bar" aria-hidden="true"><span class="is-strong" data-pct="' + Math.max(0, Math.min(100, Math.round(o.done * 100 / Math.max(1, o.total)))) + '"></span></span>'
+      + (o.almost ? '<p class="p-caption">Almost there — ' + esc(o.left) + ' to go.</p>' : '')
+      + group('Yours to do', o.yours || []) + group(learnerWord, o.learner || []) + group('The academy’s part', o.academy || [])
+      + '</section>';
+  }
   function fmtDate(v) { return v ? (P.dateLagos ? P.dateLagos(v) : String(v).slice(0, 10)) : ''; }
   function fmtDateTime(v) { return v ? (P.dateTimeLagos ? P.dateTimeLagos(v, { weekday: true }) : String(v)) : ''; }
   function initials(name) {
@@ -272,6 +305,25 @@
         + esc(nextClasses[0].student_name) + ', ' + esc(fmtDateTime(nextClasses[0].next_class.at))
         + '</span><span class="p-caption">' + subParts.join(' · ') + '</span></span></div>');
     }
+    /* "Lately" (2026-12, reciprocity): the children's good news BEFORE the
+       week's asks. Achievements, accepted work, classes attended — never
+       practice (MAM_PARENT_NEVER; the route sends none). Money keeps its place
+       above, because it has a date. */
+    var lately = [];
+    (d.children || []).forEach(function (c) {
+      (c.wins || []).forEach(function (w) { lately.push({ w: w, who: c.student_name }); });
+    });
+    lately.sort(function (a, b) { return String(b.w.at).localeCompare(String(a.w.at)); });
+    if (lately.length) {
+      var shown = lately.slice(0, 5);
+      var freshWin = sinceLast('lately', shown.map(function (x) { return String(x.w.at) + '|' + x.w.text; }));
+      out.push('<section class="p-card is-flush"><div class="p-card-head"><h2 class="p-label">Lately</h2></div><div class="p-rows">'
+        + shown.map(function (x) {
+          return '<div class="p-row' + (freshWin[String(x.w.at) + '|' + x.w.text] ? ' is-new' : '') + '"><i class="fa-solid fa-' + esc(x.w.icon || 'star') + ' p-row-ico is-good" aria-hidden="true"></i>'
+            + '<span class="p-row-main"><span class="p-title">' + esc(x.w.text) + '</span>'
+            + '<span class="p-caption">' + esc([S.children.length > 1 ? firstName(x.who) : '', fmtDate(x.w.at)].filter(Boolean).join(' · ')) + '</span></span></div>';
+        }).join('') + '</div></section>');
+    }
     if (week.length) {
       out.push('<section class="p-card is-flush"><div class="p-card-head">'
         + '<h2 class="p-label">This week</h2></div><div class="p-rows">' + week.join('') + '</div></section>');
@@ -289,6 +341,9 @@
         + '<span class="p-caption">Attendance, progress and reports</span></span>'
         + '<i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i></button>');
     }
+    (d.children || []).forEach(function (c) {
+      if (c.onboarding) out.push(onboardingCard(c.onboarding, 'Getting started · ' + firstName(c.student_name), 'For ' + firstName(c.student_name) + ' to do', c.student_id));
+    });
 
     /* "What you cannot see, and why". The design's own panel, and it is not
        decoration: a boundary a family discovers by finding an empty screen reads
@@ -344,6 +399,17 @@
            (loss aversion, told truthfully: a date from makeup_credits, no timer). */
         + (credits > 0 && c.credits_next_expiry ? ' · first lapses ' + esc(fmtDate(c.credits_next_expiry)) : '') + '</span></div>';
 
+      /* Practice as progress: the last seven days and this week's days. */
+      var pr = w.practice, prHtml = '';
+      if (pr) {
+        var mins = pr.last7_min || 0;
+        prHtml = '<div class="p-line p-gap-t"><span>Practice, last 7 days</span><b class="p-num">'
+          + (mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + ' min') + '</b></div>'
+          + '<ul class="p-week" aria-label="Days practised this week">' + (pr.week_days || []).map(function (d) {
+            return '<li class="' + (d.on ? 'is-on' : '') + '"><span aria-hidden="true">' + esc(d.d) + '</span><span class="p-sr">' + esc(d.d) + (d.on ? ': practised' : ': no practice logged') + '</span></li>';
+          }).join('') + '</ul>'
+          + (pr.streak > 1 ? '<p class="p-caption">' + esc(pr.streak) + ' days in a row.</p>' : '');
+      }
       return '<section class="p-card">'
         + '<div class="p-who">'
         +   '<div class="p-avatar" aria-hidden="true">' + esc(initials(c.student_name)) + '</div>'
@@ -353,7 +419,7 @@
         +     (c.enrollment_ref ? '<br>Student number ' + esc(c.enrollment_ref) : '')
         +     (c.username ? '<br>Signs in as <strong class="p-num">' + esc(c.username) + '</strong>' : '') + '</div></div>'
         + '</div>'
-        + '<div class="p-kpis">' + attTile + bandTile + credTile + '</div>'
+        + '<div class="p-kpis">' + attTile + bandTile + credTile + '</div>' + prHtml
         + (band.headline ? '<p class="p-caption p-gap-t">' + esc(band.headline) + '</p>' : '')
         + '<button type="button" class="p-action" data-screen="reports" data-child="' + esc(c.student_id) + '">'
         + 'Open ' + esc(c.student_name) + '’s report</button>'

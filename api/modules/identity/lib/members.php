@@ -369,6 +369,45 @@ function mam_onboarding_checklist(int $userId): ?array {
     return mam_onboarding_batch([$userId])[$userId] ?? null;
 }
 
+/**
+ * The checklist as a FAMILY sees it (2026-12, the goal-gradient effect): the
+ * same derived items, grouped by who can act, so nobody is shown the office's
+ * work as theirs. `viewer` is 'student' or 'guardian'.
+ *   · yours    — what this viewer can do now, each with the screen to do it on;
+ *   · learner  — (guardian only) what the child does themselves: sign in, a photo;
+ *   · academy  — the office's part: number, card, class, first lesson, linking a guardian.
+ * Null when complete — a finished list is not shown at all. The count starts above
+ * zero honestly: an item already true (signed in, say) is counted, never invented.
+ * Money is never an item (see MAM_ONBOARDING_ITEMS' note).
+ */
+function mam_onboarding_for(int $studentId, string $viewer): ?array {
+    $c = mam_onboarding_checklist($studentId);
+    if (!$c || $c['complete']) return null;
+    $adult = null;
+    $u = mam_db_row('SELECT c.dob FROM users u LEFT JOIN customers c ON c.id = u.customer_id WHERE u.id = ?', [$studentId]);
+    if ($u && !empty($u['dob']) && strtotime((string) $u['dob'])) {
+        $today = function_exists('mam_calendar_today') ? mam_calendar_today() : date('Y-m-d');
+        $adult = (new DateTime((string) $u['dob']))->diff(new DateTime($today))->y >= 18;
+    }
+    // Who does each item. Consents are the guardian's for a child (or unknown age), the student's own as an adult.
+    $owner = ['account' => 'learner', 'photo' => 'learner', 'consent' => $adult ? 'learner' : 'guardian',
+              'number' => 'academy', 'card' => 'academy', 'learning' => 'academy', 'attended' => 'academy', 'guardian' => 'academy'];
+    $screen = $viewer === 'guardian' ? ['consent' => 'consents'] : ['photo' => 'account'];   // an adult's own consents have no student screen yet: no button rather than a wrong one
+    $out = ['done' => $c['done'], 'total' => $c['total'], 'yours' => [], 'learner' => [], 'academy' => []];
+    foreach ($c['items'] as $it) {
+        $who = $owner[$it['key']] ?? 'academy';
+        $group = $who === 'academy' ? 'academy'
+            : (($viewer === 'student' && $who === 'learner') || ($viewer === 'guardian' && $who === 'guardian') ? 'yours' : 'learner');
+        if ($viewer === 'student' && $who === 'guardian') $group = 'academy';   // a child's consents are not the child's to give
+        $out[$group][] = ['key' => $it['key'], 'label' => $it['label'], 'done' => (bool) $it['done'],
+                          'screen' => $group === 'yours' ? ($screen[$it['key']] ?? null) : null];
+    }
+    $left = $c['total'] - $c['done'];
+    $out['left'] = $left;
+    $out['almost'] = $left >= 1 && $left <= 2;
+    return $out;
+}
+
 /** Active students whose onboarding is not complete, newest first. */
 function mam_onboarding_incomplete(int $limit = 200): array {
     $rows = mam_db_all("SELECT id, name, email, created_at FROM users WHERE role = 'student' AND status = 'active'

@@ -47,7 +47,6 @@
           + '<span class="p-caption">' + esc(bits.join(' · ')) + '</span></div>';
       });
       html += '</div></section>';
-      if (g.practice_private) html += '<p class="p-caption">Practice is private to the student and their teachers, so it is not shown here.</p>';
       var p = g.timeline.practice;
       if (p && p.streak != null) html += '<p class="p-caption">Practice streak: ' + esc(p.streak) + ' day' + (p.streak === 1 ? '' : 's') + '.</p>';
 

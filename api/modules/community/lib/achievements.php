@@ -78,9 +78,10 @@ function mam_ach_evaluate(int $studentId): array {
  * child's positive moments, assembled from existing engines. Never negative.
  */
 /**
- * $practice: whether practice logs appear. A GUARDIAN's feed passes false —
- * `practice_logs` is in MAM_PARENT_NEVER, so no scope reaches them, and a
- * "Practised 20 min" line is a practice log by another name.
+ * $practice: whether practice lines appear. Every portal passes true since the
+ * owner's call of 2026-12-02 (a family sees practice as progress); a line carries
+ * only minutes and a date, never the log's notes. False remains for a caller that
+ * must show achievements alone.
  */
 function mam_wins_feed(int $studentId, int $limit = 15, bool $practice = true): array {
     $wins = [];

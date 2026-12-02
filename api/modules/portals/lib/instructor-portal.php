@@ -774,6 +774,29 @@ function mam_iportal_mode_label(string $mode): string {
 }
 
 /**
+ * Smart defaults for the scheduling forms (2026-12, decision fatigue): the
+ * class's LATEST timed session — not cancelled — sets the time, length, room
+ * and kind, and the next free occurrence of its weekday after today and after
+ * anything already booked. Null with no history: the form then shows its plain
+ * defaults and makes no claim. Times are Lagos wall clock, as stored.
+ * `basis` is the sentence the form shows, so a default is never silent.
+ */
+function mam_iportal_schedule_defaults(array $sessions, string $today): ?array {
+    $timed = array_values(array_filter($sessions, static fn($s) => !empty($s['scheduled_at']) && ($s['status'] ?? '') !== 'cancelled'));
+    if (!$timed) return null;
+    usort($timed, static fn($a, $b) => strcmp((string) $b['scheduled_at'], (string) $a['scheduled_at']) ?: ((int) $b['id'] <=> (int) $a['id']));
+    $last = $timed[0];
+    $at = new DateTimeImmutable(substr((string) $last['scheduled_at'], 0, 19));
+    $dow = (int) $at->format('w');
+    $from = max($today, substr((string) $last['scheduled_at'], 0, 10));
+    $next = new DateTimeImmutable($from);
+    do { $next = $next->modify('+1 day'); } while ((int) $next->format('w') !== $dow);
+    return ['time' => $at->format('H:i'), 'minutes' => (int) ($last['duration_min'] ?: 60), 'room' => (string) ($last['room'] ?? ''),
+            'kind' => (string) ($last['kind'] ?? 'class'), 'weekday' => $dow, 'date' => $next->format('Y-m-d'),
+            'basis' => 'Filled in from the last session, ' . $at->format('D j M') . ' at ' . $at->format('H:i') . '. Change anything.'];
+}
+
+/**
  * One class: its timetable, what each session needs, and the forms to add one
  * session or a weekly series. Refused ([]) unless they teach the WHOLE class.
  *
@@ -826,6 +849,7 @@ function mam_iportal_cohort(int $me, int $cohortId): array {
         ],
         'fill'      => $fill ? ['enrolled' => (int) ($fill['enrolled'] ?? 0), 'capacity' => (int) ($fill['capacity'] ?? 0) >= 999 ? null : (int) $fill['capacity'],
                                 'waiting' => (int) ($fill['waitlist_count'] ?? 0)] : null,
+        'schedule_defaults' => mam_iportal_try(fn() => mam_iportal_schedule_defaults($sessions, mam_session_today()), null),
         'upcoming'  => $upcoming,
         'past'      => $past,
         'kinds'     => ['class' => 'Class', 'revision' => 'Revision', 'exam' => 'Exam', 'makeup' => 'Make-up'],

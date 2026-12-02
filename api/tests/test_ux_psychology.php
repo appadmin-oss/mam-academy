@@ -13,25 +13,27 @@ $UP_u = static fn(string $tag, string $role) => (int) mam_db_insert('users', ['e
     'role' => $role, 'password_hash' => 'x', 'status' => 'active']);
 $UP_user = static fn(int $id) => mam_db_row('SELECT * FROM users WHERE id = ?', [$id]);
 
-t_group('ux psychology — a guardian never sees practice (MAM_PARENT_NEVER), and the child is told the truth');
+t_group('ux psychology — a guardian sees practice as PROGRESS, never the log\'s notes; the child is told exactly that');
 
 $UP_kid = $UP_u('kid', 'student');
-foreach ([0, 1, 2] as $d) mam_db_insert('practice_logs', ['student_id' => $UP_kid, 'minutes' => 25, 'logged_on' => gmdate('Y-m-d', time() - $d * 86400), 'created_at' => gmdate('Y-m-d H:i:s')]);
+foreach ([0, 1, 2] as $d) mam_db_insert('practice_logs', ['student_id' => $UP_kid, 'minutes' => 25, 'notes' => 'SECRET-NOTE-' . $d,
+    'logged_on' => gmdate('Y-m-d', strtotime(mam_session_today() . ' 12:00:00 UTC') - $d * 86400), 'created_at' => gmdate('Y-m-d H:i:s')]);
 $UP_par = (int) mam_parent_link("up.parent.$UP_now@test.local", $UP_kid)['parent_id'];
-t_ok(in_array('practice_logs', MAM_PARENT_NEVER, true), 'practice logs are a scope no guardian is ever granted');
 $UP_gv = mam_growth_view($UP_kid, $UP_user($UP_par));
-t_eq(array_values(array_filter(array_column($UP_gv['timeline']['weeks'], 'practice_min'), static fn($v) => $v !== null)), [],
-    'the guardian\'s growth view carries no weekly practice minutes');
-t_eq($UP_gv['timeline']['practice'], null, 'nor the streak');
-t_eq(array_filter($UP_gv['timeline']['summary'] ?? [], static fn($x) => ($x['key'] ?? '') === 'practice'), [], 'nor the practice trend line');
-t_ok(!empty($UP_gv['practice_private']), 'and the screen is told why, so it can say so');
-$UP_sv = mam_growth_view($UP_kid, $UP_user($UP_kid));
-t_ok(array_sum(array_map('intval', array_column($UP_sv['timeline']['weeks'], 'practice_min'))) >= 75, 'the student still sees their own practice');
-t_eq(count(array_filter(mam_wins_feed($UP_kid, 20, false), static fn($w) => str_starts_with((string) $w['text'], 'Practised'))), 0,
-    'the guardian\'s wins feed has no "Practised N min" line');
-t_ok(count(array_filter(mam_wins_feed($UP_kid, 20), static fn($w) => str_starts_with((string) $w['text'], 'Practised'))) > 0, 'the student\'s own feed keeps them');
+t_ok(array_sum(array_map('intval', array_column($UP_gv['timeline']['weeks'], 'practice_min'))) >= 75, 'the guardian\'s growth view shows the weekly practice minutes (owner, 2026-12-02)');
+t_ok(!str_contains(json_encode($UP_gv), 'SECRET-NOTE'), '…and never a word of the log\'s notes');
+$UP_ws = mam_parent_weekly_status($UP_kid);
+t_ok(is_array($UP_ws['practice']) && $UP_ws['practice']['last7_min'] >= 50 && count($UP_ws['practice']['week_days']) === 7,
+    'the child card carries minutes over the last seven days and this week\'s days');
+t_eq(array_keys($UP_ws['practice']), ['last7_min', 'streak', 'week_days'], '…figures only: no notes, no focus, no rows');
+t_ok(!str_contains(json_encode($UP_ws), 'SECRET-NOTE'), '…and no note text anywhere in the weekly status');
+t_ok(count(array_filter(mam_wins_feed($UP_kid, 20), static fn($w) => str_starts_with((string) $w['text'], 'Practised'))) > 0, 'practice wins reach the family');
+$UP_dash = (string) file_get_contents(dirname(__DIR__) . '/routes/parent/dashboard.php');
+t_ok(str_contains($UP_dash, 'mam_wins_feed($sid, 4)'), 'the guardian dashboard\'s "Lately" includes practice');
 $UP_home = mam_sportal_home($UP_kid);
-t_ok(stripos($UP_home['streak_private'], 'teachers can see') !== false, 'the student is told, truthfully, that their teachers can see their practice');
+t_ok(stripos($UP_home['streak_private'], 'teachers see') !== false && stripos($UP_home['streak_private'], 'family sees how much') !== false,
+    'the student is told, truthfully: teachers see their practice, the family sees how much, not the notes');
+t_ok(in_array('practice_logs', MAM_PARENT_NEVER, true), 'the raw log (its notes, what was played) is still never a guardian scope');
 
 t_group('ux psychology — smart defaults are bounded: a practice log is today or yesterday, nothing else');
 
@@ -119,3 +121,46 @@ t_ok($UP_fees['siblingPct'] > 0 && !isset($UP_fees['siblingCap']), 'the sibling 
 $UP_start = site_intake_start();
 t_ok($UP_start === '' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $UP_start) === 1, 'the term start is a real date or nothing — never a made-up one');
 t_eq(site_date_long('2027-01-11'), 'Monday 11 January', 'and it is said as a date a family reads');
+
+t_group('ux psychology — getting started: grouped by who acts, money never an item, gone when complete');
+
+$UP_new = $UP_u('newbie', 'student');
+$UP_o = mam_onboarding_for($UP_new, 'student');
+t_ok(is_array($UP_o) && $UP_o['total'] > 0, 'a new student has a getting-started list');
+$UP_keys = array_column(array_merge($UP_o['yours'], $UP_o['learner'], $UP_o['academy']), 'key');
+t_eq(count($UP_keys), $UP_o['total'], 'every item appears exactly once across the groups');
+t_ok(!array_intersect($UP_keys, ['fee', 'fees', 'payment', 'invoice', 'money']), 'money is never an onboarding item');
+t_ok(!array_intersect(array_column($UP_o['yours'], 'key'), ['number', 'card', 'learning', 'attended', 'guardian']),
+    'the academy\'s work is never listed as the student\'s');
+t_ok(!in_array('consent', array_column($UP_o['yours'], 'key'), true), 'a child\'s consents are not shown as the child\'s to give');
+t_eq($UP_o['almost'], ($UP_o['total'] - $UP_o['done']) <= 2, '"almost there" only with one or two left');
+$UP_par2 = (int) mam_parent_link("up.parent2.$UP_now@test.local", $UP_new)['parent_id'];
+$UP_og = mam_onboarding_for($UP_new, 'guardian');
+t_ok(in_array('consent', array_column($UP_og['yours'], 'key'), true), 'for the guardian, consents ARE theirs to give');
+t_eq(array_column(array_filter($UP_og['yours'], static fn($i) => $i['key'] === 'consent'), 'screen'), ['consents'], '…with the screen to do it on');
+t_ok(in_array('account', array_column($UP_og['learner'], 'key'), true), 'signing in is the child\'s, not the guardian\'s');
+
+t_group('ux psychology — motion marks change, never presence');
+
+$UP_css = (string) file_get_contents($UP_root . '/assets/css/portal-v2.css');
+t_ok(str_contains($UP_css, '.p-onb-item.is-new i { animation: p-pop') && str_contains($UP_css, '.p-row.is-new { animation: p-rise'), 'only an item marked new animates');
+$UP_rm = substr($UP_css, (int) strpos($UP_css, '@media (prefers-reduced-motion: reduce)'), 2600);
+t_ok(str_contains($UP_rm, 'p-fade'), 'under reduced motion the change still fades in, without moving');
+foreach (['portal-student.js', 'portal-guardian.js'] as $UP_f) {
+    $UP_js = (string) file_get_contents($UP_root . '/assets/js/' . $UP_f);
+    t_ok(str_contains($UP_js, 'if (Array.isArray(seen))'), "$UP_f: a first visit (nothing seen yet) marks nothing new, so nothing moves");
+}
+
+t_group('ux psychology — scheduling defaults come from the class\'s own last session, and say so');
+
+$UP_sd = mam_iportal_schedule_defaults([
+    ['id' => 1, 'scheduled_at' => '2026-11-24 17:30:00', 'duration_min' => 90, 'room' => 'Studio B', 'kind' => 'class', 'status' => 'held'],
+    ['id' => 2, 'scheduled_at' => '2026-12-01 17:30:00', 'duration_min' => 90, 'room' => 'Studio B', 'kind' => 'class', 'status' => 'held'],
+    ['id' => 3, 'scheduled_at' => '2026-12-08 09:00:00', 'duration_min' => 30, 'room' => 'Hall', 'kind' => 'rehearsal', 'status' => 'cancelled'],
+], '2026-12-02');
+t_eq([$UP_sd['time'], $UP_sd['minutes'], $UP_sd['room'], $UP_sd['weekday']], ['17:30', 90, 'Studio B', 2], 'the latest session that ran sets time, length, room and weekday (a cancelled one does not)');
+t_eq($UP_sd['date'], '2026-12-08', 'the date is the next Tuesday after today');
+t_ok(str_contains($UP_sd['basis'], 'last session'), 'and the form is told where the defaults came from');
+$UP_sd2 = mam_iportal_schedule_defaults([['id' => 9, 'scheduled_at' => '2026-12-15 10:00:00', 'duration_min' => 60, 'room' => null, 'kind' => 'class', 'status' => 'scheduled']], '2026-12-02');
+t_eq($UP_sd2['date'], '2026-12-22', 'with a session already booked, the default is the week AFTER it, never a date already taken');
+t_eq(mam_iportal_schedule_defaults([], '2026-12-02'), null, 'no history, no claim');

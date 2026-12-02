@@ -1401,8 +1401,10 @@ Two conventions these established:
 - **UX psychology (2026-12, `docs/design/2026-12-ux-psychology/PRINCIPLES.md`)**: a default is
   preselected only where earlier answers support it and the screen SAYS so — never on consent,
   terms or payment; a count of progress uses the rule's own thresholds; urgency is a real date,
-  never a timer or invented scarcity; a contrast is real arithmetic. No guardian payload carries
-  practice (`MAM_PARENT_NEVER`) — `mam_growth_without_practice()` / `mam_wins_feed(..., false)`.
+  never a timer or invented scarcity; a contrast is real arithmetic. A guardian sees practice as
+  PROGRESS (owner, 2026-12-02: minutes, streak, days, "Practised N min") — never the log's rows or
+  notes (`MAM_PARENT_NEVER` names the log); the growth timeline carries `practiceStats` only.
+  Motion marks CHANGE, never presence (`sinceLast()` in the portal scripts; DESIGN.md › Motion).
 - **Concerns go through `mam_sg_raise()` / `mam_sg_auto()`.** Never refuse a safeguarding
   message — route it to the officer.
 - **The office issues through `mam_fee_issue_reviewed()`** (a second person reviews a

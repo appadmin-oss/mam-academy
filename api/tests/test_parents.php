@@ -94,9 +94,9 @@ t_eq($PR_kr['next_session']['cohort_title'], 'Strings A', 'the cohort travels wi
 
 $PR_detailK = mam_parent_child_detail($parentId, $PR_stu);
 t_ok(isset($PR_detailK['value_kpis']), 'child detail carries the KPI block');
-t_ok(!array_key_exists('practice_minutes', $PR_detailK['value_kpis']) && !array_key_exists('practice_hours', $PR_detailK['value_kpis']),
-    'the guardian\'s KPI block carries NO practice figure — practice_logs is MAM_PARENT_NEVER (it leaked here until 2026-12)');
-t_eq(count(array_filter($PR_detailK['wins'] ?? [], fn($w) => str_starts_with((string) $w['text'], 'Practised'))), 0, 'nor does the wins feed a guardian is sent');
+t_eq($PR_detailK['value_kpis']['practice_minutes'] ?? null, 75, 'a guardian sees practice minutes as progress (owner, 2026-12-02)');
+t_ok(count(array_filter($PR_detailK['wins'] ?? [], fn($w) => str_starts_with((string) $w['text'], 'Practised'))) > 0, '…and the "Practised N min" wins');
+t_ok(!str_contains(json_encode($PR_detailK['wins'] ?? []), 'notes'), '…but a win line never carries the log\'s notes');
 
 t_group('parents — unlink');
 

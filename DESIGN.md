@@ -300,6 +300,13 @@ tab change or a list painting.
 | Toast in | opacity + 8px rise, origin bottom | 200ms | ease-out |
 | Sheet in | `translateY(100%)` → 0, origin bottom; scrim fade | 280ms | `--ease-drawer` `cubic-bezier(0.32,0.72,0,1)` |
 | Sheet / toast out | — | instant | exit faster than enter |
+| Something new since last visit (a checklist tick, a "Lately" row) | tick `scale(0.6)`→1 / row 6px rise, with opacity | 240ms / 200ms | ease-out |
+
+**Motion marks change, never presence** (2026-12): `sinceLast(key, ids)` in the
+portal scripts remembers per device what was already seen; only what became
+true since then moves, once. A first visit animates nothing. Movement shows
+cause (this happened), timing stays under 300ms, exits are instant, and under
+reduced motion the change still fades in without moving.
 
 Reduced motion: no movement (no scale, rise or slide); opacity and colour
 changes stay; the loading spinner keeps turning, slowed.

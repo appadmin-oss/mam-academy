@@ -62,6 +62,39 @@
   /* Times are the academy's (Africa/Lagos) and labelled "WAT" — P.timeLagos. */
   function fmtTime(v) { return P.timeLagos ? P.timeLagos(v) : ''; }
   function fmtDate(v) { return P.dateLagos ? P.dateLagos(v, { year: undefined }) : ''; }
+  /* Getting started (2026-12): the derived checklist, grouped by who acts —
+     what is yours, what is the learner's, what is the academy's — so a family is
+     never shown the office's work as theirs. Only while incomplete; "almost
+     there" only when one or two items are left. */
+  /* Motion marks CHANGE, never presence (2026-12, DESIGN.md › Motion): an item
+     is "new" only if it was not here on this device's last visit. The first
+     visit records and animates nothing — otherwise everything would move. */
+  function sinceLast(key, ids) {
+    var seen = null, fresh = {};
+    try { seen = JSON.parse(localStorage.getItem('mam-seen:' + key) || 'null'); } catch (e) { seen = null; }
+    if (Array.isArray(seen)) ids.forEach(function (id) { if (seen.indexOf(id) < 0) fresh[id] = true; });
+    try { localStorage.setItem('mam-seen:' + key, JSON.stringify(ids.slice(0, 50))); } catch (e) {}
+    return fresh;
+  }
+  function onboardingCard(o, title, learnerWord, seenKey) {
+    if (!o) return '';
+    var all = [].concat(o.yours || [], o.learner || [], o.academy || []);
+    var fresh = sinceLast('onb:' + (seenKey || ''), all.filter(function (it) { return it.done; }).map(function (it) { return it.key; }));
+    var row = function (it) {
+      return '<li class="p-onb-item' + (it.done ? ' is-done' : '') + (it.done && fresh[it.key] ? ' is-new' : '') + '"><i class="fa-solid fa-' + (it.done ? 'circle-check' : 'circle') + '" aria-hidden="true"></i> '
+        + '<span>' + esc(it.label) + '</span>' + (it.done ? '<span class="p-sr"> (done)</span>' : '')
+        + (!it.done && it.screen ? ' <button type="button" class="p-link" data-screen="' + esc(it.screen) + '">Do it</button>' : '') + '</li>';
+    };
+    var group = function (label, items) {
+      return items.length ? '<h3 class="p-label p-gap-t">' + label + '</h3><ul class="p-onb">' + items.map(row).join('') + '</ul>' : '';
+    };
+    return '<section class="p-card"><div class="p-line"><span class="p-strong">' + esc(title) + '</span>'
+      + '<b class="p-num">' + esc(o.done) + ' of ' + esc(o.total) + '</b></div>'
+      + '<span class="p-bar" aria-hidden="true"><span class="is-strong" data-pct="' + Math.max(0, Math.min(100, Math.round(o.done * 100 / Math.max(1, o.total)))) + '"></span></span>'
+      + (o.almost ? '<p class="p-caption">Almost there — ' + esc(o.left) + ' to go.</p>' : '')
+      + group('Yours to do', o.yours || []) + group(learnerWord, o.learner || []) + group('The academy’s part', o.academy || [])
+      + '</section>';
+  }
   /* A UTC instant, said in Lagos time — the academy's clock (gotcha #14). */
   function lagos(iso) {
     return (P.dateTimeLagos ? P.dateTimeLagos(iso, { weekday: true }) : String(iso)) + ' (Lagos)';
@@ -391,6 +424,9 @@
           + '</div>';
       });
       html += '<div class="p-actions"><button type="button" class="p-ghost" data-screen="repertoire">' + (wp.length ? 'Your pieces' : 'Add a piece') + '</button></div></section>';
+
+      /* Getting started — below the next step and their own work, never above. */
+      html += onboardingCard(d.onboarding, 'Getting started', 'For you to do', 'me');
 
       var ann = d.announcements || [];
       if (ann.length) {

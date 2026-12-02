@@ -1085,7 +1085,6 @@
     screenReq('cohort', '&id=' + encodeURIComponent(S.cohortId || '')).then(function (d) {
       var c = d.cohort || {}, f = d.fill;
       var kinds = d.kinds || KINDS;
-      var kindOpts = Object.keys(kinds).map(function (k) { return '<option value="' + esc(k) + '">' + esc(kinds[k]) + '</option>'; }).join('');
       var html = backTo('classes', 'Classes')
         + h1(c.title || 'Class', [[c.course_name, c.level_name].filter(Boolean).join(' · '), c.mode_label].filter(Boolean).join(' · '))
         + '<div class="p-stack">';
@@ -1099,39 +1098,48 @@
           + d.past.map(sessionRow).join('') + '</div></section>';
       }
 
+      /* Defaults from the class's last session (mam_iportal_schedule_defaults),
+         said aloud; with no history, the plain 16:00 / 60 and no claim. */
+      var df = d.schedule_defaults || null;
+      var dTime = df ? df.time : '16:00', dMin = df ? df.minutes : 60, dRoom = df ? df.room : '';
+      var said = df ? '<p class="p-caption">' + esc(df.basis) + '</p>' : '';
+      var kindOpts = Object.keys(kinds).map(function (k) {
+        return '<option value="' + esc(k) + '"' + (df && df.kind === k ? ' selected' : '') + '>' + esc(kinds[k]) + '</option>';
+      }).join('');
+
       /* One session. No mode field: it takes the class's (mam_lms_session_mode). */
       html += '<form class="p-card" data-form="sess-one" data-err-host novalidate><h2 class="p-title">Schedule one session</h2>'
-        + '<p class="p-caption">' + esc(d.mode_rule || '') + '</p>'
+        + '<p class="p-caption">' + esc(d.mode_rule || '') + '</p>' + said
         + fld('soTitle', 'Title (optional)', '<input id="soTitle" name="title" maxlength="160" placeholder="Week 3 — scales">')
         + '<div class="i-pair">'
-        + fld('soDate', 'Date', '<input id="soDate" name="date" type="date" required>')
-        + fld('soTime', 'Start time', '<input id="soTime" name="time" type="time" value="16:00" required>')
+        + fld('soDate', 'Date', '<input id="soDate" name="date" type="date"' + (df ? ' value="' + esc(df.date) + '"' : '') + ' required>')
+        + fld('soTime', 'Start time', '<input id="soTime" name="time" type="time" value="' + esc(dTime) + '" required>')
         + '</div><div class="i-pair">'
-        + fld('soMin', 'Minutes', '<input id="soMin" name="minutes" type="number" min="15" max="480" value="60" inputmode="numeric">')
+        + fld('soMin', 'Minutes', '<input id="soMin" name="minutes" type="number" min="15" max="480" value="' + esc(dMin) + '" inputmode="numeric">')
         + fld('soKind', 'Kind', '<select id="soKind" name="kind">' + kindOpts + '</select>')
         + '</div>'
-        + fld('soRoom', 'Room (optional)', '<input id="soRoom" name="room" maxlength="80" placeholder="Studio A">')
+        + fld('soRoom', 'Room (optional)', '<input id="soRoom" name="room" maxlength="80" placeholder="Studio A" value="' + esc(dRoom) + '">')
         + errSlot()
         + '<button type="submit" class="p-action p-primary">Schedule it</button></form>';
 
       /* A weekly series, from the ONE slot builder the admin timetable uses. */
       html += '<form class="p-card" data-form="sess-series" data-err-host novalidate><h2 class="p-title">Schedule a weekly series</h2>'
-        + '<p class="p-caption">' + esc(d.series_rule || '') + '</p>'
+        + '<p class="p-caption">' + esc(d.series_rule || '') + '</p>' + said
         + '<div class="i-pair">'
-        + fld('ssFrom', 'From', '<input id="ssFrom" name="from" type="date" required>')
+        + fld('ssFrom', 'From', '<input id="ssFrom" name="from" type="date"' + (df ? ' value="' + esc(df.date) + '"' : '') + ' required>')
         + fld('ssTo', 'To', '<input id="ssTo" name="to" type="date" required>')
         + '</div>'
         + '<fieldset class="p-field i-days"><legend>On these days</legend>'
-        + DAYS.map(function (dn, i) { return '<label class="p-check"><input type="checkbox" name="day" value="' + i + '"><span>' + dn + '</span></label>'; }).join('')
+        + DAYS.map(function (dn, i) { return '<label class="p-check"><input type="checkbox" name="day" value="' + i + '"' + (df && df.weekday === i ? ' checked' : '') + '><span>' + dn + '</span></label>'; }).join('')
         + '</fieldset>'
         + '<div class="i-pair">'
-        + fld('ssTime', 'Start time', '<input id="ssTime" name="time" type="time" value="16:00" required>')
-        + fld('ssMin', 'Minutes', '<input id="ssMin" name="minutes" type="number" min="15" max="480" value="60" inputmode="numeric">')
+        + fld('ssTime', 'Start time', '<input id="ssTime" name="time" type="time" value="' + esc(dTime) + '" required>')
+        + fld('ssMin', 'Minutes', '<input id="ssMin" name="minutes" type="number" min="15" max="480" value="' + esc(dMin) + '" inputmode="numeric">')
         + '</div><div class="i-pair">'
         + fld('ssKind', 'Kind', '<select id="ssKind" name="kind">' + kindOpts + '</select>')
         + fld('ssPrefix', 'Name them (optional)', '<input id="ssPrefix" name="prefix" maxlength="40" placeholder="Week">', 'Week → Week 1, Week 2 …')
         + '</div>'
-        + fld('ssRoom', 'Room (optional)', '<input id="ssRoom" name="room" maxlength="80">')
+        + fld('ssRoom', 'Room (optional)', '<input id="ssRoom" name="room" maxlength="80" value="' + esc(dRoom) + '">')
         + fld('ssSkip', 'Leave out these dates (optional)', '<input id="ssSkip" name="skip" placeholder="2026-12-25, 2027-01-01">', 'Holidays on the academy calendar are left out already.')
         + '<div id="seriesPlan" class="i-plan" aria-live="polite"></div>'
         + errSlot()

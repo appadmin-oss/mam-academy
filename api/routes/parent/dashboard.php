@@ -95,6 +95,15 @@ foreach ($kids as &$k) {
         } catch (\Throwable $e) { mam_log('warn', 'dash_consent_failed', ['student' => $sid, 'err' => $e->getMessage()]); }
     }
 
+    // ── Getting started (2026-12): the derived checklist, grouped by who acts.
+    //    Under 'reports': it says what the child has and has not done.
+    if (mam_parent_scope_allows($pid, $sid, 'reports')) {
+        try { $k['onboarding'] = mam_onboarding_for($sid, 'guardian'); } catch (\Throwable $e) { $k['onboarding'] = null; }
+        // ── "Lately": the child's good news, before anything is asked of the family
+        //    (reciprocity) — practice included as figures, never the log's notes.
+        try { $k['wins'] = mam_wins_feed($sid, 4); } catch (\Throwable $e) { $k['wins'] = []; }
+    }
+
     // ── Make-up credits, for the child cards.
     if (mam_parent_scope_allows($pid, $sid, 'timetable')) {
         try {

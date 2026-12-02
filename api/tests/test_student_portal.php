@@ -93,10 +93,10 @@ t_ok(!empty($SP_home['streak_private']), 'the streak carries its privacy sentenc
 /* The sentence must be TRUE (2026-12). It said "not your instructor" while the
    growth screen shows teachers a student's practice by design; it now names
    exactly who does and does not see it. */
-t_ok(stripos($SP_home['streak_private'], 'class never sees') !== false && stripos($SP_home['streak_private'], 'never compared') !== false,
+t_ok(stripos($SP_home['streak_private'], 'never shown to your class') !== false && stripos($SP_home['streak_private'], 'compared') !== false,
     '…and the sentence says the class never sees it and it is never compared');
-t_ok(stripos($SP_home['streak_private'], 'not your instructor') === false && stripos($SP_home['streak_private'], 'family cannot') !== false,
-    '…and it no longer claims teachers cannot see it (they can), while saying the family cannot (MAM_PARENT_NEVER)');
+t_ok(stripos($SP_home['streak_private'], 'not your instructor') === false && stripos($SP_home['streak_private'], 'never your notes') !== false,
+    '…and it names who sees what: teachers see practice, the family sees how much, nobody else sees the notes');
 $SP_json = json_encode($SP_home);
 foreach (['rank', 'leaderboard', 'position', 'percentile'] as $SP_bad) {
     t_ok(stripos($SP_json, $SP_bad) === false, "the Home payload carries no '$SP_bad'");

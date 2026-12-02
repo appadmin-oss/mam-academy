@@ -2858,3 +2858,10 @@ Two things the next person must know:
 The `/apply` wizard's ORDER changed (course before name). `FUNNEL` is keyed by screen NAME and was
 left alone, so the console's step numbers still mean the same screens — but a funnel report that
 compares drop-off by POSITION across 2 December will see a shift.
+
+**Second pass, same day (read PRINCIPLES.md › Second pass).** The owner reversed the practice
+decision: guardians see practice as PROGRESS (figures, days, streak, wins), never the log's notes —
+and the growth timeline was found carrying the raw rows, notes included; it now carries stats only.
+Added: Getting started (student + guardian, grouped by who acts), the guardian "Lately" card,
+instructor scheduling defaults from the last session, and change-only motion (`sinceLast()`).
+Per-lesson invoice figures remain undone (needs a line kind that says qty is lessons).
