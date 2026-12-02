@@ -1654,8 +1654,48 @@
             + '<button type="button" class="p-ghost" data-take="' + id + '"><i class="fa-solid fa-microphone" aria-hidden="true"></i> Record a take instead</button>'
             + '<div class="s-take-host" id="take-' + id + '" hidden></div></div>'
           : '')
+      /* A recording from the phone's camera roll: made smaller ON the phone
+         (media-upload.js), measured on the phone (video-preanalysis.js), then
+         sent to the academy's own private storage. */
+      + (window.MAM_MEDIA
+          ? '<div class="s-take-or"><div class="p-field"><label for="hiFile-' + id + '">Or upload a recording (video or audio)</label>'
+            + '<input type="file" id="hiFile-' + id + '" accept="video/*,audio/*" data-handin-file="' + id + '"></div>'
+            + '<p class="p-caption" id="hiProg-' + id + '" aria-live="polite">It is made smaller on your phone before it is sent.</p></div>'
+          : '')
       + '</div>';
   }
+
+  /* Upload a recording as the hand-in. The measuring runs beside the upload
+     and never holds it up; when it gives nothing, the hand-in goes anyway. */
+  document.addEventListener('change', function (e) {
+    var inp = e.target && e.target.closest && e.target.closest('[data-handin-file]');
+    if (!inp || !inp.files || !inp.files[0] || !window.MAM_MEDIA) return;
+    var aid = inp.dataset.handinFile, file = inp.files[0], prog = $('#hiProg-' + aid);
+    var say = function (t) { if (prog) prog.textContent = t; };
+    inp.disabled = true;
+    var measured = window.MAM_PREANALYSIS ? window.MAM_PREANALYSIS.measure(file, {}) : Promise.resolve(null);
+    say('Getting it ready…');
+    window.MAM_MEDIA.upload(file, { purpose: 'take', onProgress: function (f, stage) {
+      say((stage === 'compress' ? 'Making it smaller… ' : 'Sending… ') + Math.round((f || 0) * 100) + '%');
+    } }).then(function (up) {
+      return API.request('student/submit', { method: 'POST', body: { assignment_id: Number(aid), artifact_url: up.url, artifact_kind: up.kind === 'audio' ? 'audio' : 'video' } });
+    }).then(function (res) {
+      say('Handed in. Your teacher can see it now.');
+      return measured.then(function (m) {
+        if (m && res && res.submission_id) {
+          return API.request('student/analysis-measurements', { method: 'POST', body: { submission_id: res.submission_id, measurements: m } })
+            .catch(function () { /* best effort: the hand-in already went; the worker measures again anyway */ });
+        }
+      });
+    }).then(function () {
+      toast('Handed in. Your teacher can see it now.', 'good');
+      renderWork(aid);
+    }).catch(function (err) {
+      inp.disabled = false;
+      var why = 'The recording could not be sent. Try again, or paste a link instead.';
+      inlineErr(inp, P.errText ? P.errText(err, why) : why, inp);   // textContent: unescaped on purpose
+    });
+  });
 
   /* ── Learn · Courses ───────────────────────────────────────────────────── */
 

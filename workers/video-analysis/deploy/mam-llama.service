@@ -1,0 +1,20 @@
+[Unit]
+Description=Local model for the MAM worker (llama.cpp server, loopback only)
+After=network.target
+
+[Service]
+Type=simple
+User=mamva
+Group=mamva
+EnvironmentFile=/etc/mam-video-worker.env
+ExecStart=/opt/mam-video-worker/bin/llama-server -m ${LLAMA_MODEL} --host 127.0.0.1 --port 8081 -c 4096 -t ${THREADS}
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+MemoryMax=4G
+
+[Install]
+WantedBy=multi-user.target

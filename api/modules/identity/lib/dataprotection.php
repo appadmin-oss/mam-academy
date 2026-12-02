@@ -230,6 +230,16 @@ function mam_dp_purposes(): array {
             'recipients' => 'Google Drive, when configured',
             'retention_ref' => 'recordings',
         ],
+        'video_analysis' => [
+            'purpose'  => 'Performance video analysis for teaching feedback',
+            'basis'    => 'consent',
+            'subjects' => 'Students whose media consent is a recorded yes',
+            'data'     => 'A performance recording (processed, not kept, by the worker); pitch, timing and dynamics measurements; written observations for the teacher. No score, mark or grade. Speech is transcribed only to screen for safeguarding and is never stored',
+            'tables'   => ['video_analysis_jobs', 'video_analysis_workers', 'submissions', 'media_objects', 'student_consents'],
+            'special'  => true,
+            'recipients' => 'The analysis worker\'s host (Oracle Cloud or Google Cloud), the storage bucket (Cloudflare R2), and Groq only when chosen with an agreement on file',
+            'retention_ref' => 'video_analysis',
+        ],
         'security' => [
             'purpose'  => 'Authenticate users, rate-limit abuse and keep an audit trail',
             'basis'    => 'legal_obligation',
@@ -366,6 +376,14 @@ function mam_dp_retention(): array {
             'basis'  => 'Legal obligation — the audit trail is the evidence that everything else here was done properly',
             'action' => 'review',
         ],
+        'video_analysis' => [
+            'label'  => 'Video analysis observations',
+            'table'  => 'video_analysis_jobs',
+            'date'   => 'created_at',
+            'days'   => 365,
+            'basis'  => 'Consent — observations help the teacher during the year; the recording itself stays under the academic record\'s rule',
+            'action' => 'delete',
+        ],
         'card_scans' => [
             'label'  => 'Door scan events',
             'table'  => 'card_scans',
@@ -419,6 +437,33 @@ function mam_dp_processor_registry(): array {
             'name' => 'Cloudflare', 'country' => 'United States',
             'purpose' => 'CDN and DDoS protection; sees request IP addresses',
             'configured' => static fn(): bool => true,   // the site sits behind it by deployment
+        ],
+        // The storage bucket (media-store.php). Holds every stored file — most of
+        // them recordings of children — whenever a bucket is set.
+        'cloudflare_r2' => [
+            'name' => 'Cloudflare R2 (storage bucket)', 'country' => 'United States (data location set per bucket)',
+            'purpose' => 'Storing uploaded files and performance recordings',
+            'configured' => static fn(): bool => function_exists('mam_bucket_configured') && mam_bucket_configured(),
+        ],
+        // Video analysis (video-analysis.php): where the worker runs, and the
+        // optional transcription API. Live only while the feature is on.
+        'oracle_cloud' => [
+            'name' => 'Oracle Cloud (analysis worker host)', 'country' => 'Depends on the home region chosen',
+            'purpose' => 'Running the video analysis worker that processes performance recordings',
+            'configured' => static fn(): bool => (string) mam_setting('video_analysis_enabled', '0') === '1'
+                && (string) mam_setting_or_default('video_analysis_worker_host', 'oracle') === 'oracle',
+        ],
+        'google_cloud' => [
+            'name' => 'Google Cloud Run (analysis worker host)', 'country' => 'Depends on the region chosen',
+            'purpose' => 'Running the video analysis worker that processes performance recordings',
+            'configured' => static fn(): bool => (string) mam_setting('video_analysis_enabled', '0') === '1'
+                && (string) mam_setting_or_default('video_analysis_worker_host', 'oracle') === 'google_cloud_run',
+        ],
+        'groq' => [
+            'name' => 'Groq (speech transcription)', 'country' => 'United States',
+            'purpose' => 'Transcribing teach-back speech, only to screen it for safeguarding',
+            'configured' => static fn(): bool => (string) mam_setting('video_analysis_enabled', '0') === '1'
+                && (string) mam_setting_or_default('video_analysis_transcribe', 'local') === 'groq',
         ],
     ];
 }

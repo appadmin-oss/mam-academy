@@ -746,6 +746,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         // and the admissions policy are configuration; scheduling (and cancelling)
         // a batch release is admissions work, re-checked when it runs.
         'letters_template_save' => 'settings', 'letters_template_reset' => 'settings', 'adm_policy_save' => 'settings',
+        'video_analysis_save' => 'settings', 'video_analysis_secret' => 'settings',
         'adm_release_schedule' => 'admissions', 'adm_release_cancel' => 'admissions',
         'save_settings' => 'settings',
         'save_email_branding' => 'settings',
@@ -3189,6 +3190,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
         $msg = $action === 'letters_template_reset' ? 'Back to the standard wording. The next letter uses it.' : 'Saved. The next letter uses this wording; letters already issued keep theirs.';
         header('Location: ?v=letters&tpl=' . urlencode($kind) . '&ok=' . urlencode($msg)); exit;
+    }
+    // Video analysis (learning/lib/video-analysis.php): its own Settings block, validated whole.
+    if ($action === 'video_analysis_save' || $action === 'video_analysis_secret') {
+        $me = ((int) ($adminUser['id'] ?? 0)) ?: null;
+        if ($action === 'video_analysis_secret') {
+            mam_va_rotate_secret($me);
+            header('Location: ?v=settings&ok=' . urlencode('A new worker secret was made. Copy it from the Video analysis card now — it is shown once. The old one stops working at once.') . '#video-analysis'); exit;
+        }
+        try {
+            $r = mam_va_settings_save($_POST, $me);
+        } catch (RuntimeException $e) {
+            header('Location: ?v=settings&err=' . urlencode(mam_va_refusal_words($e->getMessage())) . '#video-analysis'); exit;
+        }
+        $n = count($r['changed']);
+        header('Location: ?v=settings&ok=' . urlencode($n ? 'Video analysis saved: ' . $n . ' change' . ($n === 1 ? '' : 's') . '.' : 'Nothing changed.') . '#video-analysis'); exit;
     }
     // The admissions policy block (Settings): validated whole, each change audited.
     if ($action === 'adm_policy_save') {

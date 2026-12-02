@@ -44,4 +44,14 @@ if (!$anyVideo) {
     $sheet['artifact_withheld'] = 'audio_only';
 }
 
+/* Video analysis (video-analysis.php): OBSERVATIONS for the marker, never a
+   mark. It carries times, not the recording, so an audio-only sheet shows it
+   without exposing the video. */
+$sheet['analysis'] = null;
+try {
+    $sheet['analysis'] = mam_va_for_submission($submissionId, mam_user_has_role($user, 'admin') ? 'admin' : 'instructor');
+} catch (\Throwable $e) {
+    mam_log('warn', 'video_analysis_read_failed', ['submission' => $submissionId, 'err' => $e->getMessage()]);
+}
+
 mam_ok($sheet);

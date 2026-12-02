@@ -1,0 +1,12 @@
+[Unit]
+Description=MAM worker self-test (a synthetic 3-minute performance through the pipeline)
+
+[Service]
+Type=oneshot
+User=mamva
+Group=mamva
+EnvironmentFile=/etc/mam-video-worker.env
+Environment=SELFTEST_MODEL=1
+WorkingDirectory=/opt/mam-video-worker
+ExecStart=/opt/mam-video-worker/venv/bin/python -m mam_worker.main selftest 180
+Nice=10

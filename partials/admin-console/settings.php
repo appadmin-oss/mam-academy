@@ -183,6 +183,12 @@ $t = $d['tenant'] ?? [];
 </section>
 <?php endif; ?>
 
+<?php if (!empty($d['video_analysis'])):
+  $va = $d['video_analysis'];
+  $vaReveal = function_exists('mam_va_secret_reveal_take') && $canEditSettings ? mam_va_secret_reveal_take(((int) ($GLOBALS['adminUser']['id'] ?? 0)) ?: null) : null;
+  require __DIR__ . '/_video-analysis.php';
+endif; ?>
+
 <?php ac_card_open('Sessions', count($d['terms'] ?? []) . ' authored',
     '<span class="ac-cardmeta">Four a year · MAM calls these sessions</span>'); ?>
   <div class="ac-tablewrap">

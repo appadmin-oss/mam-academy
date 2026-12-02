@@ -29,5 +29,6 @@ return [
         'accountability',
         'growth',
         'academic-emails',
+        'video-analysis',
     ],
 ];

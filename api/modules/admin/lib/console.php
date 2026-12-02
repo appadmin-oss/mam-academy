@@ -2684,6 +2684,8 @@ function mam_console_settings(): array {
         'config' => mam_console_settings_fields(),
         // The admissions policy block (admission-policy.php): its own form, validated and audited per change.
         'adm_policy' => mam_console_try('se.admpolicy', fn() => mam_adm_policy_view(), null),
+        // Video analysis (video-analysis.php): its own block; the secret is never sent, only whether it is set.
+        'video_analysis' => mam_console_try('se.va', fn() => mam_va_settings_view(), null),
         'tenant' => [
             'base_currency' => 'USD',
             'reporting_currency' => (string) mam_console_try('se.cur', fn() => mam_setting_or_default('display_currency', 'NGN'), 'NGN'),
@@ -3003,6 +3005,8 @@ function mam_console_system(): array {
             'cors' => mam_console_try('sy.cors', fn() => mam_bucket_cors_rule(), ''),
             'used' => mam_console_rows('sy.stu', "SELECT provider, kind, COUNT(*) AS n, SUM(bytes) AS bytes FROM media_objects WHERE status = 'uploaded' GROUP BY provider, kind"),
         ],
+        // The video analysis worker: heard from lately, and the queue (video-analysis.php).
+        'video_analysis' => mam_console_try('sy.va', fn() => mam_va_health(), null),
         'backups' => mam_console_try('sy.backups', fn() => mam_backup_list(6), []) ?: [],
         'events' => mam_console_rows('sy.events',
             "SELECT id, provider, event_type, status, signature_valid, error, received_at

@@ -134,7 +134,7 @@ function mam_setting_is_quantity($default): bool {
  * writes every key it is sent, and resets a missing key to its default — so a
  * group edited elsewhere must be left out of BOTH). Group => where it is edited.
  */
-const MAM_SETTINGS_OWN_BLOCK = ['Admissions policy' => 'settings#adm-policy', 'Admission letters' => 'letters'];
+const MAM_SETTINGS_OWN_BLOCK = ['Admissions policy' => 'settings#adm-policy', 'Admission letters' => 'letters', 'Video analysis' => 'settings#video-analysis'];
 
 /** mam_settings_schema() without the groups edited in their own block (MAM_SETTINGS_OWN_BLOCK). */
 function mam_settings_schema_generic(): array {
@@ -338,5 +338,17 @@ function mam_settings_schema(): array {
         ['Summer Programme', 'summer_contact_email',       'Contact email shown on /summer for enquiries', '', ''],
         ['Summer Programme', 'main_prog_chooser_name',     'Name for the regular admission on the chooser card (e.g. "Full Year Programmes")', 'Full Year Programmes', ''],
         ['Summer Programme', 'main_prog_chooser_desc',     'Short description for the regular admission chooser card', 'Apply to our year-round music academy. Choose your programme, mode, and level.', ''],
+        // Video analysis (learning/lib/video-analysis.php): observations for a
+        // teacher, never a score. Edited in its own Settings block
+        // (video_analysis_save); the worker secret is NOT a schema setting and
+        // is never sent to a page.
+        ['Video analysis', 'video_analysis_enabled',          'Analyse performance recordings (1=on, 0=off)', 0, ''],
+        ['Video analysis', 'video_analysis_worker_host',      'Where the worker runs: oracle | google_cloud_run | own', 'oracle', ''],
+        ['Video analysis', 'video_analysis_transcribe',       'Speech transcription, for screening teach-backs only: off | local | groq', 'local', ''],
+        ['Video analysis', 'video_analysis_show_student',     'Show the observations to the student and their guardian too (1=on, 0=off)', 0, ''],
+        ['Video analysis', 'video_analysis_max_minutes',      'Longest recording analysed', 15, 'minutes'],
+        ['Video analysis', 'video_analysis_max_mb',           'Largest recording analysed', 300, 'MB'],
+        ['Video analysis', 'video_analysis_job_timeout_min',  'How long a worker may hold one job', 20, 'minutes'],
+        ['Video analysis', 'video_analysis_max_attempts',     'Attempts before a job is marked failed', 3, ''],
     ];
 }

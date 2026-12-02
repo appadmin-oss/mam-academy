@@ -13,7 +13,10 @@ $aid = (int)($in['assignment_id'] ?? 0);
 $url = trim((string)($in['artifact_url'] ?? ''));
 if ($aid <= 0) mam_fail('validation', 422, ['fields' => ['assignment_id']]);
 if ($url === '') mam_fail('validation', 422, ['fields' => ['artifact_url']]);
-if (!preg_match('#^https?://#i', $url)) mam_fail('validation', 422, ['fields' => ['artifact_url'], 'hint' => 'Enter an http(s) link.']);
+// An outside http(s) link, or the student's own uploaded recording (media-store.php).
+if (!preg_match('#^https?://#i', $url) && !mam_media_own_recording($url, (int) $u['id'])) {
+    mam_fail('validation', 422, ['fields' => ['artifact_url'], 'hint' => 'Enter an http(s) link.']);
+}
 
 try {
     $id = mam_lms_submit($aid, (int)$u['id'], $url, [

@@ -4539,6 +4539,59 @@ CREATE TABLE IF NOT EXISTS admission_release_items (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO schema_version (version) VALUES (119) ON DUPLICATE KEY UPDATE version = version;
 
+-- v120 — performance video analysis (learning/lib/video-analysis.php).
+-- Observations for a teacher, never a score: no score/mark/band/grade/rating
+-- column, by design (test_video_analysis.php). The transcript is never stored.
+CREATE TABLE IF NOT EXISTS video_analysis_jobs (
+  id                   INT AUTO_INCREMENT PRIMARY KEY,
+  student_id           INT NOT NULL,
+  submission_id        INT NULL,
+  media_object_id      INT NULL,
+  take_key             VARCHAR(160) NULL,
+  source               VARCHAR(8) NOT NULL DEFAULT 'none',
+  media_kind           VARCHAR(8) NULL,
+  status               VARCHAR(10) NOT NULL DEFAULT 'queued',
+  skip_reason          VARCHAR(40) NULL,
+  attempts             INT NOT NULL DEFAULT 0,
+  claimed_by           VARCHAR(64) NULL,
+  claimed_at           DATETIME NULL,
+  lease_until          DATETIME NULL,
+  next_attempt_at      DATETIME NULL,
+  browser_measurements MEDIUMTEXT NULL,
+  measurements         MEDIUMTEXT NULL,
+  observations         MEDIUMTEXT NULL,
+  tool_versions        TEXT NULL,
+  safeguarding_held    TINYINT NOT NULL DEFAULT 0,
+  error                TEXT NULL,
+  created_at           DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at           DATETIME NULL,
+  finished_at          DATETIME NULL,
+  KEY idx_va_jobs_queue (status, next_attempt_at),
+  KEY idx_va_jobs_sub (submission_id),
+  KEY idx_va_jobs_student (student_id),
+  CONSTRAINT fk_va_job_student FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_va_job_sub FOREIGN KEY (submission_id) REFERENCES submissions(id) ON DELETE CASCADE,
+  CONSTRAINT fk_va_job_media FOREIGN KEY (media_object_id) REFERENCES media_objects(id) ON DELETE SET NULL,
+  CONSTRAINT chk_va_job_source CHECK (source IN ('media','take','none')),
+  CONSTRAINT chk_va_job_status CHECK (status IN ('queued','claimed','done','failed','skipped'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS video_analysis_workers (
+  id             INT AUTO_INCREMENT PRIMARY KEY,
+  worker_id      VARCHAR(64) NOT NULL,
+  first_seen_at  DATETIME NULL,
+  last_seen_at   DATETIME NULL,
+  version        VARCHAR(40) NULL,
+  tools          TEXT NULL,
+  jobs_done      INT NOT NULL DEFAULT 0,
+  last_error     TEXT NULL,
+  UNIQUE KEY uq_va_worker (worker_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS video_analysis_nonces (
+  nonce    VARCHAR(64) NOT NULL PRIMARY KEY,
+  seen_at  DATETIME NOT NULL,
+  KEY idx_va_nonces_seen (seen_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_version (version) VALUES (120) ON DUPLICATE KEY UPDATE version = version;
 -- v121 — the community (api/modules/community/lib/spaces.php): academy-wide spaces, who may start
 -- a thread, the starter spaces' seed key, pinned posts, one-level replies and
 -- edits on comments, several files on a post, read markers and @mentions.

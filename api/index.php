@@ -116,6 +116,12 @@ $r->get ('/calendar/session', $f('calendar/session.php'), [mw_user(), mw_rate_li
 $r->get ('/calendar/mine',    $f('calendar/mine.php'),    [mw_user(), mw_rate_limit('cal_mine', 120, 600)]);
 $r->post('/calendar/mine',    $f('calendar/mine.php'),    [mw_csrf(), mw_user(), mw_rate_limit('cal_mine_w', 20, 600)]);
 $r->post('/whatsapp/kapso-webhook', $f('whatsapp/kapso-hook.php'), [mw_rate_limit('wh_kapso', 600, 60)]);
+// Video analysis worker (learning/lib/video-analysis.php): signed with the worker secret, not a cookie.
+foreach (['claim', 'result', 'fail', 'heartbeat'] as $vaAction) {
+    $r->post('/worker/video/' . $vaAction, function () use ($f, $vaAction) { $GLOBALS['mam_va_action'] = $vaAction; ($f('worker/video.php'))(); },
+        [mw_rate_limit('va_worker_' . $vaAction, 240, 600)]);
+}
+$r->get ('/worker/video/fetch', $f('worker/video-fetch.php'), [mw_rate_limit('va_worker_fetch', 60, 600)]);
 // JaaS webhooks: signed with the webhook secret, not a CSRF cookie.
 $r->post('/hooks/jaas',    $f('live/hook.php'), [mw_rate_limit('wh_jaas', 600, 60)]);
 // Growth timeline and goals (v102, api/modules/learning/lib/growth.php) — the library decides who may see whom.
@@ -241,6 +247,7 @@ $r->group('/student', function (MamRouter $r) use ($f) {
     $r->get ('/session-attendance',  $f('student/session-attendance.php'),  [mw_role('student')]);
     // Submissions against assignments (LMS L2).
     $r->post('/submit',              $f('student/submit.php'),              [mw_csrf(), mw_role('student'), mw_rate_limit('submit', 60, 600)]);
+    $r->post('/analysis-measurements', $f('student/analysis-measurements.php'), [mw_csrf(), mw_role('student'), mw_rate_limit('va_measure', 60, 600)]);
     // §1.4 — submit a recorded take (audio) against one of your own assignments.
     $r->post('/take',                $f('student/take.php'),                [mw_csrf(), mw_role('student'), mw_rate_limit('take_upload', 20, 600)]);
     $r->get ('/submissions',         $f('student/submissions.php'),         [mw_role('student')]);

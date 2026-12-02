@@ -103,6 +103,34 @@ $behind = ($d['schema']['target'] ?? null) !== null
   </div>
 <?php ac_card_close(); ?>
 
+<?php $vh = $d['video_analysis'] ?? null; if ($vh): $vw = (array) ($vh['workers'] ?? []); $vq = (array) ($vh['queue'] ?? []); ?>
+<?php ac_card_open('Video analysis worker', empty($vh['enabled']) ? 'Switched off' : (!empty($vh['alive']) ? 'Heard from lately' : 'Not heard from'),
+    empty($vh['enabled']) ? ac_pill('Off', '') : (!empty($vh['alive']) ? ac_pill('Up', 'good') : ac_pill('Down', 'bad'))); ?>
+  <div class="ac-cardbody">
+    <p class="ac-note">The worker pulls jobs from this site over HTTPS and says it is alive every minute. Observations only, never a score.
+      Settings → Video analysis switches it on and holds the secret.</p>
+    <p class="ac-sub ac-mt"><?= ac_h(($vq['queued'] ?? 0) . ' waiting · ' . ($vq['claimed'] ?? 0) . ' in progress · ' . ($vq['done'] ?? 0) . ' done · '
+      . ($vq['failed'] ?? 0) . ' failed · ' . ($vq['skipped'] ?? 0) . ' skipped') ?></p>
+  </div>
+  <div class="ac-tablewrap">
+    <table class="ac-table">
+      <thead><tr><th>Worker</th><th>Version</th><th>Last heard</th><th class="ac-num">Jobs done</th><th>Last error</th></tr></thead>
+      <tbody>
+        <?php if (!$vw): ?>
+          <?php ac_table_empty(5, 'No worker has ever checked in. docs/video-analysis.md sets one up.'); ?>
+        <?php else: foreach ($vw as $w): ?>
+          <tr><td><span class="ac-mono"><?= ac_h($w['worker_id']) ?></span> <?= !empty($w['alive']) ? ac_pill('Up', 'good') : ac_pill('Quiet', 'warn') ?></td>
+            <td><?= ac_h($w['version'] ?: '—') ?></td>
+            <td><?= ac_h(mam_console_date((string) $w['last_seen_at'], 'j M H:i')) ?> UTC</td>
+            <td class="ac-num"><?= (int) $w['jobs_done'] ?></td>
+            <td><?= ac_h((string) ($w['last_error'] ?? '') ?: '—') ?></td></tr>
+        <?php endforeach; endif; ?>
+      </tbody>
+    </table>
+  </div>
+<?php ac_card_close('A worker silent for more than ten minutes shows as down. Jobs it held go back to the queue when their time runs out.'); ?>
+<?php endif; ?>
+
 <?php $st = $d['storage'] ?? []; $sc = (array) ($st['cfg'] ?? []); ?>
 <?php ac_card_open('File storage', !empty($st['configured']) ? 'Private bucket' : 'This host',
     !empty($st['configured']) ? ac_pill('Bucket set', 'good') : ac_pill('No bucket', 'warn')); ?>

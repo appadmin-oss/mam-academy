@@ -4881,6 +4881,57 @@ function mam_db_migrate(PDO $db): void {
             );
             CREATE INDEX IF NOT EXISTS idx_adm_relitem_adm ON admission_release_items(admission_id, outcome);
         ",
+        /* v120 — performance video analysis (learning/lib/video-analysis.php).
+           OBSERVATIONS for a teacher, never a score: there is deliberately no
+           score, mark, band, grade or rating column, and test_video_analysis.php
+           reads this schema to keep it that way. A leaf table (nothing points at
+           it), so the retention sweep may delete rows. The transcript is never
+           stored. */
+        120 => "
+            CREATE TABLE IF NOT EXISTS video_analysis_jobs (
+              id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+              student_id           INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              submission_id        INTEGER REFERENCES submissions(id) ON DELETE CASCADE,
+              media_object_id      INTEGER REFERENCES media_objects(id) ON DELETE SET NULL,
+              take_key             TEXT,
+              source               TEXT NOT NULL DEFAULT 'none' CHECK (source IN ('media','take','none')),
+              media_kind           TEXT,
+              status               TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','claimed','done','failed','skipped')),
+              skip_reason          TEXT,
+              attempts             INTEGER NOT NULL DEFAULT 0,
+              claimed_by           TEXT,
+              claimed_at           TEXT,
+              lease_until          TEXT,
+              next_attempt_at      TEXT,
+              browser_measurements TEXT,
+              measurements         TEXT,
+              observations         TEXT,
+              tool_versions        TEXT,
+              safeguarding_held    INTEGER NOT NULL DEFAULT 0,
+              error                TEXT,
+              created_at           TEXT DEFAULT CURRENT_TIMESTAMP,
+              updated_at           TEXT,
+              finished_at          TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_va_jobs_queue ON video_analysis_jobs(status, next_attempt_at);
+            CREATE INDEX IF NOT EXISTS idx_va_jobs_sub ON video_analysis_jobs(submission_id);
+            CREATE INDEX IF NOT EXISTS idx_va_jobs_student ON video_analysis_jobs(student_id);
+            CREATE TABLE IF NOT EXISTS video_analysis_workers (
+              id             INTEGER PRIMARY KEY AUTOINCREMENT,
+              worker_id      TEXT NOT NULL UNIQUE,
+              first_seen_at  TEXT,
+              last_seen_at   TEXT,
+              version        TEXT,
+              tools          TEXT,
+              jobs_done      INTEGER NOT NULL DEFAULT 0,
+              last_error     TEXT
+            );
+            CREATE TABLE IF NOT EXISTS video_analysis_nonces (
+              nonce    TEXT PRIMARY KEY,
+              seen_at  TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_va_nonces_seen ON video_analysis_nonces(seen_at);
+        ",
         /* v121 — the community (api/modules/community/lib/spaces.php). Academy-wide spaces join
          * class and private ones, so `class_spaces.visibility` widens to admit
          * 'academy' — a CHECK changes only by a rebuild, run @no-tx with

@@ -1,0 +1,24 @@
+[Unit]
+Description=MAM Academy video analysis worker (observations, never a score)
+After=network-online.target mam-llama.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mamva
+Group=mamva
+EnvironmentFile=/etc/mam-video-worker.env
+WorkingDirectory=/opt/mam-video-worker
+ExecStart=/opt/mam-video-worker/venv/bin/python -m mam_worker.main run
+Restart=always
+RestartSec=10
+# The worker needs no listening socket and no home: lock it down.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/mam-video-worker
+MemoryMax=6G
+
+[Install]
+WantedBy=multi-user.target
