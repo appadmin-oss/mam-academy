@@ -76,3 +76,46 @@ $UP_g = (string) file_get_contents(dirname(__DIR__, 2) . '/assets/js/portal-guar
 $UP_cons = substr($UP_g, (int) strpos($UP_g, 'null = not answered yet'), 900);
 t_ok(!str_contains($UP_cons, 'is-urgent') && !str_contains($UP_cons, "'is-bad'"), 'an unanswered consent card has no urgent frame and no red icon');
 t_ok(str_contains($UP_cons, 'changes nothing else'), 'and it says the answer changes nothing else');
+
+t_group('ux psychology — the application gives before it asks, and every default is said aloud');
+
+$UP_root = dirname(__DIR__, 2);
+$UP_af = (string) file_get_contents($UP_root . '/assets/js/apply-flow.js');
+preg_match("/function order\(\) \{.*?var p = prog\(\), o = \[([^\]]*)\]/s", $UP_af, $UP_m);
+$UP_first = array_map(static fn($x) => trim($x, " '"), explode(',', $UP_m[1] ?? ''));
+t_eq($UP_first, ['who', 'instrument', 'dob', 'prog'], 'the course questions — and the recommendation and fee — come before the name (reciprocity)');
+t_ok(strpos($UP_af, "o.push('focus', 'mode', 'name', 'sex', 'contact'") !== false, 'the name and sex are asked after the course is chosen');
+preg_match("/var FUNNEL = \[([^\]]*)\]/", $UP_af, $UP_f);
+t_eq(substr_count($UP_f[1] ?? '', "'"), 34, 'the funnel keeps its 17 fixed screen names, so console step numbers mean what they meant');
+t_ok(str_contains($UP_af, "if (k === 'prog' && !s.f.prog && recProg())") && str_contains($UP_af, 'We have selected <strong>'),
+    'the recommended programme is preselected only when nothing is chosen, and the screen SAYS it was chosen for them');
+t_ok(!preg_match("/s\.f\.(terms|photo|media|pay)\s*=\s*'?(true|yes|card)/", substr($UP_af, (int) strpos($UP_af, 'function go(k)'), 900)),
+    'no default is ever set on consent, terms or payment');
+t_ok(!str_contains($UP_af, 'Most chosen'), 'no "Most chosen" badge: no count of choices backs it');
+t_ok(str_contains($UP_af, "'Step ' + all.length + ' of ' + all.length + ' · last step'"), 'review and payment are still counted steps — the count never stops short');
+t_ok(str_contains($UP_af, "Math.round((i + 1) / o.length * 100)"), 'the bar credits the step you are on, and reaches 100% only when done');
+t_ok(str_contains($UP_af, "qs.get('discipline')") && str_contains($UP_af, "qs.get('extra')"), 'an instrument or extra courses chosen on another page are not asked again');
+t_ok(str_contains($UP_af, 'Welcome back — we kept your answers'), 'a restored draft is said on the question itself, so a phone sees it too');
+
+t_group('ux psychology — the dark patterns the audit found are gone');
+
+t_ok(!str_contains((string) file_get_contents($UP_root . '/index.php'), 'Places each intake are limited'), 'no scarcity claim no capacity backs');
+$UP_book = (string) file_get_contents($UP_root . '/book.php');
+t_ok(!str_contains($UP_book, 'Refundable within 24h') && !str_contains($UP_book, 'non-refundable after 24 hours'),
+    '/book no longer contradicts the class policy on refunds');
+t_ok(str_contains((string) file_get_contents($UP_root . '/policies.php'), 'non-refundable registration fee'), '…which still says what /book now says');
+$UP_ty = (string) file_get_contents($UP_root . '/thank-you.php');
+t_ok(!str_contains($UP_ty, 'stored in your browser') && !str_contains($UP_ty, 'within <strong>24 hours</strong>'), '/thank-you makes no promise the flow does not keep');
+t_ok(!str_contains((string) file_get_contents($UP_root . '/pathways.php'), "'Most popular'") && !str_contains((string) file_get_contents($UP_root . '/compare.php'), "'Most chosen'"),
+    'no popularity badge without a count behind it');
+$UP_sch = (string) file_get_contents($UP_root . '/schools.php');
+t_ok(!str_contains($UP_sch, 'discipline=rhythm') && !str_contains($UP_sch, 'discipline=metamusic'), '/schools links only to instruments the form knows');
+
+t_group('ux psychology — the facts behind the public nudges are the calendar\'s and the fee table\'s');
+
+$UP_fees = site_fees();
+t_ok(in_array($UP_fees['termWeeks'], array_column(MAM_SESSION_DEFS, 'weeks'), true), 'the per-week figure divides by a real term length');
+t_ok($UP_fees['siblingPct'] > 0 && !isset($UP_fees['siblingCap']), 'the sibling percentage is published; its cap (in the invoice currency) is not printed beside dollars');
+$UP_start = site_intake_start();
+t_ok($UP_start === '' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $UP_start) === 1, 'the term start is a real date or nothing — never a made-up one');
+t_eq(site_date_long('2027-01-11'), 'Monday 11 January', 'and it is said as a date a family reads');

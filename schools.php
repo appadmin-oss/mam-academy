@@ -27,12 +27,12 @@ $scSchools = [
      'Home of the <strong>MAM Rapid Rhythm Intelligence System</strong> — a signature structured method for sight singing, rhythm mastery, ear training, fluency and timing intelligence.',
      ['<strong>Sight Singing &amp; Sight Reading</strong>', '<strong>Ear Training Systems</strong>', '<strong>Rhythm Cognition</strong> &amp; coordination',
       '<strong>Tonal Recognition</strong>', '<strong>Ensemble Synchronization</strong>', '<strong>Polyrhythm Mastery</strong> (advanced)'],
-     ['/apply?discipline=rhythm', 'Apply for Rhythm'], ['/crash', 'Rhythm Crash Course'], 'a rhythm class'],
+     ['/apply?discipline=drums', 'Apply for Rhythm'], ['/crash', 'Rhythm Crash Course'], 'a rhythm class'],
     ['metamusic', 'School D', 'MetaMusic & Creative Consciousness',
      'Potentially MAM’s most revolutionary school. Beyond skill — into philosophy, consciousness, civilization and the spirituality of art.',
      ['<strong>Philosophy of Music</strong>', '<strong>Sound &amp; Civilization</strong>', '<strong>African Creative Intelligence</strong>',
       '<strong>Music &amp; Human Consciousness</strong>', '<strong>Timeless Creative Systems</strong>', '<strong>Cultural Artistry &amp; Leadership</strong>'],
-     ['/apply?discipline=metamusic', 'Apply for MetaMusic'], ['/metamusic-order', 'The MetaMusic Order'], 'a MetaMusic seminar'],
+     ['/apply?pathway=meta-order', 'Apply for MetaMusic'], ['/metamusic-order', 'The MetaMusic Order'], 'a MetaMusic seminar'],
 ];
 
 site_head([

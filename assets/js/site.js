@@ -13,6 +13,18 @@
  * reachable from the footer, every answer in the accordion is in the markup, and
  * the newsletter form posts.
  */
+/* A draft saved by /apply on this device (assets/js/apply-flow.js, key
+   mam-apply-v1) is offered back where a page leaves a [data-apply-resume] slot:
+   the honest form of loss aversion — the answers really are kept, and the
+   link says so. Nothing is shown when there is no draft or it was submitted. */
+(function () {
+  try {
+    var slot = document.querySelector('[data-apply-resume]'); if (!slot) return;
+    var d = JSON.parse(localStorage.getItem('mam-apply-v1') || 'null');
+    if (d && d.f && d.f.who && d.step && d.step !== 'done') slot.hidden = false;
+  } catch (e) { /* no storage: nothing to offer */ }
+})();
+
 (function () {
   'use strict';
   var d = document, root = d.documentElement;

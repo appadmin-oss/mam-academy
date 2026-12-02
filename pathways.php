@@ -20,7 +20,7 @@ $pwProgs = [
     ['certified-musician', 'Full certification', 'Certified', 'Your major plus the four compulsory courses — up to 5 courses in total.',
      site_money('from:certified-musician'), site_money('level0') . ' base + ' . site_money('compulsory') . ' compulsory · Pre-Certificate',
      ['Up to <strong>5 courses</strong> at a time', 'Includes 4 compulsory courses (the ' . site_money('compulsory') . ' fee)', 'One expression: African, Contemporary or Classical', 'Progresses across all four certification levels'],
-     [], 'Most popular', true],
+     [], '', true],
     ['grand-musician', 'Flagship', 'Grand Certified', 'The complete musician — all three expressions, up to 7 courses at a time.',
      site_money('from:grand-musician'), '3× the level base, ' . site_fee('grand') . ' off · Pre-Certificate',
      ['Up to <strong>7 courses</strong> at a time', '<strong>All three expressions</strong> — African, Contemporary &amp; Classical', 'All four compulsory courses included', '<strong>' . site_fee('grand') . ' discount</strong> baked into the price'],

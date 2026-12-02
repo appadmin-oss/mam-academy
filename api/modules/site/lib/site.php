@@ -32,6 +32,28 @@ function site_intake(): string {
 }
 
 /**
+ * The first day of the intake site_intake() names, as Y-m-d, or '' when the
+ * calendar cannot say. A real date to show beside "Apply" — the honest form
+ * of urgency (no countdown, no invented scarcity).
+ */
+function site_intake_start(): string {
+    try {
+        $s = mam_session_current();
+        $n = $s['next'] ?? $s;
+        $d = (string) ($n['starts_on'] ?? '');
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : '';
+    } catch (Throwable $e) {
+        return '';
+    }
+}
+
+/** "Monday 12 January" for a Y-m-d, or ''. */
+function site_date_long(string $ymd): string {
+    $t = $ymd !== '' ? strtotime($ymd . ' 12:00:00 UTC') : false;
+    return $t ? gmdate('l j F', $t) : '';
+}
+
+/**
  * Every figure the fee estimator, the comparison table and the level cards print,
  * from the functions that charge them (validation.php). Whole dollars, as the
  * server rounds them.
@@ -52,6 +74,16 @@ function site_fees(): array {
         'meta'         => (float) mam_setting_num('price_meta_order', 60),
         'registration' => (float) mam_registration_fee(),
         'from'         => mam_programme_from_prices(),
+        /* For the per-week line beside a term fee (the contrast is the real
+           one: the same fee, divided by the weeks it pays for). */
+        'termWeeks'    => site_term_weeks(),
+        /* The sibling discount the office applies on request (fees.php): its
+           percentage and cap, so the form can state it — and state that it is
+           asked for, not automatic. */
+        'siblingPct'   => (float) mam_setting_num('sibling_discount_pct', defined('MAM_FEE_SIBLING_PCT_DEFAULT') ? MAM_FEE_SIBLING_PCT_DEFAULT : 10),
+        /* The cap is deliberately NOT published here: it is in the INVOICE's
+           currency (fees.php), so printing it beside dollar prices would state a
+           figure that is not true. */
     ];
     try {
         $r = mam_currency_rates(false);
@@ -60,6 +92,16 @@ function site_fees(): array {
         $f['rates'] = ['USD' => 1.0];
     }
     return $f;
+}
+
+/** The teaching weeks in the intake's term (MAM_SESSION_DEFS), 12 when unknown. */
+function site_term_weeks(): int {
+    try {
+        $s = mam_session_current();
+        $code = (string) (($s['next'] ?? $s)['code'] ?? '');
+        foreach (MAM_SESSION_DEFS as $d) if ($d['code'] === $code) return (int) $d['weeks'];
+    } catch (Throwable $e) {}
+    return 12;
 }
 
 /** "$240" — whole dollars, the way the server rounds every price. */

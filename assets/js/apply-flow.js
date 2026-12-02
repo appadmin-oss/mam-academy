@@ -72,7 +72,7 @@
 
   var blank = function () {
     return { who: '', first: '', last: '', dob: '', sex: '', instrument: '', wind: '', prog: '', level: '', style: '', focus: '', mode: '',
-      gname: '', gemail: '', email: '', phone: '', learnerEmail: '', address: '', state: '', lga: '', country: 'Nigeria',
+      gname: '', gemail: '', email: '', phone: '', learnerEmail: '', address: '', state: '', lga: '', country: 'Nigeria', extra: 0,
       photo: '', media: '', pay: 'card', terms: false, sign: '' };
   };
   /* Which instruments are courses of their own (from the server). Any other is
@@ -80,7 +80,7 @@
      refused. */
   var COURSES = (window.MAM_SITE && window.MAM_SITE.courses) || [];
   var ADULT = 18;
-  var s = { step: 'who', f: blank(), err: {}, back2review: false, restored: false, ref: '', busy: false, payNote: '' };
+  var s = { step: 'who', f: blank(), err: {}, back2review: false, restored: false, ref: '', busy: false, payNote: '', dflt: '', welcomed: false };
 
   /* ---------- derived facts ---------- */
   function age() {
@@ -113,14 +113,22 @@
   function them() { return child() ? (first() || 'your child') : 'you'; }
 
   /* The screens that apply to these answers, in order. */
+  /* Reciprocity (2026-12, docs/design/2026-12-ux-psychology): the family gets
+     something first — the instrument, a recommendation for the learner's age,
+     the fee for exactly what they chose — before being asked for a name. The
+     date of birth stays before the programme because the recommendation needs
+     it. FUNNEL below is keyed by screen NAME, so the console's step numbers
+     still mean the same screens. */
   function order() {
-    var p = prog(), o = ['who', 'name', 'dob', 'sex', 'instrument', 'prog'];
+    var p = prog(), o = ['who', 'instrument', 'dob', 'prog'];
     if (!p || p.levelled) o.push('level');
     if (!p || (p.k !== 'grand' && p.k !== 'meta')) o.push('style');
-    o.push('focus', 'mode', 'contact', 'address', 'consent', 'review', 'pay', 'done');
+    o.push('focus', 'mode', 'name', 'sex', 'contact', 'address', 'consent', 'review', 'pay', 'done');
     return o;
   }
-  var SECTIONS = [['About the learner', ['who', 'name', 'dob', 'sex']], ['The course', ['instrument', 'prog', 'level', 'style', 'focus', 'mode']], ['Contact', ['contact', 'address', 'consent']], ['Review and pay', ['review', 'pay']]];
+  var SECTIONS = [['Your path', ['who', 'instrument', 'dob', 'prog', 'level', 'style', 'focus', 'mode']], ['About the learner', ['name', 'sex']], ['Contact', ['contact', 'address', 'consent']], ['Review and pay', ['review', 'pay']]];
+  /* The programme this age is recommended (the same rule the tiles label). */
+  function recProg() { var b = band(); return b ? (b === '4–7' ? 'standard' : 'certified') : ''; }
   /* The funnel's step numbers: one per screen, FIXED, so a number means the same
      screen whichever programme was chosen (console Intake funnel names them).
      'more' (Grand's second and third discipline, retired 2026-11-28: Grand is
@@ -146,7 +154,8 @@
     var B = F.levels[levelIdx || 0].base, sub;
     if (p.k === 'crash') return F.crash;
     if (p.k === 'meta') return F.meta;
-    sub = p.k === 'standard' ? B : p.k === 'certified' ? B + F.compulsory : 3 * B * (1 - F.grandPct / 100);
+    var ex = Math.max(0, s.f.extra | 0);   // extra courses, half a level base each — the estimator's rule (site-pathways.js)
+    sub = p.k === 'standard' ? B + 0.5 * B * ex : p.k === 'certified' ? B + F.compulsory + 0.5 * B * ex : (3 * B + 0.5 * B * ex) * (1 - F.grandPct / 100);
     return online ? sub * (1 + F.onlinePct / 100) : sub;
   }
   function levelIdx() { var i = F.levels.map(function (l) { return l.id; }).indexOf(s.f.level); return i < 0 ? 0 : i; }
@@ -195,20 +204,28 @@
       case 'name': return head(learnerCap, child() ? 'What is your child’s name?' : 'What is your name?')
         + '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">' + field('first', 'First name', '', 'text', 'given-name') + field('last', 'Last name', '', 'text', 'family-name') + '</div>';
       case 'dob': return head(learnerCap, child() ? 'When was ' + them() + ' born?' : 'When were you born?', 'This places ' + esc(them()) + ' in the right class, and tells us whether a parent or guardian signs.')
-        + field('dob', 'Date of birth', 'For example 2015-03-24', 'date', 'bday', 'max="' + new Date().toISOString().slice(0, 10) + '"');
+        + field('dob', 'Date of birth', 'For example 2015-03-24', 'date', 'bday', 'max="' + new Date().toISOString().slice(0, 10) + '"')
+        + '<p style="margin: 0; font-size: 15px; color: #574B40">Next we suggest a programme for this age, and show its fee.</p>';
       case 'sex': return head(learnerCap, child() ? 'Is ' + them() + ' a girl or a boy?' : 'Which describes you?', 'We ask so classes and changing arrangements are right for everyone.')
         + tiles('sex', 'Sex', [{ v: 'female', l: 'Female' }, { v: 'male', l: 'Male' }, { v: 'prefer-not-to-say', l: 'Prefer not to say' }], 180);
       case 'instrument': return head('The course', child() ? 'Which instrument would ' + them() + ' like to learn?' : 'Which instrument would you like to learn?', 'Not sure? Choose “Help me choose” and we will talk it through at the assessment.')
         + tiles('instrument', 'Instrument', INSTR.map(function (i) { return { v: i[1], l: i[0], d: b === '4–7' && FIRST_INSTR.indexOf(i[1]) >= 0 ? 'Great first instrument' : '' }; }), 190)
         + (s.f.instrument === 'wind' ? '<p style="margin: 8px 0 0; font-weight: 600">Which one?</p>' + tiles('wind', 'Wind or brass instrument', WIND.map(function (w) { return { v: w[1], l: w[0] }; }), 150).replace('id="tile-err"', 'id="wind-err"') : '');
       case 'prog':
-        var rec = b ? (b === '4–7' ? 'standard' : 'certified') : '';
-        return head('The course', 'Choose a programme', 'Prices are per term at the starting level. Your exact level is set by the assessment.')
+        var rec = recProg();
+        /* A suggestion, preselected and SAID so (decision fatigue). The old popularity badge
+           is gone: no count of choices backs it (PRODUCT.md: no invented social proof). */
+        return head('The course', 'Choose a programme', (s.dflt === 'prog' && rec
+            ? 'We have selected <strong>' + esc(PROGS.filter(function (q) { return q.k === rec; })[0].l) + '</strong>, the programme we recommend for ages ' + esc(b) + '. Choose another if it suits better. '
+            : '') + 'Prices are per term at the starting level. Your exact level is set by the assessment.')
           + tiles('prog', 'Programme', PROGS.map(function (q) {
-            var price = (q.unit === 'flat' ? money(fee(q, false)) + ' flat' : 'from ' + money(fee(q, false)) + ' a term')
-              + (rec === q.k ? ' · Recommended for ' + b : (!rec && q.pop ? ' · Most chosen' : ''));
+            var price = (q.unit === 'flat' ? money(fee(q, false)) + ' flat' : 'from ' + money(fee(q, false)) + ' a term'
+              + (F.termWeeks ? ' (about ' + money(fee(q, false) / F.termWeeks) + ' a week)' : ''))
+              + (rec === q.k ? ' · Recommended for ' + b : '');
             return { v: q.k, l: q.l, d: q.d, price: price };
-          }), 250);
+          }), 250)
+          + (F.siblingPct ? '<p style="margin: 0; font-size: 15px; color: #574B40">Brothers or sisters at MAM? Ask the office for the sibling discount: ' + pct(F.siblingPct) + ' off term fees, up to a capped amount.</p>' : '')
+          + (s.f.extra > 0 ? '<p style="margin: 0; font-size: 15px; color: #574B40">Your estimate includes the ' + (s.f.extra | 0) + ' extra course' + ((s.f.extra | 0) === 1 ? '' : 's') + ' you chose in the fee estimator.</p>' : '');
       case 'level': return head('The course', 'Where would ' + them() + ' start?', 'Choose the nearest. The MAM Auditer assessment confirms it, and the fee follows the level it sets.')
         + tiles('level', 'Starting level', LEVELS.map(function (l) { return { v: l[0], l: l[1], d: l[2] }; }).concat([{ v: 'unsure', l: 'Not sure yet', d: 'The assessment will place ' + (child() ? them() : 'me') + '. The estimate shows the starting level.' }]), 200);
       case 'consent':
@@ -221,7 +238,8 @@
         + tiles('style', 'Style', STYLES.map(function (x) { return { v: x[0], l: x[1], d: x[2] }; }), 200);
       case 'focus': return head('The course', 'Where is ' + (child() ? them() : 'your music') + ' heading?', 'Your focus shapes the courses beside your instrument. You can change it later.')
         + tiles('focus', 'Focus area', FOCUS.filter(function (x) { return !(x[0] === 'perform' && p && p.k === 'meta'); }).map(function (x) { return { v: x[0], l: x[1], d: x[2] }; }), 220);
-      case 'mode': return head('The course', child() ? 'How would ' + them() + ' like to learn?' : 'How would you like to learn?')
+      case 'mode': return head('The course', child() ? 'How would ' + them() + ' like to learn?' : 'How would you like to learn?',
+          s.dflt === 'mode' ? 'We have selected <strong>In person</strong>, which suits early years best. Choose Online if that works better for you.' : '')
         + tiles('mode', 'Mode', [{ v: 'onsite', l: 'In person', d: b === '4–7' ? 'Best for early years — at our studios.' : 'At our studios, in small groups.' },
           { v: 'online', l: 'Online', d: flat() ? 'Live classes. Same price.' : 'Live classes, anywhere. +' + pct(F.onlinePct) }], 240);
       case 'contact':
@@ -262,12 +280,19 @@
         + '<h1 tabindex="-1" data-ap="h1" style="margin: 4px 0 0; font-family: \'Cormorant Garamond\', Georgia, serif; font-weight: 500; font-size: clamp(38px, 4vw, 56px); line-height: 1.05; outline: none">Application received</h1>'
         + '<p style="margin: 0; font-size: 17px; color: #D8CEC1">' + greeting() + ' Your reference is <strong style="color: #F2A93B; letter-spacing: .04em">' + esc(s.ref) + '</strong>. A confirmation is on its way to ' + esc(contactEmail()) + '.</p>'
         + (s.payNote ? '<p data-ap="paynote" role="status" style="margin: 6px 0 0; padding: 14px 16px; border-radius: 12px; background: rgba(252,248,243,.08); font-size: 16px; line-height: 1.6; color: #FCF8F3">' + esc(s.payNote) + '</p>' : '') + '</div>'
+        + (yourPlan() ? '<p style="margin: 0; font-size: 17px"><strong>Your plan:</strong> ' + esc(yourPlan()) + '</p>' : '')
         + '<h2 style="margin: 8px 0 0; font-family: \'Cormorant Garamond\', Georgia, serif; font-weight: 500; font-size: 34px">What happens next</h2><ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">'
         + [['1', 'Check your email', 'Your confirmation and receipt arrive within a few minutes.'], ['2', 'Book your MAM Auditer assessment', 'About 30 minutes, online or in person. It sets ' + (child() ? them() + '’s' : 'your') + ' level.'], ['3', 'Meet your instructor', 'You receive a plan, a timetable and your first lesson date.']]
           .map(function (n) { return '<li style="display: flex; gap: 18px; padding: 18px 0; border-top: 1px solid #E3DACD"><span aria-hidden="true" style="flex: none; font-family: \'Cormorant Garamond\', Georgia, serif; font-size: 28px; color: #C27A12; width: 28px">' + n[0] + '</span><div><p style="margin: 0; font-weight: 600">' + esc(n[1]) + '</p><p style="margin: 2px 0 0; font-size: 15px; color: #574B40">' + esc(n[2]) + '</p></div></li>'; }).join('')
         + '</ol><div style="display: flex; gap: 10px; flex-wrap: wrap"><a href="/book?ref=' + encodeURIComponent(s.ref) + '" class="btn" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 24px; border-radius: 999px; background: #211A13; color: #FAF8F4; font-weight: 600; text-decoration: none">Book my assessment <span aria-hidden="true">→</span></a><a href="/status?ref=' + encodeURIComponent(s.ref) + '" class="btn" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 24px; border-radius: 999px; border: 1px solid #CFC3B3; color: #211A13; font-weight: 600; text-decoration: none">Track my application</a></div></div>';
     }
     return '';
+  }
+  /* The plan they built, in one line — shown back on the done screen (IKEA effect). */
+  function yourPlan() {
+    var p = prog(); if (!p) return '';
+    return [instrLabel(), p.l, s.f.level && s.f.level !== 'unsure' ? label(LEVELS, s.f.level) : '', s.f.style && order().indexOf('style') >= 0 ? label(STYLES, s.f.style) : '',
+      s.f.mode ? (s.f.mode === 'online' ? 'online' : 'in person') : ''].filter(Boolean).join(' · ');
   }
   function label(list, v) { var x = list.filter(function (i) { return i[0] === v || i[1] === v; })[0]; return x ? (x[0] === v ? x[1] : x[0]) : ''; }
   function instrLabel() { return s.f.instrument === 'wind' ? label(WIND, s.f.wind) : label(INSTR, s.f.instrument); }
@@ -281,6 +306,7 @@
     if (p && p.k === 'grand') rows.push(['Expressions', 'All three — African, Contemporary and Classical, on ' + (instrLabel() || 'the one instrument'), 'prog']);
     if (order().indexOf('level') >= 0) rows.push(['Starting level', s.f.level === 'unsure' ? 'Not sure yet — set at the assessment' : label(LEVELS, s.f.level), 'level']);
     if (order().indexOf('style') >= 0) rows.push(['Style', label(STYLES, s.f.style), 'style']);
+    if (s.f.extra > 0 && p && !flat()) rows.push(['Extra courses', String(s.f.extra | 0) + ' (from the fee estimator)', 'prog']);
     rows.push(['Focus', label(FOCUS, s.f.focus), 'focus'], ['Mode', s.f.mode ? (s.f.mode === 'online' ? 'Online' : 'In person') : '', 'mode']);
     rows.push(['Contact', [needsGuardian() ? s.f.gname : '', contactEmail(), s.f.phone].filter(Boolean).join(' · '), 'contact']);
     rows.push(['Address', [s.f.address, s.f.lga, s.f.state, s.f.country].filter(Boolean).join(', '), 'address']);
@@ -344,6 +370,10 @@
     var o = order(), k = s.step, i = o.indexOf(k), keys = Object.keys(s.err);
     var html = '';
     if (keys.length) html += '<div role="alert" style="padding: 18px 20px; border-radius: 12px; border: 2px solid #B0361C; background: #FFFFFF"><p style="margin: 0; font-weight: 600; color: #B0361C">There is a problem</p><p style="margin: 4px 0 0; font-size: 15px">' + esc(keys.map(function (x) { return s.err[x]; }).join('. ')) + '</p></div>';
+    if (s.restored && !s.welcomed && k !== 'done') {
+      html += '<p role="status" style="margin: 0; padding: 14px 16px; border-radius: 12px; background: #F3EEE6; font-size: 15px; color: #3E342B">Welcome back — we kept your answers, so you can carry on from here. '
+        + '<button type="button" data-restart class="ul" style="min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: #8A5208; cursor: pointer">Start over instead</button></p>';
+    }
     html += '<div class="qin" style="display: flex; flex-direction: column; gap: 24px">' + screen(k) + '</div>';
     if (k !== 'done') {
       var cont = k === 'review' ? 'Confirm and continue' : k === 'pay' ? (s.busy ? 'Working…' : 'Pay ' + money(F.registration) + ' and submit') : s.back2review ? 'Save and return' : 'Continue';
@@ -351,14 +381,20 @@
     }
     root.innerHTML = html;
     // aside, counter, bar
-    var qs = o.slice(0, o.indexOf('review')), n = qs.indexOf(k);
-    $('counter').textContent = n >= 0 ? 'Question ' + (n + 1) + ' of ' + qs.length : (k === 'review' ? 'Check answers' : k === 'pay' ? 'Final step' : 'Complete');
-    $('bar').style.width = Math.round(i / (o.length - 1) * 100) + '%';
+    /* Goal gradient: every step to the end is counted, review and payment
+       included, and the bar credits the step you are on — so it never says
+       0% to somebody who has already started, and never 100% before paying. */
+    var all = o.slice(0, o.indexOf('done')), n = all.indexOf(k), left = all.length - (n + 1);
+    $('counter').textContent = k === 'done' ? 'Complete'
+      : (k === 'review' ? 'Step ' + (n + 1) + ' of ' + all.length + ' · check your answers'
+        : k === 'pay' ? 'Step ' + all.length + ' of ' + all.length + ' · last step'
+        : 'Question ' + (n + 1) + ' of ' + all.length + (left > 0 && left <= 3 ? ' · almost there' : ''));
+    $('bar').style.width = Math.round((i + 1) / o.length * 100) + '%';
     $('back').hidden = !(i > 0 && k !== 'done');
     var cur = SECTIONS.map(function (x) { return x[1].indexOf(k) >= 0; }).indexOf(true); if (k === 'done') cur = 4;
     $('sections').innerHTML = SECTIONS.map(function (sec, si) {
       var done = si < cur, on = si === cur;
-      var vals = si === 0 ? [s.f.who ? (child() ? 'For my child' : 'For myself') : '', (first() + ' ' + s.f.last.trim()).trim()] : si === 1 ? [instrLabel(), prog() ? prog().l : '', s.f.mode ? (s.f.mode === 'online' ? 'Online' : 'In person') : ''] : si === 2 ? [contactEmail(), s.f.phone] : [];
+      var vals = si === 0 ? [s.f.who ? (child() ? 'For my child' : 'For myself') : '', instrLabel(), prog() ? prog().l : '', s.f.mode ? (s.f.mode === 'online' ? 'Online' : 'In person') : ''] : si === 1 ? [(first() + ' ' + s.f.last.trim()).trim()] : si === 2 ? [contactEmail(), s.f.phone] : [];
       var sum = done ? (vals.filter(Boolean).join(' · ') || 'Done') : on ? (k === 'review' ? 'Check your answers' : k === 'pay' ? 'Registration fee' : 'In progress') : '';
       var dotSt = 'flex: none; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; ' + (done ? 'background: #F2A93B; color: #211A13' : on ? 'border: 1.5px solid #F2A93B; color: #F2A93B' : 'border: 1px solid rgba(252,248,243,.25); color: rgba(252,248,243,.5)');
       return '<li aria-current="' + (on ? 'step' : 'false') + '" style="display: flex; gap: 16px; padding: 16px 0; border-top: 1px solid rgba(252,248,243,.12)"><span aria-hidden="true" style="' + dotSt + '">' + (done ? '✓' : si + 1) + '</span><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><div style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><span style="font-weight: 600; font-size: 16px; color: ' + (on || done ? '#FCF8F3' : 'rgba(252,248,243,.5)') + '">' + sec[0] + '</span>'
@@ -369,8 +405,12 @@
     var feeText = p ? money(fee(p, online && !flat(), levelIdx())) : '—';
     $('fee').textContent = feeText; $('mob-fee').textContent = feeText;
     $('fee-unit').textContent = p ? ' ' + p.unit : '';
-    $('fee-note').textContent = p ? (flat() ? 'One-off fee.' : 'Starting level; final after the assessment.') : 'Choose a programme to see the fee.';
-    $('mob-summary').textContent = p ? p.l + (s.f.mode ? ' · ' + (online ? 'Online' : 'In person') : '') : 'Your application';
+    $('fee-note').textContent = p ? (flat() ? 'One-off fee.' : 'Starting level; final after the assessment.'
+      + (F.termWeeks ? ' About ' + money(fee(p, online && !flat(), levelIdx()) / F.termWeeks) + ' a week over a ' + F.termWeeks + '-week term.' : '')) : 'Choose a programme to see the fee.';
+    /* The sections are hidden on a phone, so the section you are in — and the
+       plan so far — travel in the strip above the question. */
+    $('mob-summary').textContent = k === 'done' ? 'Application received'
+      : 'Part ' + (cur + 1) + ' of ' + SECTIONS.length + ' · ' + SECTIONS[cur][0] + (p ? ' · ' + p.l : '');
     // The line is the design's: an icon, the words, then "· Start over" — the words are its one text node.
     var line = $('saved'), tn = Array.prototype.filter.call(line.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); })[0];
     if (tn) tn.textContent = s.restored ? 'Welcome back — we kept your answers' : 'Progress saved on this device';
@@ -400,6 +440,17 @@
     if (pk && !s.restored) s.f.prog = pk.k;
     if (/^(online|onsite)$/.test(qs.get('mode') || '') && !s.restored) s.f.mode = qs.get('mode');
     if (F.levels.some(function (l) { return l.id === qs.get('level'); }) && !s.restored) s.f.level = qs.get('level');
+    /* ?discipline= (sent by /schools and /crash) answers the instrument question;
+       ?style= the style; ?extra= the extra courses built in the fee estimator,
+       so nothing the family already chose is asked again (IKEA effect). */
+    var dq = (qs.get('discipline') || '').toLowerCase();
+    if (dq && !s.restored) {
+      if (INSTR.some(function (x) { return x[1] === dq; })) s.f.instrument = dq;
+      else if (WIND.some(function (x) { return x[1] === dq; })) { s.f.instrument = 'wind'; s.f.wind = dq; }
+    }
+    if (STYLES.some(function (x) { return x[0] === qs.get('style'); }) && !s.restored) s.f.style = qs.get('style');
+    var xq = parseInt(qs.get('extra') || '', 10);
+    if (xq > 0 && !s.restored) s.f.extra = Math.min(xq, s.f.prog === 'grand' ? 6 : 4);
     var ref = qs.get('ref');
     if (ref && window.MAM_API && sessionStorage.getItem('mam-ref-captured') !== ref) {
       sessionStorage.setItem('mam-ref-captured', ref);
@@ -411,7 +462,16 @@
   /* The done screen KEEPS the payment note: it carries the bank details (or
      "Paid by card"), and clearing it here wiped the details before the screen
      drew — a transfer family left with no account to pay into. */
-  function go(k) { s.step = k; s.err = {}; if (k !== 'done') s.payNote = ''; persist(); paint(true); track('apply_step_view', k); }
+  function go(k) {
+    s.step = k; s.err = {}; if (k !== 'done') s.payNote = ''; s.welcomed = true;
+    /* Smart defaults (decision fatigue): only where the answers already given
+       support one, preselected visibly with a sentence saying so, one tap to
+       change. Never on anything that costs money or gives consent. */
+    s.dflt = '';
+    if (k === 'prog' && !s.f.prog && recProg()) { s.f.prog = recProg(); s.dflt = 'prog'; }
+    if (k === 'mode' && !s.f.mode && band() === '4–7') { s.f.mode = 'onsite'; s.dflt = 'mode'; }
+    persist(); paint(true); track('apply_step_view', k);
+  }
   function next() {
     if (s.busy) return;
     var e = validate(s.step);
@@ -434,7 +494,7 @@
       firstName: f.first.trim(), lastName: f.last.trim(), email: email, phone: f.phone.trim(), sex: f.sex, dob: f.dob,
       pathway: p.srv, mode: f.mode, level: p.levelled && f.level !== 'unsure' ? f.level : '',
       expression: p.k === 'grand' ? 'all' : (p.k === 'meta' ? '' : f.style), program: program, discipline: discipline,
-      extraCourses: 0, address: f.address.trim(), lga: f.lga.trim(), state: f.state.trim(), country: f.country.trim(),
+      extraCourses: flat() ? 0 : Math.max(0, f.extra | 0), address: f.address.trim(), lga: f.lga.trim(), state: f.state.trim(), country: f.country.trim(),
       experience: f.level === 'unsure' ? 'unsure' : '', parentName: g ? f.gname.trim() : '', parentPhone: g ? f.phone.trim() : '',
       parentEmail: g ? f.gemail.trim() : '', auditer: true, includeRegistration: true, includeCertification: false,
       photoConsent: tri(f.photo), mediaConsent: tri(f.media), payMethod: f.pay === 'transfer' ? 'transfer' : 'card',
@@ -515,9 +575,10 @@
 
   /* ---------- wiring ---------- */
   root.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-restart]')) { $('reset').click(); return; }
     var t = e.target.closest ? e.target.closest('[data-pick],[data-ap="next"],[data-change],[data-suggest],[data-keepmail]') : null; if (!t) return;
     if (t.hasAttribute('data-pick')) {
-      var fld = t.getAttribute('data-pick'); s.f[fld] = t.getAttribute('data-v'); s.err = {};
+      var fld = t.getAttribute('data-pick'); s.f[fld] = t.getAttribute('data-v'); s.err = {}; if (fld === s.dflt) s.dflt = '';
       if (fld === 'instrument' && s.f.instrument !== 'wind') s.f.wind = '';
       if (fld === 'prog') { var o = order(); if (s.back2review && (o.indexOf('level') >= 0 && !s.f.level || o.indexOf('style') >= 0 && !s.f.style)) s.back2review = false; }
       persist(); paint(false);

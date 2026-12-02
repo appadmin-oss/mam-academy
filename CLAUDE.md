@@ -1398,6 +1398,11 @@ Two conventions these established:
   instructor, and an instructor there is role `member`, never `teacher` — only admins moderate
   it. A mention reaches only people in the space and nobody while the item is held. Unread
   counts visible class-audience posts only. Every new write path is re-screened, edits included.
+- **UX psychology (2026-12, `docs/design/2026-12-ux-psychology/PRINCIPLES.md`)**: a default is
+  preselected only where earlier answers support it and the screen SAYS so — never on consent,
+  terms or payment; a count of progress uses the rule's own thresholds; urgency is a real date,
+  never a timer or invented scarcity; a contrast is real arithmetic. No guardian payload carries
+  practice (`MAM_PARENT_NEVER`) — `mam_growth_without_practice()` / `mam_wins_feed(..., false)`.
 - **Concerns go through `mam_sg_raise()` / `mam_sg_auto()`.** Never refuse a safeguarding
   message — route it to the officer.
 - **The office issues through `mam_fee_issue_reviewed()`** (a second person reviews a

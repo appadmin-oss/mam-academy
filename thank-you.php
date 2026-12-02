@@ -21,11 +21,10 @@ site_header('inner');
 <main id="main" style="padding: clamp(56px, 7vw, 112px) clamp(20px, 4vw, 40px); box-sizing: border-box">
   <div style="max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; text-align: center; align-items: center">
     <h1 class="fade-in" style="margin: 0; font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; font-size: clamp(46px, 5.6vw, 84px); line-height: 1.02">Thank <em style="font-style: italic; color: #8A5208">you</em></h1>
-    <p class="fade-in" style="animation-delay: .1s; margin: 0; font-size: 18px; line-height: 1.7; color: #3E342B">Your transaction has been received. Our team will contact you within <strong>24 hours</strong> to confirm your enrollment and schedule your MAM Auditer assessment.</p>
+    <p class="fade-in" style="animation-delay: .1s; margin: 0; font-size: 18px; line-height: 1.7; color: #3E342B">Your payment has been received. Your confirmation is on its way by email; the next step is to book your MAM Auditer assessment, which sets your level.</p>
     <p class="fade-in" style="animation-delay: .15s; margin: 0; font-size: 17px; color: #3E342B">While you wait: <a href="/auditer#checklist" class="ul" style="color: #8A5208">prepare with the Auditer Applicant Checklist →</a></p>
     <p id="refDisplay" class="fade-in" style="animation-delay: .2s; margin: 0; padding: 10px 18px; border-radius: 999px; background: #F3EEE6; font-size: 15px; font-weight: 600; color: #211A13" hidden></p>
     <p id="refMissing" style="margin: 0; font-size: 15px; color: #574B40">Your reference is in the confirmation email we sent you.</p>
-    <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #574B40">A copy of your application is also stored in your browser. We’ll email a full confirmation to the address you provided.</p>
 
     <div style="width: 100%; display: flex; flex-direction: column; gap: 16px; margin-top: 8px">
       <div style="<?= $tyCard ?>">

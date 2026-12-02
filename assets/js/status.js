@@ -40,7 +40,10 @@
 
   function timeline(a) {
     var steps = a.timeline || [];
-    var html = '<ol class="st-tl" aria-label="Stages of the application">';
+    var cur = -1; steps.forEach(function (s, i) { if (s.state === 'current') cur = i; });
+    /* Goal gradient: the stage you are at, counted — said before the list. */
+    var html = (cur >= 0 && steps[cur].key !== 'closed' ? '<p class="st-count">Stage ' + (cur + 1) + ' of ' + steps.length + (steps.length - cur - 1 === 1 ? ' · one stage to go' : '') + '</p>' : '')
+      + '<ol class="st-tl" aria-label="Stages of the application">';
     steps.forEach(function (s, i) {
       var mark = s.state === 'done' ? '✓' : (s.state === 'current' ? (s.key === 'closed' ? '–' : '●') : String(i + 1));
       var when = s.state === 'upcoming' ? 'Still to come' : (s.date ? words(s.date) : '');

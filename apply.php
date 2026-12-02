@@ -55,7 +55,7 @@ $apIntake = site_intake();
 <div class="ap" style="min-height: 100vh; display: flex; background: #FAF8F4">
   <aside class="ap-aside" aria-label="Your application" style="flex: 0 0 clamp(340px, 32vw, 440px); position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; background: #211A13; color: #FCF8F3; padding: 28px clamp(28px, 3vw, 44px); display: flex; flex-direction: column; gap: 36px">
     <a href="/" style="display: inline-flex; align-items: center; min-height: 44px; color: #FCF8F3; text-decoration: none; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 24px; font-weight: 600">MAM Academy</a>
-    <div style="display: flex; flex-direction: column; gap: 6px"><p style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #F2A93B">Application · <?= site_h($apIntake) ?></p><p style="margin: 0; font-size: 15px; color: #D8CEC1">About 5 minutes. Your answers are saved as you go.</p></div>
+    <div style="display: flex; flex-direction: column; gap: 6px"><p style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #F2A93B">Application · <?= site_h($apIntake) ?></p><?php $apStart = site_date_long(site_intake_start()); if ($apStart !== ''): ?><p style="margin: 0; font-size: 15px; color: #D8CEC1">The term starts on <?= site_h($apStart) ?>.</p><?php endif; ?><p style="margin: 0; font-size: 15px; color: #D8CEC1">About 5 minutes. Your answers are saved as you go.</p></div>
     <ol data-ap="sections" aria-label="Application sections" style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column"></ol>
     <div style="padding: 20px 22px; border-radius: 16px; background: rgba(252,248,243,.06); display: flex; flex-direction: column; gap: 2px">
       <p style="margin: 0; font-size: 14px; color: #D8CEC1">Estimated tuition</p>
@@ -95,6 +95,6 @@ try { $apCourses = array_column(mam_db_all('SELECT code FROM courses WHERE activ
 <script>window.MAM_SITE=<?= json_encode(['fees' => site_fees(), 'intake' => $apIntake, 'courses' => $apCourses], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
 <script src="/assets/js/config.js?v=20261128v"></script>
 <script src="/assets/js/site.js?v=20261123b" defer></script>
-<script src="/assets/js/apply-flow.js?v=20261128w" defer></script>
+<script src="/assets/js/apply-flow.js?v=20261202a" defer></script>
 </body>
 </html>

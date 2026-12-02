@@ -2835,3 +2835,26 @@ take-down with the author told.
 - MySQL: v120 has not been run against MariaDB locally (no server here) — CI's mysql job will.
 
 **NEXT** (unchanged order from §4z20): 2. JaaS live classes; 3. the Recital Hall.
+
+
+## 4z23. 2026-12-02 — UX psychology: the owner's video applied, and a privacy leak fixed
+
+The owner supplied "The UX Psychology Behind Apps People Can't Stop Using" (uxpeak) and asked for
+its principles across MAM. Read from its frames (no transcript tool here). The six principles, what
+MAM takes from each and what it refuses, and everything built, are in
+**`docs/design/2026-12-ux-psychology/PRINCIPLES.md`** — read that, not this summary.
+
+Branch: `afv/community-ux`, cut from `afv/stoic-cori-4sei09` (the community work of §4z22 moved onto
+it as schema **v120**). Suite 10,531 green; `api/tests/test_ux_psychology.php` (52 assertions; the
+privacy ones mutation-checked).
+
+Two things the next person must know:
+- **`MAM_PARENT_NEVER` was being bypassed for practice.** Guardian payloads now strip it
+  (`mam_growth_without_practice()`, `mam_wins_feed(..., false)`, the child-detail KPI block). Any NEW
+  guardian read of practice must go through the same refusal.
+- **`/book` and `/policies` disagreed on refunds;** `/book` now follows `/policies`. If the academy
+  really refunds within 24 hours, `/policies` is what changes.
+
+The `/apply` wizard's ORDER changed (course before name). `FUNNEL` is keyed by screen NAME and was
+left alone, so the console's step numbers still mean the same screens — but a funnel report that
+compares drop-off by POSITION across 2 December will see a shift.

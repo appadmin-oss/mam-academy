@@ -400,7 +400,11 @@ ob_start();
       <div aria-hidden="true" style="position: absolute; inset: 0; z-index: -1; background: radial-gradient(50% 80% at 50% 0%, rgba(242,169,59,.30), rgba(242,169,59,0) 70%)"></div>
       <div class="reveal" style="max-width: 980px; margin: 0 auto; padding: clamp(80px, 11vw, 160px) clamp(20px, 4vw, 32px); display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center">
         <h2 id="apply-h" style="margin: 0; font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; font-size: clamp(54px, 6.67vw, 96px); line-height: .98; letter-spacing: -.015em">Your seat is <em style="color: #8A5208">waiting.</em></h2>
-        <p style="margin: 0; font-size: 18px; color: #574B40; max-width: 520px">Apply in about five minutes. Places each intake are limited.</p>
+        <?php /* The old "limited places" line is gone (2026-12): no intake capacity
+                 exists to back it. The real fact is the date the term starts. */
+              $hmStart = site_date_long(site_intake_start()); ?>
+        <p style="margin: 0; font-size: 18px; color: #574B40; max-width: 520px">Apply in about five minutes.<?= $hmStart !== '' ? ' The ' . site_h(site_intake()) . ' term starts on ' . site_h($hmStart) . '.' : '' ?></p>
+        <p data-apply-resume hidden style="margin: 0; font-size: 17px"><a href="/apply" class="ul" style="color: #8A5208; font-weight: 600">You have an application in progress on this device — carry on where you left off →</a></p>
         <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center">
           <a href="/apply" class="arrow" style="display: inline-flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 clamp(20px, 4vw, 32px); border-radius: 999px; background: #F2A93B; color: #211A13; font-size: 16px; font-weight: 600; text-decoration: none">Start your application <span aria-hidden="true">→</span></a>
           <a href="/contact" style="display: inline-flex; align-items: center; min-height: 56px; padding: 0 31px; border-radius: 999px; border: 1px solid #211A13; color: #211A13; font-size: 16px; font-weight: 600; text-decoration: none">Talk to admissions</a>

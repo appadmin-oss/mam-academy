@@ -93,7 +93,7 @@ site_header('inner');
           <button type="button" class="gate-alt" id="payBank">I’d rather bank-transfer</button>
         </div>
         <div id="gateMsg" class="gate-msg" role="status" aria-live="polite"></div>
-        <div class="gate-trust"><span>Encrypted &amp; PCI-DSS</span><span>Refundable within 24h*</span><span>Real-person support</span></div>
+        <div class="gate-trust"><span>Encrypted &amp; PCI-DSS</span><span>One fee, explained below</span><span>Real-person support</span></div>
       </div>
 
       <aside class="truth" aria-label="About the fee">
@@ -103,7 +103,7 @@ site_header('inner');
         </div>
         <div class="truth-card">
           <h3>Total transparency</h3>
-          <p>The <?= site_h($bkFee) ?> is final and strictly non-refundable after 24 hours per our class policy. It does <strong>not</strong> include tuition: tuition is discussed and agreed only after the MAM Auditer Judges have placed you accurately. We will never spring a surprise charge on you.</p>
+          <p>The <?= site_h($bkFee) ?> is a one-time registration fee and, as our <a href="/policies">class policy</a> states, it is non-refundable. It does <strong>not</strong> include tuition: tuition is discussed and agreed only after the MAM Auditer Judges have placed you accurately. We will never spring a surprise charge on you.</p>
         </div>
         <div class="truth-card">
           <h3>Who you’ll meet</h3>

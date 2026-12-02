@@ -70,6 +70,7 @@ $stStyle = <<<'CSS'
 .st-field textarea{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #CFC3B3;background:#FFFFFF;color:#211A13;font:inherit;font-size:16px}
 .st-field textarea:focus{outline:3px solid #2563EB;outline-offset:1px;border-color:#211A13}
 .st-answer-err{margin:12px 0 0 !important;padding:12px 14px;border-radius:12px;border:2px solid #B0361C;font-size:16px !important;color:#211A13 !important}
+.st-count{margin:10px 0 0;font-size:16px;font-weight:600;color:#211A13}
 .st-tl{list-style:none;margin:12px 0 0;padding:0}
 .st-tl li{position:relative;display:flex;gap:14px;padding:0 0 18px}
 .st-tl li:last-child{padding-bottom:0}

@@ -21,7 +21,7 @@ $cpRows = [
 $cpHeadline = ['bestFor', 'length', 'modes', 'certificate'];
 $cpProgs = [
     ['id' => 'certified-musician', 'label' => 'Certified Musician', 'name' => 'One tradition', 'meta' => 'All four levels · 12 weeks', 'price' => 'from ' . site_money('from:certified-musician'), 'unit' => '',
-     'tag' => 'Most chosen', 'featured' => true, 'more' => ['/pathways#certified-musician', 'Pathway page'],
+     'tag' => '', 'featured' => true, 'more' => ['/pathways#certified-musician', 'Pathway page'],
      'match' => ['levels' => ['none', 'some', 'intermediate', 'advanced'], 'goals' => ['perform', 'worship', 'exam'], 'pace' => 'ongoing', 'budget' => 2],
      'f' => ['bestFor' => 'Focused mastery in one tradition', 'length' => '12 weeks', 'modes' => '✓ Both', 'auditer' => '✓', 'levels' => 'All four (Pre-Cert → Diploma)',
              'traditions' => 'One (Contemporary, Classical or African)', 'supporting' => 'Rhythm · APE · Meta Music · Theory', 'performance' => '✓✓', 'certificate' => '✓',
