@@ -467,6 +467,18 @@ function mam_media_sweep_pending(): int {
     return $n;
 }
 
+/**
+ * The stored file behind one of OUR OWN `/api/media/object?id=N` URLs, when it
+ * is an uploaded video or audio file this person owns — or null. The hand-in
+ * guard (mam_lms_submit) accepts exactly these as a first-party recording.
+ */
+function mam_media_own_recording(string $url, int $ownerId): ?array {
+    $u = trim($url);
+    if ((string) parse_url($u, PHP_URL_PATH) !== '/api/media/object' || !preg_match('#^/api/media/object\?id=(\d+)$#', $u, $m)) return null;
+    $o = mam_db_row("SELECT * FROM media_objects WHERE id = ? AND owner_id = ? AND status = 'uploaded' AND kind IN ('video','audio')", [(int) $m[1], $ownerId]);
+    return $o ?: null;
+}
+
 /** What a page needs to show one file: the gated address, kind, size, and the meta the uploader recorded. */
 function mam_media_public_view(?array $o): ?array {
     if (!$o || $o['status'] !== 'uploaded') return null;

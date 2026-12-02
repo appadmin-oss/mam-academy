@@ -518,7 +518,13 @@
           + (!sheet.artifact_url ? 'withheld for this criterion' : (showVideo ? 'audio and video' : 'audio only'))
           + '</div></div></div>'
           + (showVideo ? '' : '<p class="p-meta p-gap-t">' + esc(sheet.audio_only_notice || '') + '</p>')
+          /* The recording as SOUND only: an <audio> element plays a video file's
+             sound and shows no picture, so the audio-only control holds. It is
+             present only when the server sent the artifact at all. */
+          + (sheet.artifact_url ? '<audio id="gradeAudio" preload="none" src="' + esc(sheet.artifact_url) + '"></audio>' : '')
           + '</section>';
+
+        html += analysisHtml(sheet.analysis, !!sheet.artifact_url);
 
         S.critIdx = 0;
         html += '<div id="critArea">' + critAreaHtml() + '</div>';
@@ -539,6 +545,42 @@
         paint(html);
       })
       .catch(function (err) { paint(backTo('marking', 'Marking') + empty('triangle-exclamation', errOf(err, 'Could not open the marking sheet.'))); });
+  }
+
+  /* Video analysis (video-analysis.php): OBSERVATIONS from the worker, never a
+     mark — the panel says so in its own words, from the server. Times seek the
+     sound; there is no picture here, so the audio-only control still holds.
+     Nothing on the panel is a number about the child: no score field exists. */
+  function analysisHtml(a, canSeek) {
+    if (!a) return '';
+    var head = '<div class="p-card-head"><h2 class="p-label">Analysis (observations, not a mark)</h2></div>';
+    var note = '<p class="p-meta i-pad">' + esc(a.notice || 'Suggestions for you. Nothing here is a mark.') + '</p>';
+    if (a.status === 'skipped') return '<section class="p-card is-flush">' + head + '<p class="p-body i-pad">Not analysed. ' + esc(a.reason || '') + '</p></section>';
+    if (a.status !== 'done') return '<section class="p-card is-flush">' + head
+      + '<p class="p-body i-pad">' + esc(a.status === 'failed' ? 'The analysis could not be finished for this recording.' : 'Waiting for the analysis. It usually arrives within a few minutes of the hand-in.') + '</p></section>';
+    if (a.held) return '<section class="p-card is-flush">' + head
+      + '<p class="p-body i-pad">Nothing to show here: something said in the recording was passed to the safeguarding officer, and no observations were kept.</p></section>';
+    var obs = a.observations || [];
+    /* The worker's "where" already names the time range (and the bars, when it
+       could count them); the start/end seconds are what a seek needs. */
+    var at = function (o) {
+      if (o.where) return o.where;
+      return o.start_s == null ? '' : mmss(o.start_s) + (o.end_s != null ? '–' + mmss(o.end_s) : '');
+    };
+    var rows = obs.length ? obs.map(function (o) {
+      var when = at(o);
+      var inner = '<span class="p-row-main"><span class="p-title">' + esc(o.observation) + '</span>'
+        + (o.suggestion ? '<span class="p-caption">Try: ' + esc(o.suggestion) + '</span>' : '')
+        + (when ? '<span class="p-caption p-num">' + esc(when) + '</span>' : '') + '</span>';
+      return canSeek && o.start_s != null
+        ? '<button type="button" class="p-row" data-va-seek="' + esc(o.start_s) + '">' + inner + '<span class="p-sr"> — play from here</span></button>'
+        : '<div class="p-row">' + inner + '</div>';
+    }).join('') : '<p class="p-body i-pad">Nothing stood out in the measurements.</p>';
+    var tools = a.tools || {};
+    var tl = Object.keys(tools).slice(0, 8).map(function (k) { return k + ' ' + tools[k]; }).join(' · ');
+    return '<section class="p-card is-flush" aria-labelledby="vaHead">' + head.replace('<h2 class="p-label">', '<h2 class="p-label" id="vaHead">')
+      + note + '<div class="p-rows">' + rows + '</div>'
+      + (tl ? '<p class="p-caption i-pad">Made with ' + esc(tl) + '</p>' : '') + '</section>';
   }
 
   /* Every criterion on the sheet is markable here, one card at a time, in the
@@ -2124,6 +2166,22 @@
       write(t.closest('#allPresent'),
         API.request('instructor/session-checkin-all', { method: 'POST', body: { session_id: S.sessionId } }),
         function () { renderRegister(S.sessionId); }, 'Everyone marked present.');
+      return;
+    }
+
+    /* The player: sound only (see renderGrade). */
+    var gp = t.closest && t.closest('#gradePlay');
+    if (gp) {
+      var ga = document.getElementById('gradeAudio');
+      if (!ga) { toast('The recording is withheld for this criterion.'); return; }
+      if (ga.paused) { ga.play().catch(function () { toast('The recording would not play.', 'bad'); }); gp.setAttribute('aria-label', 'Pause the performance'); }
+      else { ga.pause(); gp.setAttribute('aria-label', 'Play the performance'); }
+      return;
+    }
+    var vs = t.closest && t.closest('[data-va-seek]');
+    if (vs) {
+      var va = document.getElementById('gradeAudio');
+      if (va) { va.currentTime = Number(vs.dataset.vaSeek) || 0; va.play().catch(function () { toast('The recording would not play.', 'bad'); }); }
       return;
     }
 

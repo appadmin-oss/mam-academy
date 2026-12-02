@@ -1078,11 +1078,17 @@ function mam_lms_submit(int $assignmentId, int $studentId, string $artifactUrl, 
     // without its equivalent and the result was an upload that succeeded and
     // was then rejected on the way into the database (see CLAUDE.md gotcha #5):
     // a take would store perfectly and then vanish here.
+    // A third shape since v120: the student's OWN uploaded recording
+    // (/api/media/object?id=N, media-store.php), which is then attached to the
+    // student so their teachers can open it through the gated read.
+    $ownRec = function_exists('mam_media_own_recording') ? mam_media_own_recording($artifactUrl, $studentId) : null;
     if ($artifactUrl !== ''
         && !preg_match('#^https?://#i', $artifactUrl)
-        && !(function_exists('mam_take_is_own_url') && mam_take_is_own_url($artifactUrl))) {
+        && !(function_exists('mam_take_is_own_url') && mam_take_is_own_url($artifactUrl))
+        && !$ownRec) {
         throw new RuntimeException('invalid_url');
     }
+    if ($ownRec && empty($ownRec['scope_type'])) mam_media_attach((int) $ownRec['id'], $studentId, 'student', $studentId);
     $kind = (string)($opts['artifact_kind'] ?? 'link');
     if (!in_array($kind, ['link', 'audio', 'video', 'pdf', 'image'], true)) $kind = 'link';
     $id = mam_db_insert('submissions', [

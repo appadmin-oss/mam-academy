@@ -1404,6 +1404,48 @@ Two conventions these established:
 - `Permissions-Policy` allows camera/mic/screen for `https://8x8.vc` only — a bare
   `camera=()` silently kills the class call's camera.
 
+## Video analysis (observations, never a score) — schema v120, `docs/video-analysis.md`
+
+`api/modules/learning/lib/video-analysis.php`, a Python worker in `workers/video-analysis/` that
+runs OUTSIDE the shared host (Oracle Cloud Always Free ARM VM by default) and PULLS jobs over
+signed HTTPS (`api/routes/worker/video.php`). The rules, each pinned by `test_video_analysis.php`:
+
+- **Analysis only.** `video_analysis_jobs` has no score/mark/band/grade/rating column (the test
+  reads the schema); `mam_va_result()` refuses a whole result carrying any score-like key at any
+  depth (`mam_va_score_like_path()`, mirrored in the worker's `schema.py`); the module writes only
+  its own tables, and `marking.php` never reads it. The teacher's panel says "Suggestions for
+  you. Nothing here is a mark." from the server.
+- **Gates, in one function** (`mam_va_refusal()`, used at queue AND claim): `video_analysis_enabled`
+  (off by default), a worker secret of 32+ chars, media consent a recorded yes
+  (`mam_consent_allows`), and for a child (unknown age counts as a child) the worker host's DPA on
+  file (`dp_processors.dpa_signed_on`). Otherwise the job is `skipped` with the reason and nothing
+  leaves. Consent withdrawn after queueing → `consent_withdrawn` at the claim. Groq transcription
+  only when chosen AND its DPA is on file; local whisper.cpp is the default.
+- **Signed worker API:** HMAC over `ts\nnonce\naction\nsha256(body)`, five-minute window, each
+  nonce once (`video_analysis_nonces`). The claim is compare-and-set on the status (and on the
+  lease for a dead worker's job); a test makes a second worker win between read and write
+  (`$GLOBALS['__mam_va_between']`). A fetch link lasts ten minutes: a presigned R2 GET, or
+  `/api/worker/video/fetch` with a token bound to job + worker, valid only while it holds the job.
+- **The worker is told nothing about the child** but the recording. It deletes the file once the
+  audio is extracted. The small local model may only REWORD rule-made observations (same count,
+  the rules' times) — it cannot add a fact.
+- **Safeguarding:** a transcript is screened (`mam_lesson_safeguarding_hit`), then dropped — never
+  stored. A hit goes to the officer (`mam_sg_auto(..., 'analysis', ...)`) and the job keeps NO
+  observation text.
+- **Audio-only marking still holds:** the panel carries times, not the recording; the grade
+  screen's player is an `<audio>` element (sound, no picture), present only when the server sent
+  the artifact.
+- **Register:** processors `cloudflare_r2`, `oracle_cloud`, `google_cloud`, `groq` (live when
+  configured, `gap` without a DPA); ROPA purpose `video_analysis`; retention `video_analysis`
+  (365 days, delete — a leaf table). Settings live in their own block (`MAM_SETTINGS_OWN_BLOCK`,
+  `video_analysis_save` / `video_analysis_secret`, `settings` cap); the secret is shown ONCE to the
+  admin who made it and never sent to a page otherwise.
+- Students may now hand in their OWN uploaded recording (`/api/media/object?id=N`,
+  `mam_media_own_recording()`), attached to the student so teachers read it through the gated
+  link; the phone measures it first (`assets/js/video-preanalysis.js`, CI runs its self-test).
+- ⚠️ The model is **Qwen2.5-1.5B-Instruct (Apache-2.0)**, not Qwen2.5-3B: the 3B's licence is the
+  Qwen Research Licence, which restricts commercial use. `workers/video-analysis/LICENSES.md`.
+
 ## Lessons — the syllabus as something a student works through (HANDOFF §4z — ported from NGG)
 
 `api/modules/learning/lib/lessons.php`, schema v97. NGG's curriculum (units, questions, per-member

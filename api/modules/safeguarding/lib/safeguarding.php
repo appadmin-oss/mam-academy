@@ -72,7 +72,7 @@ function mam_sg_raise(?int $by, array $in, string $source = 'person'): int {
     $body = trim((string) ($in['body'] ?? ''));
     if ($source === 'person' && mb_strlen($body) < 10) throw new InvalidArgumentException('Say a little about what happened, so the officer knows where to start.');
     $urg = ($in['urgency'] ?? '') === 'urgent' ? 'urgent' : 'normal';
-    $ref = in_array($in['ref_type'] ?? '', ['post', 'comment', 'session', 'thread', 'lesson', 'user', 'incident', 'ticket', 'collection'], true) ? (string) $in['ref_type'] : null;
+    $ref = in_array($in['ref_type'] ?? '', ['post', 'comment', 'session', 'thread', 'lesson', 'user', 'incident', 'ticket', 'collection', 'analysis'], true) ? (string) $in['ref_type'] : null;
     $about = (int) ($in['about_id'] ?? 0);
     if ($about > 0 && !mam_db_row('SELECT 1 FROM users WHERE id = ?', [$about])) $about = 0;
     $id = (int) mam_db_insert('safeguarding_concerns', [
