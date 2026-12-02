@@ -398,10 +398,14 @@ function mam_progress_report_data(int $studentId): array {
  * Save lesson notes for a class session. Instructor-only — cohort membership
  * enforced by the caller.
  */
-function mam_lesson_record_save(int $sessionId, string $lessonNotes, string $topics, string $learningOutcomes): void {
-    mam_db_update('class_sessions', [
+function mam_lesson_record_save(int $sessionId, string $lessonNotes, string $topics, string $learningOutcomes, ?string $practiceSet = null): void {
+    $row = [
         'lesson_notes'      => mb_substr(trim($lessonNotes), 0, 8000) ?: null,
         'topics'            => mb_substr(trim($topics), 0, 2000) ?: null,
         'learning_outcomes' => mb_substr(trim($learningOutcomes), 0, 2000) ?: null,
-    ], ['id' => $sessionId]);
+    ];
+    // v122: what the class was set to practise — the post-class note's second half,
+    // and what a family's class summary shows (live-record.php). Null leaves it as it was.
+    if ($practiceSet !== null) $row['practice_set'] = mb_substr(trim($practiceSet), 0, 2000) ?: null;
+    mam_db_update('class_sessions', $row, ['id' => $sessionId]);
 }

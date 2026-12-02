@@ -2029,6 +2029,11 @@
 [data-portal="v2"] .lv-main { max-width: 1200px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; min-height: 100vh; }
 [data-portal="v2"] .lv-head { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
 [data-portal="v2"] .lv-meet { width: 100%; height: min(78vh, 760px); min-height: 420px; border-radius: var(--radius-card); overflow: hidden; background: var(--inset); }
+/* The teacher's side panel (lobby, hands, mute everyone) beside the call on a desktop, below it on a phone. */
+[data-portal="v2"] .lv-grid { display: grid; grid-template-columns: 1fr; gap: var(--sp-4, 16px); }
+@media (min-width: 1025px) { [data-portal="v2"] .lv-grid:has(.lv-panel) { grid-template-columns: minmax(0, 1fr) 300px; } }
+[data-portal="v2"] .lv-panel .p-row { gap: var(--sp-2, 8px); }
+[data-portal="v2"] .lv-hands { margin: var(--sp-1, 4px) 0 0; padding-left: var(--sp-5, 20px); }
 
 /* ── Growth (portal-growth.js) ── */
 [data-portal="v2"] .gr-weeks { display: flex; flex-direction: column; gap: 10px; }

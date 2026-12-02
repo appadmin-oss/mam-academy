@@ -13,11 +13,12 @@ declare(strict_types=1);
 
 return [
     'name'    => 'live',
-    'depends' => ['academics', 'comms', 'identity', 'kernel', 'learning', 'safeguarding'],
+    'depends' => ['academics', 'comms', 'community', 'identity', 'kernel', 'learning', 'safeguarding'],
     'libs'    => [
         'meetings',
         'meeting-links',
         'live-classes',
+        'live-record',
         'attendance',
         'checkin',
     ],

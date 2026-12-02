@@ -70,17 +70,22 @@ function mam_live_provider(array $sess): string {
  * recording is off for everybody unless the academy turns it on — recording
  * children needs a consent and a retention period first.
  */
-function mam_live_jwt(array $cfg, string $room, array $who, bool $moderator, int $now, int $ttl = 4 * 3600, ?int $nbf = null, ?int $exp = null): string {
+function mam_live_jwt(array $cfg, string $room, array $who, bool $moderator, int $now, int $ttl = 4 * 3600, ?int $nbf = null, ?int $exp = null,
+                      bool $recording = false, bool $transcription = false): string {
     $head = ['alg' => 'RS256', 'kid' => $cfg['kid'], 'typ' => 'JWT'];
-    $rec = $moderator && (int) mam_setting_num('live_recording_enabled', 0) === 1;
+    // The CALLER decides (mam_live_capture_ok: the academy's switch AND every enrolled
+    // child's media consent). This used to read the switch alone, so turning recording
+    // on recorded children whose families had said no.
+    $rec = $moderator && $recording;
+    $trans = $moderator && $transcription;
     $body = ['aud' => 'jitsi', 'iss' => 'chat', 'sub' => $cfg['app_id'], 'room' => $room,
              // nbf/exp from the session's own window when given: a token cannot open the room outside its class.
              'iat' => $now, 'nbf' => $nbf ?? ($now - 30), 'exp' => $exp ?? ($now + $ttl),
              'context' => ['user' => ['id' => 'u' . (int) $who['id'], 'name' => (string) $who['name'],
                                       'avatar' => preg_match('~^https://~', (string) ($who['avatar_url'] ?? '')) ? (string) $who['avatar_url'] : '',
                                       'moderator' => $moderator ? 'true' : 'false'],
-                           'features' => ['livestreaming' => 'false', 'recording' => $rec ? 'true' : 'false',
-                                          'transcription' => 'false', 'outbound-call' => 'false', 'sip-outbound-call' => 'false']]];
+                           'features' => ['livestreaming' => 'false', 'recording' => $rec ? 'true' : 'false', 'lobby' => $moderator ? 'true' : 'false',
+                                          'transcription' => $trans ? 'true' : 'false', 'outbound-call' => 'false', 'sip-outbound-call' => 'false']]];
     $input = mam_b64url_encode(json_encode($head)) . '.' . mam_b64url_encode(json_encode($body, JSON_UNESCAPED_SLASHES));
     $key = openssl_pkey_get_private($cfg['private_key']);
     if ($key === false || !openssl_sign($input, $sig, $key, OPENSSL_ALGO_SHA256)) throw new RuntimeException('jaas_key_invalid');
@@ -118,43 +123,70 @@ function mam_live_window(array $sess): array {
  * Everything the class page needs to put this person in the call — or a
  * sentence saying why not. Throws RuntimeException(code).
  */
-function mam_live_join(int $sid, array $user, ?int $now = null): array {
+function mam_live_join(int $sid, array $user, ?int $now = null, bool $observe = false): array {
     $now ??= time();
     $sess = mam_live_session($sid);
     if (!$sess) throw new RuntimeException('not_found');
     $role = mam_live_role($sess, $user);
+    /* A VISIBLE observer (live-record.php): an admin or the safeguarding officer
+       joins under their own name marked "(Observer)", camera and microphone off,
+       not a moderator, and the joining is on the class's timeline. */
+    if ($observe) {
+        if (!mam_user_has_role($user, 'admin') && !(function_exists('mam_live_is_dso') && mam_live_is_dso($user))) throw new RuntimeException('not_yours');
+        $role = 'observer';
+    }
     if (!$role) throw new RuntimeException('not_yours');
     if (in_array((string) $sess['status'], ['cancelled', 'canceled'], true)) throw new RuntimeException('cancelled');
     [$open, $close, $start, $len] = mam_live_window($sess);
     $staff = $role !== 'student';
-    if (!$staff && $now < $open) throw new RuntimeException('not_open_yet');
+    $mod = in_array($role, ['teacher', 'admin'], true);   // an observer is staff, never a moderator
+    if (!$staff && $now < $open) { $GLOBALS['mam_live_opens_at'] = $open; throw new RuntimeException('not_open_yet'); }
     if ($now > $close) throw new RuntimeException('over');
     $provider = mam_live_provider($sess);
     $minors = function_exists('mam_vetting_cohort_has_minor') && $sess['cohort_id'] ? mam_vetting_cohort_has_minor((int) $sess['cohort_id']) : true;
     $room = mam_meeting_jitsi_room($sid);
+    $name = (string) $user['name'] . ($role === 'observer' ? ' (Observer)' : '');
+    $rec = $mod && function_exists('mam_live_capture_ok') && mam_live_capture_ok($sess, 'recording');
+    $trans = $mod && function_exists('mam_live_capture_ok') && mam_live_capture_ok($sess, 'transcription');
+    $chat = function_exists('mam_live_chat_on') ? mam_live_chat_on($sess) : !$minors;
     $out = ['session_id' => $sid, 'title' => (string) ($sess['title'] ?: 'Class'), 'provider' => $provider, 'role' => $role,
-            'moderator' => $staff, 'starts_at' => gmdate('c', $start), 'minutes' => $len, 'minors' => $minors,
-            'beat_sec' => MAM_LIVE_BEAT_SEC, 'name' => (string) $user['name']];
+            'moderator' => $mod, 'starts_at' => gmdate('c', $start), 'minutes' => $len, 'minors' => $minors,
+            'beat_sec' => MAM_LIVE_BEAT_SEC, 'name' => $name, 'chat' => $chat, 'recording_allowed' => $rec,
+            'ends_at' => gmdate('c', $start + $len * 60)];
     if ($provider === 'jaas') {
         $cfg = mam_live_cfg();
         $out += ['domain' => '8x8.vc', 'room' => $cfg['app_id'] . '/' . $room,
                  'script' => 'https://8x8.vc/' . rawurlencode($cfg['app_id']) . '/external_api.js',
                  // Valid from the check-in window opening to the end + grace, for this person only.
-                 'jwt' => mam_live_jwt($cfg, $room, $user, $staff, $now, 0,
-                     $start - max(MAM_LIVE_OPEN_BEFORE_MIN, (int) mam_setting_num('checkin_open_before_min', 30)) * 60, $close),
+                 'jwt' => mam_live_jwt($cfg, $room, ['name' => $name] + $user, $mod, $now, 0,
+                     $start - max(MAM_LIVE_OPEN_BEFORE_MIN, (int) mam_setting_num('checkin_open_before_min', 30)) * 60, $close, $rec, $trans),
                  // Students arrive in the lobby when a child is in the class; a teacher lets them in.
                  'lobby' => $minors,
                  'config' => ['prejoinConfig' => ['enabled' => true], 'disablePrivateChat' => true, 'disableDeepLinking' => true,
-                              'startWithAudioMuted' => !$staff, 'startWithVideoMuted' => false,
-                              'remoteVideoMenu' => ['disableKick' => !$staff, 'disableGrantModerator' => true],
-                              'disableRemoteMute' => !$staff, 'fileRecordingsEnabled' => false, 'liveStreamingEnabled' => false]];
+                              'startWithAudioMuted' => !$mod, 'startWithVideoMuted' => $role === 'observer',
+                              'remoteVideoMenu' => ['disableKick' => !$mod, 'disableGrantModerator' => true, 'disablePrivateChat' => 'all'],
+                              'disableRemoteMute' => !$mod, 'fileRecordingsEnabled' => $rec, 'liveStreamingEnabled' => false,
+                              'transcription' => ['enabled' => $trans],
+                              'whiteboard' => ['enabled' => true], 'breakoutRooms' => ['hideAddRoomButton' => !$mod],
+                              // Screen sharing is staff-only unless the academy allows students; chat follows mam_live_chat_on().
+                              'toolbarButtons' => mam_live_toolbar($mod, $role === 'student' && (string) mam_setting_or_default('live_screenshare_students', '0') === '1', $chat)]];
     } elseif (in_array($provider, ['meet', 'zoom'], true) && !empty($sess['meeting_link'])) {
         $out['link'] = (string) $sess['meeting_link'];
     } else {
         throw new RuntimeException('live_not_set_up');
     }
-    mam_live_event($sid, (int) $user['id'], 'opened', $now, 'page', 'open:' . $sid . ':' . (int) $user['id'] . ':' . gmdate('YmdHi', $now));
+    mam_live_event($sid, (int) $user['id'], $role === 'observer' ? 'observer' : 'opened', $now, 'page',
+        ($role === 'observer' ? 'obs:' : 'open:') . $sid . ':' . (int) $user['id'] . ':' . gmdate('YmdHi', $now));
     return $out;
+}
+
+/** The call's toolbar for one person. Never a private-chat button; screen share and chat only where allowed. */
+function mam_live_toolbar(bool $moderator, bool $studentShare, bool $chat): array {
+    $b = ['microphone', 'camera', 'raisehand', 'tileview', 'fullscreen', 'settings', 'hangup', 'select-background', 'whiteboard'];
+    if ($chat) $b[] = 'chat';
+    if ($moderator || $studentShare) $b[] = 'desktop';
+    if ($moderator) array_push($b, 'participants-pane', 'mute-everyone', 'security', 'recording', 'polls', 'stats');
+    return $b;
 }
 
 /* ─── Events ─────────────────────────────────────────────────────────────── */
@@ -302,6 +334,10 @@ function mam_live_reconcile(int $sid): array {
     $minors = $sess['cohort_id'] && function_exists('mam_vetting_cohort_has_minor') ? mam_vetting_cohort_has_minor((int) $sess['cohort_id']) : true;
     $students = count(array_filter($rows, static fn($r) => $r['role'] === 'student'));
     mam_audit('live_reconciled', 'class_session', $sid, ['students' => $students, 'adults' => $adults]);
+    // The class record's summary (live-record.php) — best effort: a register must never fail on it.
+    if (function_exists('mam_live_summarise')) {
+        try { mam_live_summarise($sid); } catch (\Throwable $e) { mam_log('warn', 'live_summary_failed', ['session' => $sid, 'err' => $e->getMessage()]); }
+    }
     return ['rows' => $rows, 'adults' => $adults, 'students' => $students,
             'single_adult' => $minors && $students > 0 && $adults < 2,
             'note' => $minors && $students > 0 && $adults < 2
@@ -318,6 +354,24 @@ function mam_live_sweep(int $lookbackHours = 24): int {
         [, $close] = mam_live_window($s);
         if (time() < $close) continue;
         try { mam_live_reconcile((int) $r['session_id']); $n++; } catch (Throwable $e) { mam_log('error', 'live_sweep_failed', ['session' => (int) $r['session_id'], 'err' => $e->getMessage()]); }
+    }
+    /* A class nobody joined has no events, so the loop above never sees it — and
+       "the teacher never joined" is the most important fact a summary can hold.
+       Online classes (by the session's mode, else the cohort's) that finished in
+       the window and have no summary yet are summarised too. */
+    if (function_exists('mam_live_summarise')) {
+        $fromLagos = function_exists('mam_session_wall') ? mam_session_wall(time() - $lookbackHours * 3600) : $from;
+        $nowLagos = function_exists('mam_session_now') ? mam_session_now() : gmdate('Y-m-d H:i:s');
+        foreach (mam_db_all("SELECT cs.id, cs.scheduled_at, cs.duration_min FROM class_sessions cs LEFT JOIN cohorts co ON co.id = cs.cohort_id
+                              WHERE cs.scheduled_at >= ? AND cs.scheduled_at <= ? AND cs.status NOT IN ('cancelled','canceled')
+                                AND (cs.mode IN ('online','hybrid') OR cs.meeting_provider IN ('jaas','jitsi'))
+                                AND NOT EXISTS (SELECT 1 FROM live_class_summaries ls WHERE ls.session_id = cs.id)
+                              LIMIT 200", [$fromLagos, $nowLagos]) as $c) {
+            $s = mam_live_session((int) $c['id']);
+            [, $close] = mam_live_window($s);
+            if (time() < $close) continue;
+            try { mam_live_summarise((int) $c['id']); $n++; } catch (Throwable $e) { mam_log('error', 'live_summary_sweep_failed', ['session' => (int) $c['id'], 'err' => $e->getMessage()]); }
+        }
     }
     return $n;
 }

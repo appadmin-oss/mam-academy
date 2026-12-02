@@ -28,7 +28,8 @@ mam_lesson_record_save(
     $sessionId,
     (string)($in['lesson_notes'] ?? ''),
     (string)($in['topics'] ?? ''),
-    (string)($in['learning_outcomes'] ?? '')
+    (string)($in['learning_outcomes'] ?? ''),
+    array_key_exists('practice_set', $in) ? (string) $in['practice_set'] : null
 );
 mam_audit('lesson_record_save', 'class_session', $sessionId, ['by' => (int)$u['id']]);
 mam_ok(['saved' => true]);

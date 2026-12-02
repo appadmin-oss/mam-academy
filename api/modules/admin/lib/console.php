@@ -2168,7 +2168,13 @@ function mam_console_attendance(array $q = []): array {
         if ((int) $s['marks'] === 0 && (mam_session_ts((string) $s['scheduled_at']) ?? false) < time() - 3600) $late++;
     }
 
-    return ['day' => $day, 'sessions' => $sessions, 'absent' => $absent,
+    // Online classes (live-record.php): the last 30 days' classes with an exception, filterable by one.
+    $liveOnly = (string) ($q['live'] ?? '');
+    if (!array_key_exists($liveOnly, MAM_LIVE_FLAG_WORDS)) $liveOnly = '';
+    $live = mam_console_try('att.live', fn() => mam_live_exceptions($liveOnly, 30), ['rows' => [], 'counts' => [], 'days' => 30]);
+    $live['only'] = $liveOnly;
+
+    return ['day' => $day, 'sessions' => $sessions, 'absent' => $absent, 'live' => $live,
         'marked' => $marked, 'total' => count($sessions), 'present' => $present,
         'enrolled' => $enrolled, 'late' => $late,
         // The check-in boundaries for the next session today. mam_checkin_window()

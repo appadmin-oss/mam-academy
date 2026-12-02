@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 121;
+const MAM_SCHEMA_TARGET = 122;
 
 /**
  * Open (and cache) the PDO connection.
@@ -5001,6 +5001,74 @@ function mam_db_migrate(PDO $db): void {
             CREATE INDEX IF NOT EXISTS idx_smention_user ON space_mentions(user_id, id);
             CREATE INDEX IF NOT EXISTS idx_smention_post ON space_mentions(post_id);
 
+            PRAGMA foreign_keys=ON;
+        ",
+        /* v122 — the live class record (live/lib/live-record.php). live_events
+           widens to what happens IN a class (hands, screen shares, recording,
+           moderator actions, the lobby, quality drops, an observer joining,
+           chat) — a leaf table, so the rebuild is safe with foreign keys off.
+           live_chat holds public chat as screened; live_class_summaries is the
+           accountability record per class. FACTS only: there is no score of a
+           child, of a teacher, or of a class anywhere in it. practice_set is
+           the post-class note's second half (what was set to practise). */
+        122 => "/* @no-tx */
+            PRAGMA foreign_keys=OFF;
+            CREATE TABLE live_events_new (
+              id         INTEGER PRIMARY KEY AUTOINCREMENT,
+              session_id INTEGER NOT NULL REFERENCES class_sessions(id) ON DELETE CASCADE,
+              user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              kind       TEXT NOT NULL,
+              at         TEXT NOT NULL,
+              source     TEXT NOT NULL,
+              idem       TEXT NOT NULL UNIQUE,
+              raw        TEXT,
+              CHECK(kind IN ('opened','joined','left','beat','hand_up','hand_down','share_on','share_off','rec_on','rec_off','mute_all','removed','knock','admitted','denied','lobby_on','lobby_off','breakout','quality','observer','chat')),
+              CHECK(source IN ('page','beat','webhook','api'))
+            );
+            INSERT INTO live_events_new (id, session_id, user_id, kind, at, source, idem, raw)
+              SELECT id, session_id, user_id, kind, at, source, idem, raw FROM live_events;
+            DROP TABLE live_events;
+            ALTER TABLE live_events_new RENAME TO live_events;
+            CREATE INDEX IF NOT EXISTS idx_live_session ON live_events(session_id, user_id, at);
+            CREATE INDEX IF NOT EXISTS idx_live_kind ON live_events(session_id, kind, at);
+
+            CREATE TABLE IF NOT EXISTS live_chat (
+              id          INTEGER PRIMARY KEY AUTOINCREMENT,
+              session_id  INTEGER NOT NULL REFERENCES class_sessions(id) ON DELETE CASCADE,
+              user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              body        TEXT NOT NULL,
+              held        TEXT,
+              concern_id  INTEGER,
+              at          TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_live_chat ON live_chat(session_id, at);
+
+            CREATE TABLE IF NOT EXISTS live_class_summaries (
+              session_id         INTEGER PRIMARY KEY REFERENCES class_sessions(id) ON DELETE CASCADE,
+              teacher_id         INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              teacher_first_at   TEXT,
+              teacher_minutes    INTEGER NOT NULL DEFAULT 0,
+              late_start_min     INTEGER NOT NULL DEFAULT 0,
+              early_end_min      INTEGER NOT NULL DEFAULT 0,
+              no_show            INTEGER NOT NULL DEFAULT 0,
+              students_expected  INTEGER NOT NULL DEFAULT 0,
+              students_present   INTEGER NOT NULL DEFAULT 0,
+              adults             INTEGER NOT NULL DEFAULT 0,
+              single_adult       INTEGER NOT NULL DEFAULT 0,
+              hands              INTEGER NOT NULL DEFAULT 0,
+              shares             INTEGER NOT NULL DEFAULT 0,
+              recorded           INTEGER NOT NULL DEFAULT 0,
+              chat_messages      INTEGER NOT NULL DEFAULT 0,
+              chat_held          INTEGER NOT NULL DEFAULT 0,
+              observers          INTEGER NOT NULL DEFAULT 0,
+              quality_drops      INTEGER NOT NULL DEFAULT 0,
+              note_due_at        TEXT,
+              note_written       INTEGER NOT NULL DEFAULT 0,
+              computed_at        TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_live_summary_flags ON live_class_summaries(single_adult, no_show, late_start_min);
+
+            ALTER TABLE class_sessions ADD COLUMN practice_set TEXT;
             PRAGMA foreign_keys=ON;
         ",
     ];

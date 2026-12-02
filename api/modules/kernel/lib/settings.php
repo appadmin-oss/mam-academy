@@ -338,6 +338,13 @@ function mam_settings_schema(): array {
         ['Summer Programme', 'summer_contact_email',       'Contact email shown on /summer for enquiries', '', ''],
         ['Summer Programme', 'main_prog_chooser_name',     'Name for the regular admission on the chooser card (e.g. "Full Year Programmes")', 'Full Year Programmes', ''],
         ['Summer Programme', 'main_prog_chooser_desc',     'Short description for the regular admission chooser card', 'Apply to our year-round music academy. Choose your programme, mode, and level.', ''],
+        // Online classes (live/lib/live-classes.php, live-record.php). Recording and
+        // transcription also need a recorded yes to media consent from EVERY child
+        // enrolled in the class (mam_live_capture_ok) — the switch alone is not enough.
+        ['Online classes', 'live_recording_enabled',      'Allow teachers to record online classes (1=on, 0=off)', 0, ''],
+        ['Online classes', 'live_transcription_enabled',  'Allow live transcription of online classes (1=on, 0=off)', 0, ''],
+        ['Online classes', 'live_chat_minors',            'Public chat in classes with children (1=on, 0=off); private chat is always off', 0, ''],
+        ['Online classes', 'live_screenshare_students',   'Let students share their screen (1=on, 0=off); staff always can', 0, ''],
         // Video analysis (learning/lib/video-analysis.php): observations for a
         // teacher, never a score. Edited in its own Settings block
         // (video_analysis_save); the worker secret is NOT a schema setting and

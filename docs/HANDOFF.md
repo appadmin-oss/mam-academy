@@ -55,6 +55,8 @@ of the `docs/*-audit-*.md` files and comes out of here.
 | **Instructor policy issued on faculty apply** | ✅ **shipped 2026-09-19** — the 12-clause policy is emailed and web-viewable at `/api/policy/FAC-<id>` |
 | **Site chrome rework (header · menu · footer)** | ✅ **shipped 2026-09-20** — `docs/design/2026-09-site-chrome/BUILD-NOTES-chrome.md`; chrome 145px → 101px, measured at nine widths |
 | **Student application rework (same handoff, Part 2)** | ✅ **shipped 2026-09-20** — 12 screens, one question each; `docs/design/2026-09-site-chrome/BUILD-NOTES-apply.md`. One instruction refused (the focus-area merge) — the academy may want to decide it |
+| **Live classes: features and accountability (schema v122)** | ✅ **shipped 2026-12-02** — the class record, accountability flags, screened chat, a visible observer, the family summary, lobby and hands panel, music mode; §4z24. Not built: polls capture, a transcript summary, the post-class note's own deadline job |
+| **Video analysis (schema v120)** | ✅ **shipped 2026-12-02** — observations for teachers, never a score; worker in `workers/video-analysis/`; `docs/video-analysis.md`. Waits on the owner's Oracle account, R2 and the DPAs |
 | **Community + My work (schema v121)** | ✅ **shipped 2026-11-26** — academy spaces, attachments, replies, edits, pins, @mentions, unread, home feed, My work, console Community screen; §4z22 |
 | Scholarship funds/awards, instalments, dunning | not started |
 | TanStack Table v8 | decided, **not implemented** |
@@ -2865,3 +2867,72 @@ and the growth timeline was found carrying the raw rows, notes included; it now 
 Added: Getting started (student + guardian, grouped by who acts), the guardian "Lately" card,
 instructor scheduling defaults from the last session, and change-only motion (`sinceLast()`).
 Per-lesson invoice figures remain undone (needs a line kind that says qty is lessons).
+
+
+## 4z24. 2026-12-02 — live classes: features and accountability (schema v122)
+
+Item 2 of §4z20's NEXT list ("upgrade the features and accountability", "we also need to know
+what goes on in the class"). Built on `afv/community-ux` after video analysis (v120) and the
+community (v121) were merged there. `api/modules/live/lib/live-record.php` (new),
+`live-classes.php`, `api/routes/live/live.php`, `assets/js/live-class.js`, the Attendance
+screen's "Online classes" card. `api/tests/test_live_record.php` (66 assertions; seven of the
+guarantees mutation-checked).
+
+**What it does**
+- **The class record.** `live_events` (rebuilt, a leaf table) now keeps what happens IN a class,
+  reported by the class page from Jitsi's own events: hands, screen shares, recording, the lobby
+  (knock / let in / turned away), mute everyone, removals, breakout rooms, connection drops, an
+  observer joining, chat. Only a moderator's page may report a moderator's action
+  (`MAM_LIVE_PAGE_KINDS`); only allow-listed keys reach the stored detail.
+- **Chat**: off in a class with children unless `live_chat_minors` is on; private chat always off
+  (config, the participant menu and the toolbar). Public chat is screened by `mam_space_screen()`:
+  contact details held, words that read as a child at risk go to the officer (`mam_sg_auto`). The
+  timeline records that a message was written, never its words. ⚠️ Jitsi has already shown the
+  message in the call — screening cannot unsay it; it puts it in front of the officer.
+- **Recording / transcription** need the switch AND a recorded yes to media consent from EVERY
+  enrolled child (`mam_live_capture_ok`). `mam_live_jwt()` used to read the switch alone — turning
+  recording on would have recorded children whose families had said no. Fixed.
+- **A visible observer**: `/portal/live.html?session=N&observe=1` for an admin or the safeguarding
+  officer — named "(Observer)" in the call, camera and mic off, not a moderator, on the timeline.
+  Teachers see that their class was observed. No hidden monitoring.
+- **Summary per class** (`live_class_summaries`, `mam_live_summarise`) — FACTS, no score: teacher's
+  arrival and leaving (late start > 5 min, early end > 10, never joined), students present of
+  expected, adults (one adult alone with children flagged), hands, shares, recorded, chat (held),
+  observers, connection drops, class note written by its deadline (two hours, as the progress
+  reports). The teacher's clock-in is filled from the call (`source = 'live'`) only when they did
+  not clock in themselves; a late start goes through `mam_accountability_charge()` — gated inside,
+  off by default, separate from the student gate. The nightly sweep also summarises online
+  classes nobody joined, so "never joined" is caught.
+- **Two views**: the full record (`?record=1`, `GET /api/live/record`) for admins and the officer,
+  and for the class's teacher without a held message's words; the family-safe summary
+  (`?summary=1`, `GET /api/live/summary`) — that child's own attendance, topics, what the class can
+  now do, and what was set to practise (`class_sessions.practice_set`, new in the lesson record).
+  No other child's name, no chat, not the teacher's private notes.
+- **The call**: before joining, MUSIC MODE (no noise suppression / echo cancellation / gain, stereo
+  Opus) and LOW BANDWIDTH (360p); the teacher's side panel shows who is waiting in the lobby (Let
+  in / Turn away) and raised hands in order, with Mute everyone; screen share is staff-only unless
+  `live_screenshare_students`; whiteboard, polls and breakout rooms are on for the teacher. Not
+  open yet: the page says when it opens (Lagos time) and lets you in by itself. Finished: a link to
+  the class summary.
+- **Console**: Attendance → "Online classes", the last 30 days' exceptions with one filter per flag.
+- **Register**: JaaS (8x8) added as a processor (it carries every call and was missing); ROPA
+  purpose `live_classes`; retention for chat (180 days), the timeline (365) and summaries (730).
+- Found on the way: `live-class.js` looked for `window.P`, which does not exist (the kit is
+  `window.MAM_PORTAL`), so its error messages always fell back to a generic sentence and its times
+  were unformatted. Session times now reach the page as instants.
+
+**Not built (and why)**
+- **Poll answers and a poll timeline**: Jitsi's external API exposes no poll events to the page.
+  Polls are enabled for the teacher; nothing about them is recorded.
+- **A transcript and summary of the class**: transcription is gated and can be switched on, but
+  nothing fetches JaaS's transcript afterwards (it arrives by a JaaS webhook type not yet handled)
+  and no AI summary is written.
+- **A separate deadline job for the class note**: the summary flags "No class note after the
+  deadline" when the sweep or a register recomputes it; nothing fines or reminds for it.
+- **Head-of-department observers**: there is no such role yet; admins and the officer only.
+- MySQL: v122 uses `DROP CONSTRAINT` (MariaDB 10.2+, MySQL 8.0.19+); not run against a server here.
+
+**Owner decisions** (defaults are the safe side): `live_recording_enabled`,
+`live_transcription_enabled`, `live_chat_minors`, `live_screenshare_students` — all off.
+
+**NEXT** (from §4z20): 3. the Recital Hall.

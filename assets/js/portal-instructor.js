@@ -1287,6 +1287,8 @@
         + fld('lrTopics', 'Topics covered', '<input id="lrTopics" name="topics" maxlength="2000" value="' + esc(s.topics || '') + '" placeholder="C major scale, inversions">')
         + fld('lrNotes', 'What was taught and how it went', '<textarea id="lrNotes" name="notes" maxlength="8000">' + esc(s.lesson_notes || '') + '</textarea>')
         + fld('lrOut', 'What the class can now do', '<textarea id="lrOut" name="outcomes" maxlength="2000">' + esc(s.learning_outcomes || '') + '</textarea>')
+        + fld('lrPrac', 'Set to practise', '<textarea id="lrPrac" name="practice" maxlength="2000">' + esc(s.practice_set || '') + '</textarea>',
+              'Families see this and the topics in their class summary. Due within two hours of the class.')
         + errSlot() + '<button type="submit" class="p-action p-outline">Save the record</button></form>';
 
       var rp = d.reports;
@@ -1716,7 +1718,7 @@
     },
     'lesson-record': function (f, btn) {
       write(btn, API.request('instructor/lesson-record', { method: 'POST', body: { session_id: S.sessionView,
-        topics: fval(f, 'topics'), lesson_notes: fval(f, 'notes'), learning_outcomes: fval(f, 'outcomes') } }), null, 'Lesson record saved.');
+        topics: fval(f, 'topics'), lesson_notes: fval(f, 'notes'), learning_outcomes: fval(f, 'outcomes'), practice_set: fval(f, 'practice') } }), null, 'Lesson record saved.');
     },
     'progress': function (f, btn) {
       var answers = {}, missing = null;

@@ -4644,3 +4644,51 @@ CREATE TABLE IF NOT EXISTS space_mentions (
   CONSTRAINT fk_smention_comment FOREIGN KEY (comment_id) REFERENCES space_comments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO schema_version (version) VALUES (121) ON DUPLICATE KEY UPDATE version = version;
+
+-- v122 — the live class record (live/lib/live-record.php). Facts, never a score.
+ALTER TABLE live_events MODIFY kind VARCHAR(20) NOT NULL;
+ALTER TABLE live_events DROP CONSTRAINT chk_live_kind;
+ALTER TABLE live_events DROP CONSTRAINT chk_live_source;
+ALTER TABLE live_events ADD CONSTRAINT chk_live_kind2 CHECK (kind IN ('opened','joined','left','beat','hand_up','hand_down','share_on','share_off','rec_on','rec_off','mute_all','removed','knock','admitted','denied','lobby_on','lobby_off','breakout','quality','observer','chat'));
+ALTER TABLE live_events ADD CONSTRAINT chk_live_source2 CHECK (source IN ('page','beat','webhook','api'));
+ALTER TABLE live_events ADD INDEX idx_live_kind (session_id, kind, at);
+CREATE TABLE IF NOT EXISTS live_chat (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  session_id  INT NOT NULL,
+  user_id     INT NULL,
+  body        TEXT NOT NULL,
+  held        VARCHAR(200) NULL,
+  concern_id  INT NULL,
+  at          DATETIME NOT NULL,
+  KEY idx_live_chat (session_id, at),
+  CONSTRAINT fk_live_chat_session FOREIGN KEY (session_id) REFERENCES class_sessions(id) ON DELETE CASCADE,
+  CONSTRAINT fk_live_chat_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS live_class_summaries (
+  session_id         INT NOT NULL PRIMARY KEY,
+  teacher_id         INT NULL,
+  teacher_first_at   DATETIME NULL,
+  teacher_minutes    INT NOT NULL DEFAULT 0,
+  late_start_min     INT NOT NULL DEFAULT 0,
+  early_end_min      INT NOT NULL DEFAULT 0,
+  no_show            TINYINT NOT NULL DEFAULT 0,
+  students_expected  INT NOT NULL DEFAULT 0,
+  students_present   INT NOT NULL DEFAULT 0,
+  adults             INT NOT NULL DEFAULT 0,
+  single_adult       TINYINT NOT NULL DEFAULT 0,
+  hands              INT NOT NULL DEFAULT 0,
+  shares             INT NOT NULL DEFAULT 0,
+  recorded           TINYINT NOT NULL DEFAULT 0,
+  chat_messages      INT NOT NULL DEFAULT 0,
+  chat_held          INT NOT NULL DEFAULT 0,
+  observers          INT NOT NULL DEFAULT 0,
+  quality_drops      INT NOT NULL DEFAULT 0,
+  note_due_at        DATETIME NULL,
+  note_written       TINYINT NOT NULL DEFAULT 0,
+  computed_at        DATETIME NOT NULL,
+  KEY idx_live_summary_flags (single_adult, no_show, late_start_min),
+  CONSTRAINT fk_live_sum_session FOREIGN KEY (session_id) REFERENCES class_sessions(id) ON DELETE CASCADE,
+  CONSTRAINT fk_live_sum_teacher FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+ALTER TABLE class_sessions ADD COLUMN practice_set TEXT NULL;
+INSERT INTO schema_version (version) VALUES (122) ON DUPLICATE KEY UPDATE version = version;

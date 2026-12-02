@@ -122,4 +122,39 @@ $w = $d['window'] ?? null;
       <?php endif; ?>
     </div>
   <?php ac_card_close('The escalation level is never shown to the learner. A child who knows they are on a list stops turning up.'); ?>
+
+<?php /* Online classes (api/modules/live/lib/live-record.php): the class record's
+         exceptions over the last 30 days. Facts from the call, never a score. */
+  $lv = $d['live'] ?? ['rows' => [], 'counts' => [], 'only' => '', 'days' => 30];
+  $lvAll = array_sum(array_map('intval', (array) ($lv['counts'] ?? []))); ?>
+<?php ac_card_open('Online classes', 'Last ' . (int) ($lv['days'] ?? 30) . ' days · exceptions only', $lvAll ? ac_pill($lvAll . ' to look at', 'warn') : ac_pill('Nothing to look at', 'good')); ?>
+  <div class="ac-cardbody">
+    <nav class="ac-seg" aria-label="Show">
+      <a href="<?= ac_h(ac_url('attendance', [])) ?>"<?= ($lv['only'] ?? '') === '' ? ' aria-current="true"' : '' ?>>All<span class="ac-segn"><?= count($lv['rows'] ?? []) ?></span></a>
+      <?php foreach (['no_show' => 'Never joined', 'late_start' => 'Late start', 'early_end' => 'Early end', 'single_adult' => 'One adult',
+                      'chat_held' => 'Chat held', 'note_missing' => 'No note'] as $k => $w): ?>
+        <a href="<?= ac_h(ac_url('attendance', ['live' => $k])) ?>"<?= ($lv['only'] ?? '') === $k ? ' aria-current="true"' : '' ?>><?= ac_h($w) ?><span class="ac-segn"><?= (int) ($lv['counts'][$k] ?? 0) ?></span></a>
+      <?php endforeach; ?>
+    </nav>
+  </div>
+  <div class="ac-tablewrap">
+    <table class="ac-table">
+      <thead><tr><th>Class</th><th>Teacher</th><th class="ac-num">Students</th><th>What to look at</th><th></th></tr></thead>
+      <tbody>
+        <?php if (!($lv['rows'] ?? [])): ?>
+          <?php ac_table_empty(5, 'No online class in the last 30 days had anything to look at.'); ?>
+        <?php else: foreach ($lv['rows'] as $r): ?>
+          <tr>
+            <td><div class="ac-strong"><?= ac_h((string) ($r['title'] ?: 'Class')) ?></div>
+                <div class="ac-sub"><?= ac_h(mam_console_date((string) $r['scheduled_at'], 'j M Y, H:i')) ?></div></td>
+            <td><?= ac_h((string) ($r['teacher_name'] ?? '') ?: '—') ?></td>
+            <td class="ac-num"><?= (int) $r['students_present'] ?> of <?= (int) $r['students_expected'] ?></td>
+            <td><?php foreach ($r['flags'] as $f): ?><?= ac_pill(MAM_LIVE_FLAG_WORDS[$f], in_array($f, ['no_show', 'single_adult', 'chat_held'], true) ? 'bad' : 'warn') ?> <?php endforeach; ?></td>
+            <td><a class="ac-btn ac-btn--sm" href="/portal/live.html?session=<?= (int) $r['session_id'] ?>&amp;record=1">Class record</a></td>
+          </tr>
+        <?php endforeach; endif; ?>
+      </tbody>
+    </table>
+  </div>
+<?php ac_card_close('From what the call saw: arrivals, leaving, the lobby, hands, shares, chat and the class note. An admin or the safeguarding officer can also watch a class as a named observer (add &amp;observe=1 to the class link) — never hidden.'); ?>
 </div>

@@ -1412,6 +1412,13 @@ Two conventions these established:
 - **Live-class attendance never overwrites a teacher's mark** (`method = 'instructor'`).
 - **The ability estimate learns only from first attempts at machine-marked questions** and
   is never shown to a student.
+- **The live class record (v122, `live-record.php`, HANDOFF §4z24)**: what happens in a call is FACTS,
+  never a score. Only a moderator's page reports a moderator's action; chat is off with children
+  unless `live_chat_minors`, screened, and the timeline never holds its words; recording needs the
+  switch AND every enrolled child's media consent (`mam_live_capture_ok` — the JWT takes it as an
+  argument now); an observer is VISIBLE ("(Observer)", on the timeline); a family's summary
+  carries no other child, no chat, not the teacher's private notes; a teacher's own clock-in is
+  never overwritten by the call's. The live page's kit is `window.MAM_PORTAL`, not `window.P`.
 - `Permissions-Policy` allows camera/mic/screen for `https://8x8.vc` only — a bare
   `camera=()` silently kills the class call's camera.
 

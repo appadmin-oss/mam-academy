@@ -230,6 +230,16 @@ function mam_dp_purposes(): array {
             'recipients' => 'Google Drive, when configured',
             'retention_ref' => 'recordings',
         ],
+        'live_classes' => [
+            'purpose'  => 'Run online classes and keep their record',
+            'basis'    => 'contract',
+            'subjects' => 'Students, teachers and observers in an online class',
+            'data'     => 'Who joined and left and when, hands raised, screen shares, lobby and moderator actions, connection drops, public chat (screened), the teacher\'s post-class note. No score of anyone. Recordings only with every child\'s media consent',
+            'tables'   => ['live_events', 'live_chat', 'live_class_summaries', 'meeting_reconciliation', 'session_attendance', 'instructor_clockins'],
+            'special'  => true,
+            'recipients' => 'JaaS (8x8) carries the call; the class\'s teacher, admins and the safeguarding officer see the record; a family sees only its own child\'s summary',
+            'retention_ref' => 'live_chat',
+        ],
         'video_analysis' => [
             'purpose'  => 'Performance video analysis for teaching feedback',
             'basis'    => 'consent',
@@ -376,6 +386,30 @@ function mam_dp_retention(): array {
             'basis'  => 'Legal obligation — the audit trail is the evidence that everything else here was done properly',
             'action' => 'review',
         ],
+        'live_chat' => [
+            'label'  => 'Online class chat',
+            'table'  => 'live_chat',
+            'date'   => 'at',
+            'days'   => 180,
+            'basis'  => 'Legitimate interest — kept long enough for a concern to surface and be looked into; a held message is also on the safeguarding concern',
+            'action' => 'delete',
+        ],
+        'live_events' => [
+            'label'  => 'Online class timelines',
+            'table'  => 'live_events',
+            'date'   => 'at',
+            'days'   => 365,
+            'basis'  => 'Contract — attendance already lives in session_attendance; the raw timeline supports a query about a class within the year',
+            'action' => 'delete',
+        ],
+        'live_class_summaries' => [
+            'label'  => 'Online class summaries',
+            'table'  => 'live_class_summaries',
+            'date'   => 'computed_at',
+            'days'   => 730,
+            'basis'  => 'Legitimate interest — teaching accountability over two academic years',
+            'action' => 'delete',
+        ],
         'video_analysis' => [
             'label'  => 'Video analysis observations',
             'table'  => 'video_analysis_jobs',
@@ -437,6 +471,12 @@ function mam_dp_processor_registry(): array {
             'name' => 'Cloudflare', 'country' => 'United States',
             'purpose' => 'CDN and DDoS protection; sees request IP addresses',
             'configured' => static fn(): bool => true,   // the site sits behind it by deployment
+        ],
+        // Online classes (live-classes.php). Every call with children runs through it.
+        'jaas' => [
+            'name' => 'JaaS — Jitsi as a Service (8x8)', 'country' => 'United States',
+            'purpose' => 'Carrying online classes (audio, video, chat) and reporting who joined',
+            'configured' => static fn(): bool => function_exists('mam_live_jaas_ready') && mam_live_jaas_ready(),
         ],
         // The storage bucket (media-store.php). Holds every stored file — most of
         // them recordings of children — whenever a bucket is set.
