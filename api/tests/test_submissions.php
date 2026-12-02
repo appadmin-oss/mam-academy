@@ -137,3 +137,23 @@ t_ok(str_contains($SF_ach, "r.outcome = 'pass' AND ce.status = 'completed'"), '"
 
 // Recorded takes reach video analysis: the sweep is scheduled.
 t_ok(str_contains((string) file_get_contents(dirname(__DIR__) . '/tools/run-jobs.php'), 'mam_va_enqueue_sweep()'), 'the nightly job queues hand-ins the browser did not (it was never called)');
+
+// Timed notes on a VIDEO hand-in reach the student; lateness is a Lagos-day fact.
+$SF_va = (int) mam_db_insert('assignments', ['student_id' => $SF_k, 'author_id' => $SF_t, 'title' => 'Video study', 'status' => 'open', 'due_on' => '2026-03-10']);
+$SF_vs = mam_lms_submit($SF_va, $SF_k, 'https://example.org/take.mp4', ['artifact_kind' => 'video']);
+mam_db_insert('submission_markers', ['submission_id' => $SF_vs, 'author_id' => $SF_t, 'at_seconds' => 42, 'comment' => 'Wrist drops here.']);
+// 23:30 UTC on the due day is 00:30 the NEXT day in Lagos — late.
+mam_db_update('submissions', ['submitted_at' => '2026-03-10 23:30:00'], ['id' => $SF_vs]);
+$SF_row = null;
+foreach ((mam_sportal_work($SF_k)['assignments'] ?? []) as $r) if ((int) $r['id'] === $SF_va) $SF_row = $r;
+t_eq(array_column($SF_row['submission']['markers'] ?? [], 'note'), ['Wrist drops here.'], 'a teacher\'s timed note on a VIDEO hand-in reaches the student (audio only, before)');
+t_ok(($SF_row['submission']['late'] ?? null) === true, 'handed in after the due day IN LAGOS reads as late (23:30 UTC is tomorrow there)');
+mam_db_update('submissions', ['submitted_at' => '2026-03-10 22:30:00'], ['id' => $SF_vs]);
+foreach ((mam_sportal_work($SF_k)['assignments'] ?? []) as $r) if ((int) $r['id'] === $SF_va) $SF_row = $r;
+t_ok(($SF_row['submission']['late'] ?? null) === false, '23:30 Lagos on the due day is on time');
+t_eq(mam_sportal_handed_day(null), null, 'an unreadable hand-in time is no claim of lateness');
+
+// The old instructor list: a class's other teachers may see the hand-ins of students they teach — and only those.
+$SF_route2 = (string) file_get_contents(dirname(__DIR__) . '/routes/instructor/submissions.php');
+t_ok(str_contains($SF_route2, 'mam_iportal_may_mark') && !preg_match("/author_id'\\] !== \\(int\\)\\\$u\\['id'\\]\\) mam_fail/", $SF_route2),
+    'GET /api/instructor/submissions asks the marking rule, not "did you write it" (it refused a class\'s lead)');

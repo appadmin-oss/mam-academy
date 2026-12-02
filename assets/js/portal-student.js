@@ -1605,15 +1605,20 @@
     if (s) {
       var aud = 'aud-' + x.id;
       h += '<div class="s-sub"><div class="p-label">What you handed in</div>'
-        + '<p class="p-body">' + esc(s.status_words + (s.submitted_at ? ' · ' + fmtDay(s.submitted_at) : '')) + '</p>'
+        + '<p class="p-body">' + esc(s.status_words + (s.submitted_at ? ' · ' + fmtDay(s.submitted_at) : '') + (s.late ? ' · after the due date' : '')) + '</p>'
         + (s.link ? (s.kind === 'audio' && isAudioFile(s.link)
             ? '<audio class="s-audio" id="' + aud + '" controls preload="none" src="' + esc(s.link) + '"></audio>'
             : '<p><a class="p-link" href="' + esc(s.link) + '" target="_blank" rel="noopener">Open what you sent <span class="p-sr">(opens in a new tab)</span></a></p>') : '')
         + (s.feedback ? '<div class="s-fb"><div class="p-label">' + esc(s.feedback_by ? s.feedback_by + ' said' : 'Your teacher said') + '</div>'
             + '<p class="p-body">' + esc(s.feedback) + '</p></div>' : '')
         + ((s.markers || []).length ? '<ul class="s-marks" aria-label="Your teacher’s notes on the recording">' + s.markers.map(function (m) {
-            return '<li><button type="button" class="p-ghost s-seek" data-seek="' + esc(m.at) + '" data-audio="' + aud + '">'
-              + '<span class="p-num">' + esc(clockOf(m.at)) + '</span><span class="p-sr"> — play from here</span></button>'
+            /* A seek button only where there is a player on this page to seek;
+               on a video the time is stated and the note still reaches them. */
+            var playable = s.kind === 'audio' && s.link && isAudioFile(s.link);
+            return '<li>' + (playable
+                ? '<button type="button" class="p-ghost s-seek" data-seek="' + esc(m.at) + '" data-audio="' + aud + '">'
+                  + '<span class="p-num">' + esc(clockOf(m.at)) + '</span><span class="p-sr"> — play from here</span></button>'
+                : '<span class="p-num">' + esc(clockOf(m.at)) + '</span>')
               + '<span>' + esc(m.note) + '</span></li>';
           }).join('') + '</ul>' : '')
         + '</div>';

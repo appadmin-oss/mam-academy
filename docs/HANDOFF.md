@@ -3104,5 +3104,16 @@ the comment and a "Work accepted" win.
    fixed; the screen label is the owner's wording call).
 Also noted, not fixed: mastery ignores the v97 Learn syllabus (`module_progress`, exams); a
 course-scoped termly report uses all-course mastery; "avg_mastery" in analytics means three
-different things, none of them the mastery score; markers on VIDEO hand-ins never reach the student;
-lateness is not recorded.
+different things, none of them the mastery score.
+
+**Fixed afterwards (2026-12-03, second pass):**
+- A teacher's timed notes on a **video** hand-in reach the student (the work screen loaded them
+  for audio only). The student's page states the time beside the note; a "play from here" button
+  appears only where there is an audio player on the page to seek.
+- **Lateness** is stated, as a fact beside the work and never a mark or a charge: `late` is true
+  when the hand-in's **Lagos** day (`mam_sportal_handed_day()`, from the UTC default the schema
+  stores) is after `due_on`. 23:30 UTC on the due day is the next day in Lagos — late.
+- The old `GET /api/instructor/submissions` refused everyone but the teacher who SET the work, so
+  a class's lead could not see what its assistant set. It now asks `mam_iportal_may_mark()` per
+  submission, and a non-author sees only the students they teach on it.
+Tests: `test_submissions.php` (both behaviour tests fail with the fix reverted).

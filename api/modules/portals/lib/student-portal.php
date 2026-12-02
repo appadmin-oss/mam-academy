@@ -775,6 +775,14 @@ const MAM_SPORTAL_SUBMISSION_WORDS = [
  * They reach the student on the ratified termly report. The sentence travels
  * with the payload (`marks_rule`) so the screen cannot omit it.
  */
+/** The Lagos day a submission was handed in (stored as UTC by the schema default). Null if unreadable. */
+function mam_sportal_handed_day($at): ?string {
+    $t = trim((string) $at);
+    if ($t === '') return null;
+    $ts = strtotime(str_replace('T', ' ', $t) . (preg_match('/(Z|[+-]\d\d:?\d\d)$/', $t) ? '' : ' UTC'));
+    return $ts === false ? null : mam_session_today($ts);
+}
+
 function mam_sportal_work(int $studentId): array {
     $today = mam_session_today();
     $asg = [];
@@ -787,7 +795,11 @@ function mam_sportal_work(int $studentId): array {
             $aid = (int) $s['assignment_id'];
             if (isset($latest[$aid])) { $latest[$aid]['earlier']++; continue; }
             $markers = [];
-            if (($s['artifact_kind'] ?? '') === 'audio') {
+            // A teacher's timed notes reach the student on a VIDEO hand-in too:
+            // they were loaded for audio only, so notes left on a video were
+            // written for nobody. (The student watches their own video; only
+            // the MARKER hears it without picture.)
+            if (in_array(($s['artifact_kind'] ?? ''), ['audio', 'video'], true)) {
                 try {
                     foreach (mam_lms_markers((int) $s['id']) as $m) {
                         $markers[] = ['at' => (int) round((float) ($m['at_seconds'] ?? 0)), 'note' => (string) ($m['comment'] ?? '')];
@@ -806,6 +818,7 @@ function mam_sportal_work(int $studentId): array {
                 'feedback'     => ($s['feedback_comments'] ?? '') !== '' ? (string) $s['feedback_comments'] : null,
                 'feedback_by'  => $s['feedback_by'] ?? null,
                 'markers'      => $markers,
+                'handed_day'   => mam_sportal_handed_day($s['submitted_at'] ?? ($s['created_at'] ?? null)),
                 'earlier'      => 0,
             ];
         }
@@ -827,6 +840,9 @@ function mam_sportal_work(int $studentId): array {
         elseif ($due !== null && $due < $today)                                     $state = 'overdue';
         else                                                                        $state = 'due';
         $counts[$state]++;
+        // Late = handed in on a LAGOS day after the due day. A fact beside the
+        // work, never a mark and never a charge (lesson fines are lessons').
+        if ($sub !== null) $sub['late'] = $due !== null && $sub['handed_day'] !== null && $sub['handed_day'] > $due;
         $rows[] = [
             'id'           => $id,
             'title'        => (string) $a['title'],
