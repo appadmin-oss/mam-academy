@@ -42,7 +42,7 @@
  *     shown to somebody who is not in the space, so turning that on cannot
  *     leak a class's videos.
  *
- * The community (schema v120) adds a third kind of space beside `class` and
+ * The community (schema v121) adds a third kind of space beside `class` and
  * `private`: an `academy` space, which an admin opens and every student and
  * instructor is in. It keeps every rule above, with two differences that are
  * deliberate:

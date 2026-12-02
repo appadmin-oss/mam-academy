@@ -4539,7 +4539,7 @@ CREATE TABLE IF NOT EXISTS admission_release_items (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO schema_version (version) VALUES (119) ON DUPLICATE KEY UPDATE version = version;
 
--- v120 — the community (api/modules/community/lib/spaces.php): academy-wide spaces, who may start
+-- v121 — the community (api/modules/community/lib/spaces.php): academy-wide spaces, who may start
 -- a thread, the starter spaces' seed key, pinned posts, one-level replies and
 -- edits on comments, several files on a post, read markers and @mentions.
 -- The visibility CHECK is replaced rather than altered (MySQL cannot alter a
@@ -4590,4 +4590,4 @@ CREATE TABLE IF NOT EXISTS space_mentions (
   CONSTRAINT fk_smention_post FOREIGN KEY (post_id) REFERENCES space_posts(id) ON DELETE CASCADE,
   CONSTRAINT fk_smention_comment FOREIGN KEY (comment_id) REFERENCES space_comments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-INSERT INTO schema_version (version) VALUES (120) ON DUPLICATE KEY UPDATE version = version;
+INSERT INTO schema_version (version) VALUES (121) ON DUPLICATE KEY UPDATE version = version;

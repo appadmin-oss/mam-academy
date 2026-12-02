@@ -1653,7 +1653,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
     }
 
-    // ─── The community (api/modules/community/lib/spaces.php, v120): the console's moderation screen. ───
+    // ─── The community (api/modules/community/lib/spaces.php, v121): the console's moderation screen. ───
     // The same library functions the portals call, with this admin as the actor, so a
     // decision taken here is the one a teacher would take in the space — reports are
     // closed, the author is told, a held @mention is delivered on approval.

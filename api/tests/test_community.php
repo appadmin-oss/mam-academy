@@ -1,6 +1,6 @@
 <?php
 /**
- * The community (schema v120, api/modules/community/lib/spaces.php): academy-wide spaces, several
+ * The community (schema v121, api/modules/community/lib/spaces.php): academy-wide spaces, several
  * files on a post, replies, edits, pins, @mentions, read markers, the home feed
  * and a student's "My work". Each group pins one rule a refactor could lose
  * without any screen looking wrong — most of them about who may see or say what.

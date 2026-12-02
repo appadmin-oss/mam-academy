@@ -1,6 +1,6 @@
 <?php
 /**
- * Community — the moderation desk for every space (api/modules/community/lib/spaces.php, v120):
+ * Community — the moderation desk for every space (api/modules/community/lib/spaces.php, v121):
  * what is held for a decision, what has been reported, and the academy-wide
  * spaces. Teachers decide their own classes' items in the portal; this screen
  * shows them too, so nothing waits unseen, but it is the ONLY place an academy

@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 120;
+const MAM_SCHEMA_TARGET = 121;
 
 /**
  * Open (and cache) the PDO connection.
@@ -4881,7 +4881,7 @@ function mam_db_migrate(PDO $db): void {
             );
             CREATE INDEX IF NOT EXISTS idx_adm_relitem_adm ON admission_release_items(admission_id, outcome);
         ",
-        /* v120 — the community (api/modules/community/lib/spaces.php). Academy-wide spaces join
+        /* v121 — the community (api/modules/community/lib/spaces.php). Academy-wide spaces join
          * class and private ones, so `class_spaces.visibility` widens to admit
          * 'academy' — a CHECK changes only by a rebuild, run @no-tx with
          * foreign_keys OFF so dropping the old table does not cascade-delete
@@ -4890,7 +4890,7 @@ function mam_db_migrate(PDO $db): void {
          * idempotent, pinned posts, one-level replies and edits on comments,
          * several files on one post, a read marker per person per space, and
          * the @mentions that told somebody they were named. */
-        120 => "/* @no-tx */
+        121 => "/* @no-tx */
             PRAGMA foreign_keys=OFF;
 
             CREATE TABLE class_spaces_new (

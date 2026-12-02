@@ -55,7 +55,7 @@ of the `docs/*-audit-*.md` files and comes out of here.
 | **Instructor policy issued on faculty apply** | ✅ **shipped 2026-09-19** — the 12-clause policy is emailed and web-viewable at `/api/policy/FAC-<id>` |
 | **Site chrome rework (header · menu · footer)** | ✅ **shipped 2026-09-20** — `docs/design/2026-09-site-chrome/BUILD-NOTES-chrome.md`; chrome 145px → 101px, measured at nine widths |
 | **Student application rework (same handoff, Part 2)** | ✅ **shipped 2026-09-20** — 12 screens, one question each; `docs/design/2026-09-site-chrome/BUILD-NOTES-apply.md`. One instruction refused (the focus-area merge) — the academy may want to decide it |
-| **Community + My work (schema v120)** | ✅ **shipped 2026-11-26** — academy spaces, attachments, replies, edits, pins, @mentions, unread, home feed, My work, console Community screen; §4z22 |
+| **Community + My work (schema v121)** | ✅ **shipped 2026-11-26** — academy spaces, attachments, replies, edits, pins, @mentions, unread, home feed, My work, console Community screen; §4z22 |
 | Scholarship funds/awards, instalments, dunning | not started |
 | TanStack Table v8 | decided, **not implemented** |
 | htmx + strict CSP | needs a funding decision (doc 4's own framing) |
@@ -2777,10 +2777,10 @@ rail, sans page titles, one KPI strip, 14px corners, a bulk bar that appears whe
 
 
 
-## 4z22. 2026-11-26 — the community and "My work" (schema v120)
+## 4z22. 2026-11-26 — the community and "My work" (schema v121)
 
 Item 1 of §4z20's NEXT list. Built as v109 on `afv/brave-faraday-pdlh7o`, then moved onto
-`afv/stoic-cori-4sei09` (which had reached v119) as **v120**; JaaS live classes (item 2) take the
+`afv/stoic-cori-4sei09` (which had reached v119) as **v120** — renumbered **v121** on 2026-12-02 when video analysis took v120; JaaS live classes (item 2) take the
 next free number. Suite 7,921 green, 88 new assertions
 in `api/tests/test_community.php`, ten of them mutation-checked (break the rule → a named
 assertion fails).
@@ -2832,7 +2832,7 @@ take-down with the author told.
 - Attaching My work to a **lesson** submission (lessons take a link today) and to a recital entry.
 - No moderation for a DSO who is not an admin from the console screen (they act via Safeguarding).
 - The academy directory lists up to 1,000 names; past that, @mention search would need SQL filtering.
-- MySQL: v120 has not been run against MariaDB locally (no server here) — CI's mysql job will.
+- MySQL: v121 has not been run against MariaDB locally (no server here) — CI's mysql job will.
 
 **NEXT** (unchanged order from §4z20): 2. JaaS live classes; 3. the Recital Hall.
 
@@ -2845,7 +2845,7 @@ MAM takes from each and what it refuses, and everything built, are in
 **`docs/design/2026-12-ux-psychology/PRINCIPLES.md`** — read that, not this summary.
 
 Branch: `afv/community-ux`, cut from `afv/stoic-cori-4sei09` (the community work of §4z22 moved onto
-it as schema **v120**). Suite 10,531 green; `api/tests/test_ux_psychology.php` (52 assertions; the
+it as schema **v120**, since renumbered v121). Suite 10,531 green; `api/tests/test_ux_psychology.php` (52 assertions; the
 privacy ones mutation-checked).
 
 Two things the next person must know:
