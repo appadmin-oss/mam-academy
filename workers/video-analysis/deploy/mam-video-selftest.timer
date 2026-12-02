@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the MAM worker self-test every 6 hours (a health check that also keeps the VM in use)
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=6h
+RandomizedDelaySec=20min
+
+[Install]
+WantedBy=timers.target

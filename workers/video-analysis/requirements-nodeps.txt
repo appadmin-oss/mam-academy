@@ -1,0 +1,4 @@
+# basic-pitch declares a TensorFlow pin (<2.15.1) with no wheel for current
+# Python, but ships an ONNX model that onnxruntime runs without TensorFlow.
+# Installed with --no-deps; its real runtime is pinned in requirements.txt.
+basic-pitch==0.4.0
