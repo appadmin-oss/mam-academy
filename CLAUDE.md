@@ -1417,6 +1417,10 @@ Two conventions these established:
   published programme is LOCKED (decide/reorder/add refused) — only "take off" with a reason still
   works; a published-then-cancelled recital stays public (`mam_recital_is_public()`); without media
   consent a child is printed by FIRST NAME only; the photographer's no-photo list is staff-only.
+- **Marks → progression (2026-12-03, HANDOFF §4z27)**: the marking sheet's marks live in
+  `feedback.rubric_json` and the mastery score reads them by KEY (`MAM_MASTERY_MARKING_MAP`), never
+  by label ("Time" ≠ "timing"); "Not assessed" is skipped, never a zero. A recital piece counts only
+  once PLAYED. Students never receive `rubric_json` from any route. Hand-ins notify the teacher.
 - **Recital judgement layer (v124, `recital-hall.php`, HANDOFF §4z26)**: the student's own teacher
   says ready / not yet (advice; the office decides; asked through `mam_teaches_student()`); the
   suggested order is by pacing, NEVER by level, and is only applied when a person presses it; date

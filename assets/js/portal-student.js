@@ -1525,7 +1525,7 @@
 
   /* A direct, in-browser-playable audio file. Page links (YouTube, Drive) stay
      a plain link. */
-  function isAudioFile(u) { return /\.(mp3|m4a|aac|wav|ogg|oga|flac|webm)(\?|#|$)/i.test(String(u || '')) || /^\/api\/media\/take\?/.test(String(u || '')); }
+  function isAudioFile(u) { return /\.(mp3|m4a|aac|wav|ogg|oga|flac|webm)(\?|#|$)/i.test(String(u || '')) || /^\/api\/media\/(take|object)\?/.test(String(u || '')); }
   function clockOf(s) { s = Math.max(0, Number(s) || 0); var m = Math.floor(s / 60), r = Math.floor(s % 60); return m + ':' + (r < 10 ? '0' : '') + r; }
   function usd(v) { return '$' + (Number(v) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function words(s) { s = String(s || '').replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); }

@@ -69,7 +69,7 @@ function mam_ach_evaluate(int $studentId): array {
     if ($mins >= 600)  mam_ach_award($studentId, 'practice_10h', $defs['practice_10h'][0]);
     if ($mins >= 3000) mam_ach_award($studentId, 'practice_50h', $defs['practice_50h'][0]);
 
-    if ($has("SELECT r.id FROM results r JOIN course_enrollments ce ON ce.id = r.enrollment_id WHERE ce.student_id = ? AND r.outcome = 'pass' LIMIT 1")) {
+    if ($has("SELECT r.id FROM results r JOIN course_enrollments ce ON ce.id = r.enrollment_id WHERE ce.student_id = ? AND r.outcome = 'pass' AND ce.status = 'completed' LIMIT 1")) {
         mam_ach_award($studentId, 'level_pass', $defs['level_pass'][0]);
     }
     if ($has("SELECT id FROM recital_items WHERE student_id = ? AND status = 'performed' LIMIT 1")) mam_ach_award($studentId, 'first_recital', $defs['first_recital'][0]);

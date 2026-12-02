@@ -127,6 +127,32 @@ function mam_mastery_component_for_criterion(string $label): string {
     return 'technical_competence';
 }
 
+/**
+ * Where each marking-sheet criterion counts (marking.php's pitch/time/tone/
+ * shape). Stated by KEY, not matched by label: "Time" does not contain
+ * "timing", and "Shape" matched nothing, so label-matching filed both under
+ * technical competence. Tone is the quality and control of sound — technique,
+ * as marking.php itself classes it; shape is phrasing and communication.
+ */
+const MAM_MASTERY_MARKING_MAP = [
+    'pitch' => 'musical_accuracy',
+    'time'  => 'rhythm_timing',
+    'tone'  => 'technical_competence',
+    'shape' => 'expression',
+];
+
+/** [key, score] pairs from a stored marking-sheet rubric, either shape: a list of {key, score} or a {key: score} map. Null scores are dropped. */
+function mam_mastery_marking_marks(array $marks): array {
+    $out = [];
+    foreach ($marks as $k => $v) {
+        if (is_array($v)) { $key = (string) ($v['key'] ?? ''); $score = $v['score'] ?? null; }
+        else { $key = (string) $k; $score = $v; }
+        if ($key === '' || $score === null || $score === '' || !is_numeric($score)) continue;
+        $out[] = [$key, (float) $score];
+    }
+    return $out;
+}
+
 /** §23 level for a 0–100 percentage. Never returns 0 — that is "no evidence". */
 function mam_mastery_level_from_pct(float $pct): int {
     if ($pct >= 90) return 5;
@@ -212,6 +238,23 @@ function mam_mastery_components(int $studentId): array {
         }
     }
 
+    // ── The marking sheet (marking.php): a teacher's pitch / time / tone /
+    //    shape marks on a handed-in performance. They live in feedback.rubric_json,
+    //    keyed by criterion — and until 2026-12-03 nothing here read them, so a
+    //    performance marked 24/30 everywhere moved no band, no report, nothing.
+    //    A null mark is "Not assessed" and is skipped, never a zero.
+    foreach (mam_db_all("SELECT f.rubric_json FROM feedback f JOIN submissions s ON s.id = f.submission_id
+                          WHERE s.student_id = ? AND f.rubric_json IS NOT NULL", [$studentId]) as $f) {
+        $marks = json_decode((string) $f['rubric_json'], true);
+        if (!is_array($marks)) continue;
+        foreach (mam_mastery_marking_marks($marks) as [$key, $score]) {
+            $comp = MAM_MASTERY_MARKING_MAP[$key] ?? null;
+            if ($comp === null) continue;
+            $max = 30.0;   // the marking sheet's criteria are marked out of 30 (MAM_MARKING_CRITERIA)
+            $put($comp, max(0.0, min((float) $score, $max)), $max, 1, 'marking');
+        }
+    }
+
     // ── Finalised course results feed technical competence: they are the
     //    academy's own summative judgement and outrank any single submission.
     $res = mam_db_row(
@@ -233,14 +276,13 @@ function mam_mastery_components(int $studentId): array {
 
     // ── Performance: pieces actually performed at a recital are the strongest
     //    evidence the academy holds that a student can do it in front of people.
-    $perf = mam_db_row(
-        "SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'performed' THEN 1 ELSE 0 END) AS done
-           FROM recital_items WHERE student_id = ? AND status IN ('accepted','performed','withdrawn')",
-        [$studentId]
-    );
-    if ((int) ($perf['total'] ?? 0) > 0) {
-        $put('performance', (int) ($perf['done'] ?? 0) * 100.0, (int) $perf['total'] * 100.0, (int) $perf['total'], 'recitals');
-    }
+    //    Only pieces PLAYED count. An accepted piece for a recital still to come
+    //    was counted as "0 of 1 performed" — a child shown as failing at
+    //    performance for a concert that had not happened — and a piece taken
+    //    off because the child was unwell counted the same. Not having
+    //    performed YET is no evidence about performing.
+    $perf = (int) (mam_db_row("SELECT COUNT(*) AS n FROM recital_items WHERE student_id = ? AND status = 'performed'", [$studentId])['n'] ?? 0);
+    if ($perf > 0) $put('performance', $perf * 100.0, $perf * 100.0, $perf, 'recitals');
 
     // ── Consistency: modules reached without needing a re-attempt or a
     //    carry-forward. This is the §24 component about steadiness, not speed.

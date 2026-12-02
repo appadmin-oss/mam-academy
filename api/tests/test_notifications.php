@@ -54,7 +54,9 @@ t_eq($fnotes[0]['type'], 'submission.feedback', 'feedback notification carries t
 t_ok(strpos((string)$fnotes[0]['title'], 'another pass') !== false, 'a revise outcome reads as "needs another pass"');
 t_ok(strpos((string)$fnotes[0]['body'], 'Play a blues scale') !== false, 'the body names the assignment');
 // The instructor is NOT notified of their own feedback.
-t_eq(mam_notifications_unread_count($ins), 0, 'the instructor is not notified of their own feedback');
+// (They ARE told the work was handed in — that notice is a different type.)
+t_eq(count(array_filter(mam_notifications($ins, true), fn($n) => $n['type'] === 'submission.feedback')), 0, 'the instructor is not notified of their own feedback');
+t_eq(count(array_filter(mam_notifications($ins, true), fn($n) => $n['type'] === 'work.handed_in')), 1, '…but is told, once, that work was handed in');
 
 // ── Emitter: finalize → student ──
 $life = mam_db_insert('users', ['email' => 't_notif_life@x.dev', 'password_hash' => 'x', 'role' => 'student', 'name' => 'Grad G', 'status' => 'active']);

@@ -55,6 +55,7 @@ of the `docs/*-audit-*.md` files and comes out of here.
 | **Instructor policy issued on faculty apply** | ✅ **shipped 2026-09-19** — the 12-clause policy is emailed and web-viewable at `/api/policy/FAC-<id>` |
 | **Site chrome rework (header · menu · footer)** | ✅ **shipped 2026-09-20** — `docs/design/2026-09-site-chrome/BUILD-NOTES-chrome.md`; chrome 145px → 101px, measured at nine widths |
 | **Student application rework (same handoff, Part 2)** | ✅ **shipped 2026-09-20** — 12 screens, one question each; `docs/design/2026-09-site-chrome/BUILD-NOTES-apply.md`. One instruction refused (the focus-area merge) — the academy may want to decide it |
+| **Assignment submission & progression audit** | ✅ **2026-12-03** — marks now reach progression; seven faults fixed; four grading-scheme questions for the owner; §4z27 |
 | **Recital Hall: the judgement layer (schema v124)** | ✅ **shipped 2026-12-03** — the teacher's word on readiness, a suggested running order, date checks, a two-day reminder, a badge and a wins line; §4z26 |
 | **The Recital Hall restored (schema v123)** | ✅ **shipped 2026-12-02** — console screen on the existing `recital_*` handlers, the public `/recital` on the site shell with a calendar file, guardians see when their child plays; plus a live-class security pass; §4z25 |
 | **Live classes: features and accountability (schema v122)** | ✅ **shipped 2026-12-02** — the class record, accountability flags, screened chat, a visible observer, the family summary, lobby and hands panel, music mode; §4z24. Not built: polls capture, a transcript summary, the post-class note's own deadline job |
@@ -3052,3 +3053,56 @@ question another part of the academy already answers; nothing here scores, ranks
 
 Not built: teacher sign-off as a hard gate (owner's call — it is advice now); per-level running
 time caps; a rehearsal session created automatically.
+
+
+## 4z27. 2026-12-03 — audit: assignment submission, marking and progression
+
+Asked: "how is it analysed, does it work, where does it go?" Answered by running the flow live
+(teacher sets work → student hands in → teacher marks on the audio-only sheet → what the student,
+the guardian and progression see), plus two independent code read-throughs.
+
+**Where handed-in work goes (works):** `POST /api/instructor/assignment` fans out one row per
+student → `POST /api/student/submit` (link, recorded take, or own upload) → `submissions` →
+teacher's Marking queue and Home count → `GET /api/instructor/marking-sheet` (pitch/time/tone
+heard, shape with video, last) → `POST /api/instructor/feedback` → `feedback` (comment, outcome,
+`rubric_json`) → the student sees "Accepted" and the comment (marks withheld) → the guardian sees
+the comment and a "Work accepted" win.
+
+**Fixed:**
+- **The marks went nowhere.** The marking sheet stores marks in `feedback.rubric_json`; the mastery
+  score read only `submission_reviews` (written by nothing outside tests). A performance marked
+  24/30 everywhere moved no band, report or level. `mastery.php` now reads them, by KEY
+  (`MAM_MASTERY_MARKING_MAP`: pitch → musical accuracy, time → rhythm & timing, tone → technique,
+  shape → expression); a "Not assessed" mark is skipped, never a zero. Measured on the live
+  student: coverage 10% → 43%, four components at 80%.
+- **An unplayed recital piece counted as 0% performance** ("0 of 1 performed" for a concert not yet
+  held; an unwell child taken off counted the same). Only pieces played count now.
+- `GET /api/student/submissions` returned the provisional marks (`rubric_json`) to the student;
+  stripped, as the v2 work screen already did.
+- "Ask for another go" on marked work wrote NULL over the marks; they are kept.
+- The teacher was never told work was handed in; `work.handed_in` now goes to the author and the
+  class's teachers (`mam_lms_notify_handin`, re-asked through `mam_teaches_student`).
+- "Passed a course" was awarded after ONE interim mark over the pass line (`results.outcome` is
+  recomputed on every mark); it now needs a completed enrolment.
+- `mam_va_enqueue_sweep()` was never called, so recorded takes never reached video analysis; it
+  runs nightly (all its consent/DPA gates unchanged).
+- The hand-ins screen linked straight to the recording while it waited to be marked — around the
+  audio-only control; the link now appears only once it is marked.
+- An uploaded audio recording showed as a link, not a player, so marker "play from here" did
+  nothing; `/api/media/object` counts as audio now.
+
+**Not changed — the owner's decisions (the grading scheme):**
+1. **Four band tables disagree** — marking sheet 66.7/80/90%, report words 40/70/90, gradebook
+   letter 50/70/80, mastery levels 40/60/75/90 — and the "80% convention" printed on the report
+   and the student's screen matches none. One scheme should be chosen.
+2. **Second marking is a flag only**: one `feedback` row per submission, the item leaves the queue
+   on the first mark, so a second marker would overwrite the first. Needs a design (a second row,
+   a comparison, a moderation rule).
+3. **The sheet always saves "accepted"** whatever the marks, so all-below-pass work still reads
+   "Work accepted" to a family. Should the outcome follow the band?
+4. **Interim results show as a pass/fail on the student's Courses screen** mid-course (the badge is
+   fixed; the screen label is the owner's wording call).
+Also noted, not fixed: mastery ignores the v97 Learn syllabus (`module_progress`, exams); a
+course-scoped termly report uses all-course mastery; "avg_mastery" in analytics means three
+different things, none of them the mastery score; markers on VIDEO hand-ins never reach the student;
+lateness is not recorded.

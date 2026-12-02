@@ -1065,6 +1065,27 @@ function mam_lms_session_mark_sheet(int $sessionId, int $cohortId): array {
 /** A student submits an artifact for one of their assignments. Validates the
  *  assignment is theirs. Returns the submission id. Throws
  *  assignment_not_found / not_your_assignment. */
+/** Notify the assignment's author and the class's teachers that a piece was handed in. Best-effort. */
+function mam_lms_notify_handin(int $assignmentId, int $studentId): int {
+    if (!function_exists('mam_notify')) return 0;
+    $a = mam_db_row('SELECT a.title, a.author_id, a.cohort_id, u.name AS student FROM assignments a JOIN users u ON u.id = ? WHERE a.id = ?', [$studentId, $assignmentId]);
+    if (!$a) return 0;
+    $to = [];
+    if ((int) ($a['author_id'] ?? 0) > 0) $to[(int) $a['author_id']] = true;
+    if ((int) ($a['cohort_id'] ?? 0) > 0) {
+        foreach (mam_db_all("SELECT instructor_id FROM cohort_staff WHERE cohort_id = ? AND role IN ('lead','assistant') AND session_id IS NULL AND ended_reason IS NULL", [(int) $a['cohort_id']]) as $r) $to[(int) $r['instructor_id']] = true;
+        $lead = mam_db_row('SELECT instructor_id FROM cohorts WHERE id = ?', [(int) $a['cohort_id']]);
+        if ((int) ($lead['instructor_id'] ?? 0) > 0) $to[(int) $lead['instructor_id']] = true;
+    }
+    $n = 0;
+    foreach (array_keys($to) as $uid) {
+        // Only people who teach this student now (teaching.php) — never a past teacher.
+        if (function_exists('mam_teaches_student') && !mam_teaches_student($uid, $studentId) && $uid !== (int) ($a['author_id'] ?? 0)) continue;
+        $n += mam_notify($uid, 'work.handed_in', $a['student'] . ' handed in "' . $a['title'] . '"', 'It is waiting in your marking queue.', '/portal/instructor/#marking') > 0 ? 1 : 0;
+    }
+    return $n;
+}
+
 function mam_lms_submit(int $assignmentId, int $studentId, string $artifactUrl, array $opts = []): int {
     $a = mam_db_row('SELECT id, student_id FROM assignments WHERE id = ?', [$assignmentId]);
     if (!$a) throw new RuntimeException('assignment_not_found');
@@ -1099,6 +1120,9 @@ function mam_lms_submit(int $assignmentId, int $studentId, string $artifactUrl, 
         'note'          => $opts['note'] ?? null,
         'status'        => 'submitted',
     ]);
+    // Tell whoever set it (and the class's teachers) that work is waiting.
+    // Nothing did: the queue was the only place a teacher could find out.
+    if (function_exists('mam_lms_notify_handin')) { try { mam_lms_notify_handin($assignmentId, $studentId); } catch (\Throwable $e) {} }
     mam_audit('lms_submit', 'submission', $id, ['assignment' => $assignmentId, 'student' => $studentId]);
     return $id;
 }
@@ -1115,8 +1139,11 @@ function mam_lms_give_feedback(int $submissionId, int $instructorId, array $d): 
     if (!in_array($outcome, ['accepted', 'revise', 'rejected', 'remedial'], true)) throw new RuntimeException('invalid_outcome');
     $now = date('Y-m-d H:i:s');
     $rubric = isset($d['rubric']) ? (is_string($d['rubric']) ? $d['rubric'] : json_encode($d['rubric'])) : null;
-    $existing = mam_db_row('SELECT id FROM feedback WHERE submission_id = ?', [$submissionId]);
+    $existing = mam_db_row('SELECT id, rubric_json FROM feedback WHERE submission_id = ?', [$submissionId]);
     if ($existing) {
+        // An outcome sent without marks ("Ask for another go" on marked work)
+        // keeps the marks already given: it used to write NULL over them.
+        if ($rubric === null) $rubric = $existing['rubric_json'];
         mam_db_update('feedback', ['instructor_id' => $instructorId, 'rubric_json' => $rubric, 'comments' => $d['comments'] ?? null, 'outcome' => $outcome, 'updated_at' => $now], ['id' => (int)$existing['id']]);
         $fid = (int)$existing['id'];
     } else {

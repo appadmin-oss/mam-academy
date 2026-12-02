@@ -98,3 +98,42 @@ $refAsg = mam_db_insert('assignments', ['student_id' => $stu, 'author_id' => $in
 $rr = mam_db_row('SELECT reference_url, reference_kind FROM assignments WHERE id = ?', [$refAsg]);
 t_eq($rr['reference_url'], 'https://x/ref.mp3', 'assignment stores a reference recording URL');
 t_eq($rr['reference_kind'], 'audio', 'assignment stores the reference kind');
+
+t_group('submissions — where handed-in work goes (audit 2026-12-03)');
+
+$SF_mk = fn(string $tag, string $role) => (int) mam_db_insert('users', ['name' => ucfirst($tag) . ' SF', 'email' => "sf.$tag." . random_int(1000, 99999) . "@test.local", 'role' => $role, 'password_hash' => 'x', 'status' => 'active']);
+$SF_t = $SF_mk('teach', 'instructor'); $SF_k = $SF_mk('kid', 'student');
+$SF_a = (int) mam_db_insert('assignments', ['student_id' => $SF_k, 'author_id' => $SF_t, 'title' => 'Scale study', 'status' => 'open']);
+$SF_s = mam_lms_submit($SF_a, $SF_k, 'https://example.org/take.mp3', ['artifact_kind' => 'audio']);
+t_ok((bool) mam_db_row("SELECT id FROM notifications WHERE user_id = ? AND type = 'work.handed_in'", [$SF_t]), 'the teacher who set it hears that work was handed in');
+
+// The marking sheet's marks reach the mastery score — by criterion, never as a zero for "not assessed".
+$SF_before = array_keys(mam_mastery_components($SF_k));
+mam_lms_give_feedback($SF_s, $SF_t, ['outcome' => 'accepted', 'comments' => 'Good.',
+    'rubric' => [['key' => 'pitch', 'score' => 24], ['key' => 'time', 'score' => 27], ['key' => 'tone', 'score' => null], ['key' => 'shape', 'score' => 21]]]);
+$SF_c = mam_mastery_components($SF_k);
+t_ok(!in_array('musical_accuracy', $SF_before, true) && isset($SF_c['musical_accuracy']), 'a marked performance is evidence the mastery score reads (it read none of it)');
+t_eq([(int) round((float) ($SF_c['musical_accuracy']['pct'] ?? -1)), (int) round((float) ($SF_c['rhythm_timing']['pct'] ?? -1))], [80, 90],
+    'pitch counts as musical accuracy and TIME as rhythm & timing (label matching filed "Time" under technique)');
+t_ok(!isset($SF_c['technical_competence']), 'a criterion left "Not assessed" is no evidence — never a zero');
+t_ok(isset($SF_c['expression']), 'shape counts as expression');
+
+// "Ask for another go" on marked work keeps the marks.
+mam_lms_give_feedback($SF_s, $SF_t, ['outcome' => 'revise', 'comments' => 'Once more, slower.']);
+t_ok(str_contains((string) mam_db_row('SELECT rubric_json FROM feedback WHERE submission_id = ?', [$SF_s])['rubric_json'], '"pitch"'), '"another go" keeps the marks already given (it wrote NULL over them)');
+
+// The student is never handed provisional marks by the old route.
+$SF_route = (string) file_get_contents(dirname(__DIR__) . '/routes/student/submissions.php');
+t_ok(str_contains($SF_route, "unset(\$s['rubric_json'])"), 'GET /api/student/submissions withholds the marks, as the v2 work screen does');
+
+// A recital piece not yet played is not a failure at performance.
+$SF_r = mam_recital_create(['title' => 'SF Recital', 'starts_at' => mam_session_wall(time() + 86400 * 20)], $SF_t);
+mam_recital_add_item($SF_r, $SF_k, ['title' => 'Minuet'], $SF_t);
+t_ok(!isset(mam_mastery_components($SF_k)['performance']), 'an accepted piece for a recital still to come is no evidence (it read as 0% performance)');
+
+// Interim results do not award "Passed a course".
+$SF_ach = (string) file_get_contents(dirname(__DIR__) . '/modules/community/lib/achievements.php');
+t_ok(str_contains($SF_ach, "r.outcome = 'pass' AND ce.status = 'completed'"), '"Passed a course" needs a completed course, not one interim mark over the pass line');
+
+// Recorded takes reach video analysis: the sweep is scheduled.
+t_ok(str_contains((string) file_get_contents(dirname(__DIR__) . '/tools/run-jobs.php'), 'mam_va_enqueue_sweep()'), 'the nightly job queues hand-ins the browser did not (it was never called)');

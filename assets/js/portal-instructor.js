@@ -1394,7 +1394,9 @@
           + '<span class="p-chip' + tone + '">' + esc(HANDIN[r.state] || r.state) + '</span></div>';
         if (r.submission_id) {
           out += '<p class="p-caption">' + esc('Handed in ' + fmtDate(r.submitted_at)) + (r.note ? ' · ' + esc(r.note) : '') + '</p>'
-            + (r.artifact_url ? '<p><a class="p-link" href="' + esc(r.artifact_url) + '" target="_blank" rel="noopener">Open what they handed in</a></p>' : '')
+            /* Not while it waits to be marked: opening the video here, before the
+               audio-only sheet, is exactly the bias the sheet exists to prevent. */
+            + (r.artifact_url && r.state !== 'to_mark' ? '<p><a class="p-link" href="' + esc(r.artifact_url) + '" target="_blank" rel="noopener">Open what they handed in</a></p>' : '')
             + (r.feedback_comments ? '<div class="i-desc p-gap-t"><div class="p-label">You said</div><div class="p-body">' + esc(r.feedback_comments) + '</div></div>' : '');
           if (r.state === 'to_mark') {
             out += '<div class="p-actions p-gap-t"><button type="button" class="p-primary" data-sheet-mark="' + esc(r.submission_id) + '">Mark it</button></div>';
