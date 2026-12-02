@@ -1966,6 +1966,69 @@
   [data-admin="v2"] .ac-ltr-page { padding: var(--ac-sp-5); }
 }
 
+/* ── Recitals & events (partials/admin-console/events.php) ───────────────────
+   A labelled stage track (the admissions stepper hides its labels on a desk,
+   which left four bare dots here), one next step stated before it is pressed,
+   queue items divided by hairlines (never a box inside the card), and form
+   fields with their own rhythm. Tokens only. */
+[data-admin="v2"] .ac-rc-steps { display: flex; margin: 0 0 var(--ac-sp-4); padding: 0; list-style: none; }
+[data-admin="v2"] .ac-rc-step { position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: var(--ac-sp-2); min-width: 0; text-align: center; }
+[data-admin="v2"] .ac-rc-step + .ac-rc-step::before { content: ""; position: absolute; top: 8px; right: 50%; width: 100%; height: 2px; background: var(--ac-line-2); }
+[data-admin="v2"] .ac-rc-step.is-done + .ac-rc-step::before, [data-admin="v2"] .ac-rc-step.is-done + .ac-rc-step.is-current::before { background: var(--ac-ink); }
+[data-admin="v2"] .ac-rc-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--ac-line-3); background: var(--ac-surface); color: var(--ac-surface); font-size: var(--ac-fs-caption); }
+[data-admin="v2"] .ac-rc-step.is-done .ac-rc-dot { background: var(--ac-ink); border-color: var(--ac-ink); }
+[data-admin="v2"] .ac-rc-step.is-current .ac-rc-dot { border-color: var(--ac-accent-d); outline: 4px solid var(--ac-accent-w); }
+[data-admin="v2"] .ac-rc-step.is-off .ac-rc-dot { background: var(--ac-bad); border-color: var(--ac-bad); }
+[data-admin="v2"] .ac-rc-steplabel { font-size: var(--ac-fs-meta); color: var(--ac-ink-4); }
+[data-admin="v2"] .ac-rc-step.is-current .ac-rc-steplabel, [data-admin="v2"] .ac-rc-step.is-off .ac-rc-steplabel { color: var(--ac-ink); font-weight: 700; }
+[data-admin="v2"] .ac-rc-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ac-sp-3) var(--ac-sp-4); padding: var(--ac-sp-4); border-radius: var(--ac-r); background: var(--ac-sunken); }
+[data-admin="v2"] .ac-rc-next-text { flex: 1 1 18rem; min-width: 0; }
+[data-admin="v2"] .ac-rc-next-title { font-size: var(--ac-fs-title); font-weight: 600; color: var(--ac-ink); }
+[data-admin="v2"] .ac-rc-next-why { margin-top: var(--ac-sp-1); font-size: var(--ac-fs-meta); color: var(--ac-ink-4); line-height: 1.5; }
+[data-admin="v2"] .ac-rc-more { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ac-sp-2); margin-top: var(--ac-sp-3); }
+[data-admin="v2"] .ac-rc-more .ac-rc-cancel { margin-left: auto; }
+[data-admin="v2"] .ac-rc-notes { display: grid; gap: var(--ac-sp-2); margin-top: var(--ac-sp-3); }
+[data-admin="v2"] .ac-rc-table td { vertical-align: top; }
+[data-admin="v2"] .ac-rc-work { min-width: 12rem; }
+[data-admin="v2"] .ac-rc-title { font-weight: 600; color: var(--ac-ink); }
+[data-admin="v2"] .ac-rc-meta { margin-top: var(--ac-sp-1); font-size: var(--ac-fs-meta); color: var(--ac-ink-4); line-height: 1.5; }
+[data-admin="v2"] .ac-rc-tags { display: flex; flex-wrap: wrap; gap: var(--ac-sp-1); margin-top: var(--ac-sp-2); }
+[data-admin="v2"] .ac-rc-quote { margin-top: var(--ac-sp-1); font-size: var(--ac-fs-meta); color: var(--ac-ink-3); }
+[data-admin="v2"] .ac-rc-acts { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: var(--ac-sp-1); max-width: 10rem; margin-left: auto; }
+[data-admin="v2"] .ac-rc-acts > form { margin: 0; }
+[data-admin="v2"] .ac-rc-acts .ac-disclose > form { white-space: normal; min-width: 16rem; }
+[data-admin="v2"] .ac-rc-interval td { background: var(--ac-sunken); color: var(--ac-ink-4); }
+[data-admin="v2"] .ac-rc-foot { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ac-sp-3); padding: var(--ac-sp-4); border-top: 1px solid var(--ac-line); }
+[data-admin="v2"] .ac-rc-foot .ac-field { flex: 0 1 12rem; }
+[data-admin="v2"] .ac-rc-table td .ac-rc-meta:first-child { margin-top: 0; }
+[data-admin="v2"] .ac-rc-prop { padding: var(--ac-sp-4) 0; border-top: 1px solid var(--ac-line); }
+[data-admin="v2"] .ac-rc-prop:first-child { padding-top: 0; border-top: 0; }
+[data-admin="v2"] .ac-rc-prop:last-child { padding-bottom: 0; }
+[data-admin="v2"] .ac-rc-prop-acts { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ac-sp-2); margin-top: var(--ac-sp-3); }
+[data-admin="v2"] .ac-rc-form { display: grid; gap: var(--ac-sp-3); }
+[data-admin="v2"] .ac-rc-form .ac-label { display: block; margin-bottom: var(--ac-sp-1); }
+[data-admin="v2"] .ac-rc-sugg { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--ac-sp-2); }
+[data-admin="v2"] .ac-rc-sugg li { display: flex; align-items: center; gap: var(--ac-sp-3); font-size: var(--ac-fs-body); }
+[data-admin="v2"] .ac-rc-pos { display: grid; place-items: center; flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; background: var(--ac-sunken); border: 1px solid var(--ac-line-2); font-size: var(--ac-fs-caption); font-weight: 600; font-variant-numeric: tabular-nums; }
+[data-admin="v2"] .ac-rc-why { margin: var(--ac-sp-4) 0 0; padding: 0 0 0 var(--ac-sp-4); display: grid; gap: var(--ac-sp-1); font-size: var(--ac-fs-meta); color: var(--ac-ink-4); }
+[data-admin="v2"] .ac-rc-brief { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--ac-sp-2); }
+[data-admin="v2"] .ac-rc-brief li { display: flex; justify-content: space-between; gap: var(--ac-sp-3); font-size: var(--ac-fs-body); }
+[data-admin="v2"] .ac-rc-brief span { color: var(--ac-ink-4); font-size: var(--ac-fs-meta); font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  [data-admin="v2"] .ac-rc-steplabel { font-size: var(--ac-fs-caption); }
+  [data-admin="v2"] .ac-rc-work { min-width: 0; }
+  /* The running order is a programme, not a record: on a phone each piece is
+     one card — "1 · 17:00 · 4 min", the piece, the performer, the controls —
+     without the generic stacker's column labels, which said "#" and "CHANGE"
+     above every value and tripled the height. */
+  [data-admin="v2"] .ac-table.ac-rc-table td::before, [data-admin="v2"] .ac-table.ac-rc-table td:has(> div)::before { display: none; }
+  [data-admin="v2"] .ac-rc-table tr.ac-rc-interval > td:nth-child(1) { display: none; }
+  [data-admin="v2"] .ac-rc-table tr > td:nth-child(1), [data-admin="v2"] .ac-rc-table tr > td:nth-child(2) { display: inline-block; padding-bottom: 0; font-weight: 600; }
+  [data-admin="v2"] .ac-rc-table tr > td:nth-child(2) > div { display: inline; }
+  [data-admin="v2"] .ac-rc-table tr > td:nth-child(2) > div + div::before { content: " · "; }
+  [data-admin="v2"] .ac-rc-acts { justify-content: flex-start; max-width: none; margin-left: 0; }
+}
+
 @media (hover: hover) and (pointer: fine) {
   [data-admin="v2"] .ac-nav:hover { background: rgba(11, 11, 12, 0.04); color: var(--ac-ink); }
   [data-admin="v2"] .ac-nav[aria-current="page"]:hover { background: var(--ac-active); }
