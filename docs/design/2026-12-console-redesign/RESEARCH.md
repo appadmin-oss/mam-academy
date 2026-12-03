@@ -163,3 +163,32 @@ Primary sources read: the cloned Impeccable repo and Emil's skills repo, plus em
 10. `transition: all` appears nowhere; reduced motion turns every translate and scale into opacity only.
 11. Accent colour only on the primary action, the current selection and focus; status colour always comes with a word.
 12. Every control has its seven states; each empty state names its kind and gives the next action.
+
+## Round 5: platforms and consoles (2026-12-03)
+
+Most sources describe principles rather than pixel values; any number given below comes from its source.
+
+- **Linear** (redesign 2024, refresh March 2026). Themes come from three inputs (base, accent, contrast) in LCH. The chrome hue is held back, and the sidebar was made "a few notches dimmer" so the content leads. Fewer, smaller icons. "Structure should be felt not seen." "Don't compete for attention you haven't earned." Warmer greys. https://linear.app/now/behind-the-latest-design-refresh
+- **Stripe.** Spacing of 2, 4, 8, 16, 24, 32, 48. Borders are called keylines. Pinned and recently visited pages appear as Shortcuts in the sidebar, and `?` shows the shortcuts. https://docs.stripe.com/stripe-apps/style
+- **Vercel Geist.** Every step of a colour scale has one job: backgrounds 1–3, borders 4–6, fills 7–8, text 9–10. Radii are 6 for surfaces, 12 for menus and modals. Type is split into Label and Copy, with 14 as the workhorse, 13 for secondary text with tabular figures, and 12 for busy views. https://vercel.com/geist/colors
+- **GitHub Primer.** Pages max out at 1280px. A list–detail view becomes two pages on a narrow screen. Status colours come in a muted pair and an emphasis pair. Tables have three densities, numbers right-aligned, and at most one row action outside the menu. https://primer.style/product/components/data-table
+- **Shopify admin, new look (rolled out from 15 September 2026).** Search and notifications move into the side navigation. "Reduced containers… letting the structure of the page do more of the work." Inter. Higher density. https://www.shopify.com/blog/admin-new-look
+- **Attio record page, 2026.** Title and primary actions sit together top left. Attributes are shown first in a detail column. Automation events are collapsed in the timeline. https://attio.com/changelog/2026/record-page-redesign
+- **Intercom inbox.** Three panes plus a details panel. Every action is in ⌘K, and extra context stays hidden until expanded. https://www.intercom.com/blog/announcing-intercoms-next-gen-inbox
+- **Superhuman.** Inbox zero as the goal state. The palette shows each command's shortcut, so people learn it.
+- **Raycast.** The search field is larger than the results. A bottom action bar shows context and toasts on the left, and actions with their shortcuts on the right. One outline icon style. https://www.raycast.com/blog/a-fresh-look-and-feel
+- **Gusto.** "No product dead ends." Actions appear in context. "Ask customers only to approve results."
+- **Arbor MIS.** Home shows notices, then a personal to-do list (incomplete registers, incidents, cover), then student alerts and quick actions.
+- **My Music Staff.** Home is today's lessons, with attendance marked in place. Admins see overdue attendance for all teachers.
+- **GOV.UK.** Summary list rows are key / value / Change, with the row borders kept. A summary card has at most two or three header actions. https://design-system.service.gov.uk/components/summary-list/
+- **2025–26 trends.** Calm interfaces: control *when* information appears rather than removing it. Navigation recedes while content leads, with fewer containers. Search and notifications move into the rail. Pins and recents. Inbox-style homes.
+
+**What makes a console feel ordered:**
+1. One page surface, structured by alignment, hairlines and space.
+2. Navigation that is quieter than the content.
+3. Colour used only as a signal.
+4. Short scales in which every step has a job.
+5. The same place for the same thing, every time.
+6. A home page that answers "what needs me".
+7. The keyboard as a first-class path.
+8. Low-value detail collapsed but always reachable.
