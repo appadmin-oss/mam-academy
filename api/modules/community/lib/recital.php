@@ -107,6 +107,10 @@ function mam_recital_update(int $id, array $f, ?int $by = null): bool {
     }
     if (array_key_exists('interval_min', $f))   $set['interval_min']   = max(0, (int) $f['interval_min']);
     if (array_key_exists('interval_after', $f)) $set['interval_after'] = $f['interval_after'] === null || $f['interval_after'] === '' ? null : (int) $f['interval_after'];
+    // The day (recital-day.php): an empty value means "not limited".
+    foreach (['capacity' => [1, 5000], 'guests_per_performer' => [0, 20], 'max_piece_min' => [1, 60]] as $k => [$lo, $hi]) {
+        if (array_key_exists($k, $f)) $set[$k] = $f[$k] === null || $f[$k] === '' ? null : max($lo, min($hi, (int) $f[$k]));
+    }
     if (!$set) return false;
     if (isset($set['title'])) {
         $set['title'] = mb_substr(trim((string) $set['title']), 0, 200);
@@ -149,7 +153,19 @@ function mam_recital_set_status(int $id, string $to, ?int $by = null, ?string $r
     mam_db_update('recitals', $set, ['id' => $id]);
 
     if ($to === 'completed') {
+        // Once the door register was kept (recital-day.php), a performer who was
+        // never checked in did not play: their piece is recorded as not
+        // performed, so no repertoire, badge or mastery claims a performance
+        // that did not happen. Without a register, accepted means performed.
+        $register = false; $arrived = [];
+        try {
+            foreach (mam_db_all('SELECT student_id FROM recital_attendance WHERE recital_id = ?', [$id]) as $a) { $register = true; $arrived[(int) $a['student_id']] = true; }
+        } catch (\Throwable $e) { /* before v126 */ }
         foreach (mam_db_all("SELECT id, student_id, repertoire_id FROM recital_items WHERE recital_id = ? AND status = 'accepted'", [$id]) as $it) {
+            if ($register && !isset($arrived[(int) $it['student_id']])) {
+                mam_db_update('recital_items', ['status' => 'withdrawn', 'outcome_note' => 'Did not arrive on the night.'], ['id' => (int) $it['id']]);
+                continue;
+            }
             mam_db_update('recital_items', ['status' => 'performed'], ['id' => (int) $it['id']]);
             // Performing in public is what earns 'performed' in the repertoire.
             // Best-effort: a missing repertoire link must never block closing
@@ -210,6 +226,19 @@ function mam_recital_error_words(string $code): string {
         'not_their_recording' => 'That recording belongs to a different student.',
         'not_audio'         => 'Only an audio recording can be published to the gallery.',
         'not_found'         => 'That recital or piece no longer exists.',
+        'too_long'          => 'That piece is longer than this recital allows. Choose a shorter piece or a movement of it.',
+        'not_cleared'       => 'They have no current clearance to supervise children, and the academy requires one. Record their checks first.',
+        'invalid_role'      => 'Choose a role.',
+        'person_required'   => 'Choose a member of staff.',
+        'not_an_adult_helper' => 'Students cannot be on the crew.',
+        'not_performing'    => 'They are not on this programme.',
+        'not_checked_in'    => 'They were never checked in.',
+        'not_an_authorised_adult' => 'That adult is not a guardian on the account or someone a guardian named for this recital. Do not let the child go; call the guardian.',
+        'not_your_child'    => 'That student is not linked to your account.',
+        'collector_name_required' => 'Write the adult\'s full name.',
+        'hall_full'         => 'The hall is full.',
+        'over_allowance'    => 'That is more guests than each performer may bring.',
+        'not_published'     => 'The programme is printed once it is published.',
     ];
     return $w[$code] ?? $code;
 }
@@ -274,6 +303,10 @@ function mam_recital_propose(int $recitalId, int $studentId, array $f): int {
         if ($dupe) return (int) $dupe['id'];
     }
     if ($title === '') throw new InvalidArgumentException('title_required');
+    // The recital's time cap per piece, stated when the call opened (recital-day.php).
+    if (isset($r['max_piece_min']) && $r['max_piece_min'] !== null && (int) ($f['duration_min'] ?? 4) > (int) $r['max_piece_min']) {
+        throw new InvalidArgumentException('too_long');
+    }
 
     $id = mam_db_insert('recital_items', [
         'recital_id'    => $recitalId,
@@ -854,7 +887,7 @@ function mam_recital_gallery(int $recitalId): array {
  * running order the printed programme uses, so a parent planning the evening
  * reads exactly what the programme says rather than a second, drifting answer.
  */
-function mam_recital_for_guardian(int $studentId): array {
+function mam_recital_for_guardian(int $studentId, ?int $guardianId = null): array {
     $upcoming = []; $past = [];
     foreach (mam_recital_for_student($studentId) as $it) {
         $status  = (string) $it['recital_status'];
@@ -889,6 +922,23 @@ function mam_recital_for_guardian(int $studentId): array {
             'programme_url' => '/recital/' . $it['slug'],
             'audio_url'     => mam_recital_recording_published((int) $it['id']) ? '/api/media/recital-take?item=' . (int) $it['id'] : null,
         ];
+        // The evening's arrangements (recital-day.php): seats this guardian
+        // reserved, and the adults named to collect the child. Upcoming only.
+        if ($status === 'programmed' && $guardianId && function_exists('mam_recital_seats')) {
+            $rid = (int) $it['recital_id'];
+            $seats = mam_recital_seats($rid);
+            $mine = mam_db_row('SELECT seats FROM recital_guests WHERE recital_id = ? AND user_id = ?', [$rid, $guardianId]);
+            $entry['day'] = [
+                'recital_id'   => $rid,
+                'student_id'   => $studentId,
+                'seats'        => $mine ? (int) $mine['seats'] : null,
+                'per_performer'=> $seats['per_performer'],
+                'seats_left'   => $seats['left'],
+                'full'         => $seats['full'],
+                'collectors'   => array_map(fn($c) => ['id' => (int) $c['id'], 'name' => (string) $c['name']],
+                                    mam_db_all('SELECT id, name FROM recital_collectors WHERE recital_id = ? AND student_id = ? ORDER BY id', [$rid, $studentId])),
+            ];
+        }
         if ($status === 'completed') $past[] = $entry; else $upcoming[] = $entry;
     }
     return ['upcoming' => $upcoming, 'past' => $past];

@@ -79,6 +79,19 @@ if ($recital && !empty($_GET['ics'])) {
     exit;
 }
 
+/* ── The printed programme (A5 PDF) ──────────────────────────────────────
+   Published programmes only; the lib applies the same naming rule as this page. */
+if ($recital && ($_GET['print'] ?? '') === 'pdf') {
+    try { $pdf = mam_recital_programme_pdf((int) $recital['id']); }
+    catch (Throwable $e) { http_response_code(404); echo 'The programme has not been published yet.'; exit; }
+    header_remove('Content-Type');
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="' . preg_replace('/[^a-z0-9-]/', '', (string) $recital['slug']) . '-programme.pdf"');
+    header('Cache-Control: no-cache');
+    echo $pdf;
+    exit;
+}
+
 if ($slug !== '' && !$recital) http_response_code(404);
 if ($recital && (string) $recital['status'] === 'completed') {
     // A signed-in member of the academy may hear the evening, where the lib allows.
@@ -268,8 +281,16 @@ site_header('inner', '/recital');
       </section>
     <?php endif; ?>
 
+    <?php $seatInfo = $st === 'programmed' && function_exists('mam_recital_seats') ? mam_recital_seats((int) $recital['id']) : null;
+      if ($seatInfo && $seatInfo['full']): ?>
+      <p class="rc-measure" style="margin: 32px 0 0; font-size: 17px; color: #3E342B"><strong>The hall is full.</strong> Performers' families have reserved their seats; we are sorry we cannot take more.</p>
+    <?php elseif ($seatInfo && $seatInfo['per_performer'] !== null): ?>
+      <p class="rc-measure" style="margin: 32px 0 0; font-size: 17px; color: #3E342B">Seats are limited: each performer's family may reserve <?= (int) $seatInfo['per_performer'] ?> in the guardian portal.</p>
+    <?php endif; ?>
+
     <div class="rc-actions">
       <?php if ($st === 'programmed' && !empty($recital['starts_at'])): ?><a class="rc-btn" href="/recital/<?= $e((string) $recital['slug']) ?>.ics">Add to calendar</a><?php endif; ?>
+      <?php if (in_array($st, ['programmed', 'completed'], true)): ?><a class="rc-btn" href="/recital/<?= $e((string) $recital['slug']) ?>?print=pdf">Printed programme</a><?php endif; ?>
       <a class="rc-btn" href="/recital">All recitals</a>
     </div>
     <p style="margin: 24px 0 0; font-size: 14px; color: #574B40" class="rc-measure">This page is the large-print programme: it is real text and grows with your browser's text size. If you need anything else to come, <a class="ul" style="color: #8A5208" href="/contact">tell us</a>.</p>

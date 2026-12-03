@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 125;
+const MAM_SCHEMA_TARGET = 126;
 
 /**
  * Open (and cache) the PDO connection.
@@ -5103,6 +5103,58 @@ function mam_db_migrate(PDO $db): void {
         125 => "
             ALTER TABLE cohorts ADD COLUMN live_chat TEXT;
             ALTER TABLE cohorts ADD COLUMN live_share TEXT;
+        ",
+        // v126 — the Recital Hall on the day (recital-day.php): the hall, a time
+        // cap, stage notes and music rights; the crew; arrival and collection;
+        // the adults a guardian names to collect; family RSVPs.
+        126 => "
+            ALTER TABLE recitals ADD COLUMN capacity INTEGER;
+            ALTER TABLE recitals ADD COLUMN guests_per_performer INTEGER;
+            ALTER TABLE recitals ADD COLUMN max_piece_min INTEGER;
+            ALTER TABLE recital_items ADD COLUMN stage_notes TEXT;
+            ALTER TABLE recital_items ADD COLUMN rights TEXT;
+            CREATE TABLE IF NOT EXISTS recital_staff (
+              id         INTEGER PRIMARY KEY AUTOINCREMENT,
+              recital_id INTEGER NOT NULL REFERENCES recitals(id) ON DELETE CASCADE,
+              user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              role       TEXT NOT NULL CHECK (role IN ('lead','chaperone','stage_manager','page_turner','usher','accompanist')),
+              created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              created_at TEXT NOT NULL DEFAULT (datetime('now')),
+              UNIQUE (recital_id, user_id, role)
+            );
+            CREATE TABLE IF NOT EXISTS recital_attendance (
+              id             INTEGER PRIMARY KEY AUTOINCREMENT,
+              recital_id     INTEGER NOT NULL REFERENCES recitals(id) ON DELETE CASCADE,
+              student_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              arrived_at     TEXT NOT NULL,
+              arrived_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              collected_at   TEXT,
+              collected_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              collector_name TEXT,
+              collected_marked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              flagged_at     TEXT,
+              UNIQUE (recital_id, student_id)
+            );
+            CREATE TABLE IF NOT EXISTS recital_collectors (
+              id         INTEGER PRIMARY KEY AUTOINCREMENT,
+              recital_id INTEGER NOT NULL REFERENCES recitals(id) ON DELETE CASCADE,
+              student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              name       TEXT NOT NULL,
+              phone      TEXT,
+              added_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_rcollect ON recital_collectors(recital_id, student_id);
+            CREATE TABLE IF NOT EXISTS recital_guests (
+              id         INTEGER PRIMARY KEY AUTOINCREMENT,
+              recital_id INTEGER NOT NULL REFERENCES recitals(id) ON DELETE CASCADE,
+              user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              seats      INTEGER NOT NULL DEFAULT 0 CHECK (seats >= 0),
+              created_at TEXT NOT NULL DEFAULT (datetime('now')),
+              updated_at TEXT,
+              UNIQUE (recital_id, user_id)
+            );
         ",
     ];
 

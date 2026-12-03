@@ -329,6 +329,8 @@ $r->group('/parent', function (MamRouter $r) use ($f) {
     // Reset my child's password (identity module): scope-checked, audited, a link.
     $r->post('/child-reset', $f('parent/child-reset.php'), [mw_csrf(), mw_role('parent'), mw_rate_limit('child_reset', 10, 3600)]);
     $r->get('/collectors', $f('parent/collectors.php'), [mw_role('parent')]);   // v104, read-only
+    // The recital evening: seats and who may collect the child (recital-day.php).
+    $r->post('/recital', $f('parent/recital.php'), [mw_csrf(), mw_role('parent'), mw_rate_limit_user('parent_recital', 60, 3600)]);
     $r->post('/consent', $f('parent/consent.php'),  [mw_csrf(), mw_role('parent', 'admin')]);
     // Ratified termly reports (guardian redesign §3.3). The design writes these
     // as /api/guardian/*; they live here because /parent is this repo's guardian

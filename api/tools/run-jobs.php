@@ -73,6 +73,12 @@ $step('video_analysis_enqueue', function () {
 $step('recital_reminders', function () {
     if (function_exists('mam_recital_reminder_sweep')) printf("recitals   : performers and guardians reminded %d\n", mam_recital_reminder_sweep());
 });
+// A child checked in at a recital and not signed out after the collection
+// window goes to the safeguarding officer (recital-day.php). Runs whenever
+// this job runs; the console's door register shows "still here" live.
+$step('recital_uncollected', function () {
+    if (function_exists('mam_recital_uncollected_sweep')) printf("recitals   : children not collected, raised %d\n", mam_recital_uncollected_sweep());
+});
 $step('birthdays', function () {
     if (function_exists('mam_automation_ktams_birthday_sweep')) printf("birthdays  : KTAMS notes sent %d\n", mam_automation_ktams_birthday_sweep());
 });

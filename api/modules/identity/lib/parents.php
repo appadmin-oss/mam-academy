@@ -471,7 +471,7 @@ function mam_parent_child_detail(int $parentId, int $studentId): array {
         // The Recital Hall — what the child is performing, when they step out,
         // and what they have already played. The single most useful thing a
         // guardian can be told, and it was previously nowhere in this payload.
-        'recitals'     => function_exists('mam_recital_for_guardian') ? mam_recital_for_guardian($studentId) : ['upcoming' => [], 'past' => []],
+        'recitals'     => function_exists('mam_recital_for_guardian') ? mam_recital_for_guardian($studentId, $parentId) : ['upcoming' => [], 'past' => []],
         // Work the child handed in to a class space and a teacher marked. Under
         // 'reports', like every other mark, so a billing-only guardian sees none.
         'space_marks'  => mam_space_marked_work($studentId),

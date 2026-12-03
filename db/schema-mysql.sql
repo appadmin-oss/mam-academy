@@ -4714,3 +4714,70 @@ INSERT INTO schema_version (version) VALUES (124) ON DUPLICATE KEY UPDATE versio
 ALTER TABLE cohorts ADD COLUMN live_chat VARCHAR(8) NULL;
 ALTER TABLE cohorts ADD COLUMN live_share VARCHAR(8) NULL;
 INSERT INTO schema_version (version) VALUES (125) ON DUPLICATE KEY UPDATE version = version;
+
+-- v126 — the Recital Hall on the day: the hall, a time cap, stage notes, music rights,
+-- the crew, arrival and collection, named collectors, family RSVPs.
+ALTER TABLE recitals ADD COLUMN capacity INT NULL;
+ALTER TABLE recitals ADD COLUMN guests_per_performer INT NULL;
+ALTER TABLE recitals ADD COLUMN max_piece_min INT NULL;
+ALTER TABLE recital_items ADD COLUMN stage_notes TEXT NULL;
+ALTER TABLE recital_items ADD COLUMN rights VARCHAR(16) NULL;
+CREATE TABLE IF NOT EXISTS recital_staff (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  recital_id INT NOT NULL,
+  user_id INT NOT NULL,
+  role VARCHAR(16) NOT NULL,
+  created_by INT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_rstaff (recital_id, user_id, role),
+  CONSTRAINT chk_rstaff_role CHECK (role IN ('lead','chaperone','stage_manager','page_turner','usher','accompanist')),
+  CONSTRAINT fk_rstaff_recital FOREIGN KEY (recital_id) REFERENCES recitals(id) ON DELETE CASCADE,
+  CONSTRAINT fk_rstaff_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_rstaff_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS recital_attendance (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  recital_id INT NOT NULL,
+  student_id INT NOT NULL,
+  arrived_at DATETIME NOT NULL,
+  arrived_by INT NULL,
+  collected_at DATETIME NULL,
+  collected_by INT NULL,
+  collector_name VARCHAR(120) NULL,
+  collected_marked_by INT NULL,
+  flagged_at DATETIME NULL,
+  UNIQUE KEY uq_rattend (recital_id, student_id),
+  CONSTRAINT fk_rattend_recital FOREIGN KEY (recital_id) REFERENCES recitals(id) ON DELETE CASCADE,
+  CONSTRAINT fk_rattend_student FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_rattend_arrby FOREIGN KEY (arrived_by) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_rattend_colby FOREIGN KEY (collected_by) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_rattend_mark FOREIGN KEY (collected_marked_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS recital_collectors (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  recital_id INT NOT NULL,
+  student_id INT NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  phone VARCHAR(40) NULL,
+  added_by INT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_rcollect (recital_id, student_id),
+  CONSTRAINT fk_rcollect_recital FOREIGN KEY (recital_id) REFERENCES recitals(id) ON DELETE CASCADE,
+  CONSTRAINT fk_rcollect_student FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_rcollect_by FOREIGN KEY (added_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS recital_guests (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  recital_id INT NOT NULL,
+  user_id INT NOT NULL,
+  student_id INT NOT NULL,
+  seats INT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NULL,
+  UNIQUE KEY uq_rguest (recital_id, user_id),
+  CONSTRAINT chk_rguest_seats CHECK (seats >= 0),
+  CONSTRAINT fk_rguest_recital FOREIGN KEY (recital_id) REFERENCES recitals(id) ON DELETE CASCADE,
+  CONSTRAINT fk_rguest_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_rguest_student FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_version (version) VALUES (126) ON DUPLICATE KEY UPDATE version = version;

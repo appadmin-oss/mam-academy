@@ -18,6 +18,7 @@ return [
         'spaces',
         'recital',
         'recital-hall',
+        'recital-day',
         'repertoire',
         'challenges',
         'achievements',

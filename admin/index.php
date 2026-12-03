@@ -687,6 +687,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         'recital_decide' => 'curriculum', 'recital_reorder' => 'curriculum', 'recital_add_item' => 'curriculum',
         'recital_recording' => 'curriculum', 'recital_email' => 'curriculum',
         'recital_withdraw_item' => 'curriculum', 'recital_interval' => 'curriculum',
+        'recital_crew_add' => 'curriculum', 'recital_crew_remove' => 'curriculum', 'recital_check_in' => 'curriculum',
+        'recital_collect' => 'curriculum', 'recital_item_stage' => 'curriculum',
         'course_create' => 'curriculum', 'course_update' => 'curriculum', 'course_toggle' => 'curriculum',
         'program_create' => 'curriculum', 'program_update' => 'curriculum',
         'link_course' => 'curriculum', 'unlink_course' => 'curriculum',
@@ -3421,6 +3423,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 foreach (['starts_at', 'doors_open_at', 'submissions_close_at'] as $k) {
                     $f[$k] = ($_POST[$k] ?? '') !== '' ? str_replace('T', ' ', (string)$_POST[$k]) . ':00' : null;
                 }
+                foreach (['capacity', 'guests_per_performer', 'max_piece_min'] as $k) {
+                    if (array_key_exists($k, $_POST)) $f[$k] = (string)$_POST[$k];
+                }
                 mam_recital_update($rid, $f, $by);
                 header('Location: ' . $back . '&ok=' . urlencode('Recital updated.')); exit;
             }
@@ -3473,6 +3478,35 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             if ($action === 'recital_withdraw_item') {
                 mam_recital_staff_withdraw((int)($_POST['item_id'] ?? 0), (string)($_POST['reason'] ?? ''), $by);
                 header('Location: ' . $back . '&ok=' . urlencode('Taken off the programme. The student has been told.')); exit;
+            }
+            // The day (recital-day.php).
+            if ($action === 'recital_crew_add') {
+                $res = mam_recital_crew_add($rid, (int)($_POST['user_id'] ?? 0), (string)($_POST['role'] ?? ''), $by);
+                header('Location: ' . $back . '&ok=' . urlencode($res['warning'] ?? 'Added to the crew.')); exit;
+            }
+            if ($action === 'recital_crew_remove') {
+                mam_recital_crew_remove((int)($_POST['staff_id'] ?? 0), $by);
+                header('Location: ' . $back . '&ok=' . urlencode('Taken off the crew.')); exit;
+            }
+            if ($action === 'recital_check_in') {
+                mam_recital_check_in($rid, (int)($_POST['student_id'] ?? 0), $by);
+                header('Location: ' . $back . '&ok=' . urlencode('Checked in.') . '#rc-door'); exit;
+            }
+            if ($action === 'recital_collect') {
+                $who = (string)($_POST['collector'] ?? '');
+                $gid = str_starts_with($who, 'g:') ? (int)substr($who, 2) : null;
+                $name = str_starts_with($who, 'n:') ? substr($who, 2) : null;
+                mam_recital_collect($rid, (int)($_POST['student_id'] ?? 0), $by, $gid, $name);
+                header('Location: ' . $back . '&ok=' . urlencode('Signed out.') . '#rc-door'); exit;
+            }
+            if ($action === 'recital_item_stage') {
+                $iid = (int)($_POST['item_id'] ?? 0);
+                $rights = (string)($_POST['rights'] ?? '');
+                if (!mam_db_row('SELECT id FROM recital_items WHERE id = ? AND recital_id = ?', [$iid, $rid])) throw new RuntimeException('not_found');
+                mam_db_update('recital_items', ['stage_notes' => trim(mb_substr((string)($_POST['stage_notes'] ?? ''), 0, 300)) ?: null,
+                    'rights' => isset(MAM_RECITAL_RIGHTS[$rights]) && $rights !== 'unknown' ? $rights : null], ['id' => $iid]);
+                mam_audit('recital_item_stage', 'recital_item', $iid, ['rights' => $rights]);
+                header('Location: ' . $back . '&ok=' . urlencode('Saved.') . '#rc-run'); exit;
             }
             if ($action === 'recital_interval') {
                 mam_recital_update($rid, ['interval_after' => ($_POST['interval_after'] ?? '') === '' ? null : (int)$_POST['interval_after'],

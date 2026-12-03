@@ -496,7 +496,31 @@
         + (!done && x.slot_at ? '<span class="p-body">' + first + ' plays at about <b class="p-num">' + esc(x.slot_at) + '</b></span>' : '')
         + (done && x.audio_url ? '<audio controls preload="none" src="' + esc(x.audio_url) + '" aria-label="' + esc(x.title + ' — recording from the recital') + '"></audio>' : '')
         + '</span>'
-        + '<a class="p-ghost" href="' + esc(x.programme_url) + '" target="_blank" rel="noopener">Programme<span class="p-sr"> (new tab)</span></a></div>';
+        + '<a class="p-ghost" href="' + esc(x.programme_url) + '" target="_blank" rel="noopener">Programme<span class="p-sr"> (new tab)</span></a></div>'
+        + (!done && x.day ? dayForms(x) : '');
+    };
+    /* The evening's arrangements: seats for the family, and the adults who may
+       collect the child. A child leaves only with a guardian on the account or
+       somebody named here — the door checks their ID against the name. */
+    var dayForms = function (x) {
+      var d = x.day, k = d.recital_id + '-' + d.student_id;
+      var seatsLine = d.full && d.seats == null ? 'The hall is full.'
+        : (d.per_performer != null ? 'Up to ' + d.per_performer + ' guests' : 'Guests') + (d.seats_left != null ? ' · ' + d.seats_left + ' seats left in the hall' : '');
+      return '<div class="p-row"><span class="p-row-main">'
+        + '<form data-rc="seats" data-rid="' + d.recital_id + '" data-sid="' + d.student_id + '" data-err-host>'
+        + '<div class="p-field"><label for="rcs' + k + '">Seats for your family</label>'
+        + '<input id="rcs' + k + '" type="number" min="0"' + (d.per_performer != null ? ' max="' + d.per_performer + '"' : '') + ' value="' + esc(d.seats != null ? d.seats : '') + '" inputmode="numeric"></div>'
+        + '<span class="p-caption">' + esc(seatsLine) + (d.seats != null ? ' · You have reserved ' + d.seats + '.' : '') + '</span>'
+        + '<div class="p-actions"><button type="submit" class="p-ghost">Save seats</button></div><p class="p-err" role="alert" hidden></p></form>'
+        + '<span class="p-body">Who may collect ' + first + ' afterwards: you, any guardian on the account'
+        + (d.collectors.length ? ', and ' + d.collectors.map(function (c) {
+            return esc(c.name) + ' <button type="button" class="p-ghost" data-rc-del="' + c.id + '" data-rid="' + d.recital_id + '" data-sid="' + d.student_id + '" aria-label="Remove ' + esc(c.name) + '">Remove</button>';
+          }).join(', ') : '') + '.</span>'
+        + '<form data-rc="collector" data-rid="' + d.recital_id + '" data-sid="' + d.student_id + '" data-err-host>'
+        + '<div class="p-field"><label for="rcn' + k + '">Name another adult (full name, as on their ID)</label><input id="rcn' + k + '" maxlength="120" autocomplete="off"></div>'
+        + '<div class="p-field"><label for="rcp' + k + '">Their phone (optional)</label><input id="rcp' + k + '" type="tel" maxlength="40"></div>'
+        + '<div class="p-actions"><button type="submit" class="p-ghost">Add</button></div><p class="p-err" role="alert" hidden></p></form>'
+        + '</span></div>';
     };
     return '<div class="p-gap-t"></div><section class="p-card is-flush"><div class="p-card-head">'
       + '<span class="p-label">Recitals · ' + first + '</span></div><div class="p-rows">'
@@ -1811,6 +1835,31 @@
   }
   document.addEventListener('submit', function (e) {
     if (e.target && e.target.id === 'composeForm') { e.preventDefault(); sendCompose(); }
+    var f = e.target && e.target.closest ? e.target.closest('form[data-rc]') : null;
+    if (!f) return;
+    e.preventDefault();
+    var body = { recital_id: Number(f.getAttribute('data-rid')), student_id: Number(f.getAttribute('data-sid')), action: f.getAttribute('data-rc') };
+    var inputs = f.querySelectorAll('input');
+    if (body.action === 'seats') body.seats = Number(inputs[0].value || 0);
+    else { body.name = inputs[0].value.trim(); body.phone = inputs[1].value.trim(); }
+    var errEl = f.querySelector('.p-err');
+    if (errEl) errEl.hidden = true;
+    write(f.querySelector('button[type=submit]'), API.request('parent/recital', { method: 'POST', body: body }),
+      function () { toast(body.action === 'seats' ? 'Seats saved.' : 'Added. Ask them to bring ID.', 'good'); renderReports(); })
+      .catch(function (err) { if (errEl) { errEl.textContent = RC_WORDS[err && err.body ? (err.body.error || '') : ''] || (P.errText ? P.errText(err, 'That did not save.') : 'That did not save.'); errEl.hidden = false; } });
+  });
+  var RC_WORDS = {
+    over_allowance: 'That is more guests than each performer may bring.',
+    hall_full: 'The hall is full — there are not that many seats left.',
+    collector_name_required: 'Please give their full name.',
+    recital_closed: 'Seats can no longer be changed for this recital.'
+  };
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-rc-del]') : null;
+    if (!b) return;
+    write(b, API.request('parent/recital', { method: 'POST', body: { action: 'uncollector', collector_id: Number(b.getAttribute('data-rc-del')),
+      recital_id: Number(b.getAttribute('data-rid')), student_id: Number(b.getAttribute('data-sid')) } }),
+      function () { toast('Removed.', 'good'); renderReports(); }).catch(function () {});
   });
 
   /* Escape closes the sheet; the sheet traps Tab while it is open. */

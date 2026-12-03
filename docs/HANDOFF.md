@@ -3117,3 +3117,50 @@ different things, none of them the mastery score.
   a class's lead could not see what its assistant set. It now asks `mam_iportal_may_mark()` per
   submission, and a non-author sees only the students they teach on it.
 Tests: `test_submissions.php` (both behaviour tests fail with the fix reverted).
+
+## 4z28. 2026-12-03 — students share and chat by class; the recital night (schema v125–v126)
+
+**Live classes: the class may choose (v125, `live-record.php`).** `cohorts.live_chat` and
+`cohorts.live_share` are `default | on | off`. `default` follows the academy setting
+(`live_chat_minors`, `live_student_share`), which stays the SAFEST choice (both off); a class's
+lead or assistant (`mam_teaching_role`) or an admin may turn either on or off for that class —
+cohort screen › "Chat and screen sharing" → `POST /api/instructor/live-prefs`
+(`mam_live_class_prefs_set`, audited). A one-session cover cannot. Everything that decides reads
+`mam_live_chat_on()` / `mam_live_student_share_on()`, which ask the class first: the signed token's
+`screen-sharing` claim, the toolbar and the join payload. Chat with children is still screened and
+never kept on the timeline; switching it on does not change that.
+
+**The recital night (v126, `community/lib/recital-day.php`, `test_recital_day.php`).** From a
+review of school and conservatoire recital practice (safer-recruitment chaperoning, sign-in /
+sign-out of minors, capacity and RSVP, the printed programme, a stage manager's run sheet, a music
+performance licence). Built:
+- **Crew** (`recital_staff`): lead, chaperone, stage manager, page turner, usher, accompanist. The
+  three that SUPERVISE children go through the vetting gate (refused under `enforce`, warned under
+  `warn`), and `mam_recital_supervision()` asks for at least 2 cleared adults and one per 10
+  children. A student is never crew.
+- **The door** (`recital_attendance`): check in; a child signs out only to a guardian on the
+  account or an adult a guardian NAMED for this recital (`recital_collectors`, guardian portal) —
+  the door checks ID against the name. A child still signed in 30 minutes after the end goes to
+  the safeguarding officer once (`recital_uncollected` in `run-jobs.php`, `mam_sg_auto`).
+- **Completing reads the register**: where the door kept one, a performer never checked in is
+  `withdrawn` ("Did not arrive on the night."), so no repertoire, badge or mastery claims a piece
+  nobody played.
+- **The hall**: `capacity` and `guests_per_performer`; families reserve seats in the guardian
+  portal (`POST /api/parent/recital`, the `reports` grant); refused past the allowance or when full.
+  The public page says when the hall is full.
+- **A time cap**: `max_piece_min`; a longer piece is refused when put forward.
+- **Rights**: each item is public domain (composer died > 70 years ago — Copyright Act 2022),
+  licensed, original or unknown, derived from the composer's dates where it can be; the office is
+  warned of unknowns before the night.
+- **Run sheet** (console) and **printed programme** (`/recital/{slug}?print=pdf`, A5, FPDF, the
+  site fonts). The PDF names children by the same rule as the page (first name only without media
+  consent); it prints only a published programme.
+
+**Not built — the owner's decisions:**
+1. Ticket fees and paid seats (today a seat is free and reserved through the portal only).
+2. A livestream (recommend: none, or the portal only for families of performers).
+3. The chaperone ratio and minimum age (1 per 10, 2 minimum, adults only, set as constants).
+4. Which music licence the academy holds (MCSN or COSON), so "licensed" can be stated, not assumed.
+5. Per-level time caps (today one cap per recital).
+6. Whether a child's full name may be printed with media consent (today: yes; without it, first name).
+Also not built: accompanist rehearsal booking, and a programme freeze date before the night.

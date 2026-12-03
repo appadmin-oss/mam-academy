@@ -1421,6 +1421,15 @@ Two conventions these established:
   `feedback.rubric_json` and the mastery score reads them by KEY (`MAM_MASTERY_MARKING_MAP`), never
   by label ("Time" ≠ "timing"); "Not assessed" is skipped, never a zero. A recital piece counts only
   once PLAYED. Students never receive `rubric_json` from any route. Hand-ins notify the teacher.
+- **The recital night (v126, `recital-day.php`, HANDOFF §4z28)**: crew who SUPERVISE children
+  (lead, chaperone, stage manager) pass the vetting gate, 2 cleared adults minimum and one per 10
+  children; a child signs out only to a linked guardian or an adult a guardian NAMED for that
+  recital, and one still signed in 30 min after the end goes to the DSO; completing withdraws a
+  performer the door never checked in; seats, the time cap and music rights are checked on the
+  way in. The printed programme uses the page's naming rule.
+- **Live chat and share per class (v125, HANDOFF §4z28)**: `cohorts.live_chat`/`live_share` =
+  default | on | off, set by the class's lead/assistant or an admin; default follows the academy
+  setting (safest: off). Ask `mam_live_chat_on()` / `mam_live_student_share_on()`, never the setting.
 - **Recital judgement layer (v124, `recital-hall.php`, HANDOFF §4z26)**: the student's own teacher
   says ready / not yet (advice; the office decides; asked through `mam_teaches_student()`); the
   suggested order is by pacing, NEVER by level, and is only applied when a person presses it; date

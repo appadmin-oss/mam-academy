@@ -238,6 +238,10 @@ function mam_recital_date_checks(array $r, ?int $totalMin = null): array {
             }
         } catch (\Throwable $e) { /* a check that cannot run says nothing rather than something wrong */ }
     }
+    // The day: supervising adults, music rights, the hall (recital-day.php).
+    if (function_exists('mam_recital_day_checks')) {
+        try { $out = array_merge($out, mam_recital_day_checks($r)); } catch (\Throwable $e) {}
+    }
     return $out;
 }
 

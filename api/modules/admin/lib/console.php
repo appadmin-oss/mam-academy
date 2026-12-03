@@ -2383,6 +2383,24 @@ function mam_console_events(array $q = []): array {
             $out['recordings'][(int) $it['id']] = mam_console_try('ev.rec', fn() => mam_recital_available_recordings((int) $it['student_id'], 10), []);
         }
     }
+    // The day (recital-day.php): the crew, the door register, the hall, the run sheet.
+    if (function_exists('mam_recital_crew')) {
+        $out['crew'] = mam_console_try('ev.crew', fn() => mam_recital_crew($sel), []);
+        $out['supervision'] = mam_console_try('ev.sup', fn() => mam_recital_supervision($sel), null);
+        $out['seats'] = mam_console_try('ev.seats', fn() => mam_recital_seats($sel), null);
+        $out['register'] = in_array((string) $r['status'], ['programmed', 'completed'], true) ? mam_console_try('ev.reg', fn() => mam_recital_register($sel), []) : [];
+        $out['run_sheet'] = in_array((string) $r['status'], ['open', 'programmed'], true) ? mam_console_try('ev.run', fn() => mam_recital_run_sheet($sel), null) : null;
+        $out['guardians'] = [];
+        if ($sids) foreach (mam_console_rows('ev.guard', 'SELECT pl.student_id, u.id, u.name FROM parent_links pl JOIN users u ON u.id = pl.parent_id
+                WHERE pl.student_id IN (' . implode(',', array_fill(0, count($sids), '?')) . ') ORDER BY u.name', $sids) as $g) {
+            $out['guardians'][(int) $g['student_id']][] = ['id' => (int) $g['id'], 'name' => (string) $g['name']];
+        }
+        $out['staff'] = in_array((string) $r['status'], ['completed', 'cancelled'], true) ? [] : mam_console_rows('ev.staff',
+            "SELECT DISTINCT u.id, u.name FROM users u JOIN user_roles ur ON ur.user_id = u.id AND ur.role IN ('instructor','admin')
+              WHERE u.status = 'active' ORDER BY u.name LIMIT 400");
+        $out['rights_words'] = MAM_RECITAL_RIGHTS;
+        $out['roles'] = MAM_RECITAL_ROLES;
+    }
     if (in_array((string) $r['status'], ['draft', 'open'], true)) {
         $out['students'] = mam_console_rows('ev.students',
             "SELECT DISTINCT u.id, u.name FROM users u JOIN user_roles ur ON ur.user_id = u.id AND ur.role = 'student'

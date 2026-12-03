@@ -374,6 +374,109 @@ if ($status === 'programmed') $moves['open'] = ['Re-open to change it', 'Un-lock
     <?php ac_card_close(); ?>
     <?php endif; ?>
 
+    <?php /* ── The day (recital-day.php): the crew, the door, the hall ─────── */ ?>
+    <?php if (isset($d['crew']) && $status !== 'cancelled'):
+      $sup = $d['supervision'] ?? null; $seats = $d['seats'] ?? null; ?>
+    <?php ac_card_open('Crew', $sup && $sup['children'] ? $sup['cleared_adults'] . ' of ' . $sup['needed'] . ' cleared adults' : count($d['crew']) . ' on the night'); ?>
+      <div class="ac-cardbody">
+        <?php if ($sup && $sup['children'] && !$sup['ok']): ?>
+          <div class="ac-inline-banner" role="note"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> <?= (int) $sup['children'] ?> child<?= $sup['children'] === 1 ? '' : 'ren' ?> on the programme: at least <?= (int) $sup['needed'] ?> cleared adults must supervise backstage.</div>
+        <?php endif; ?>
+        <?php if (!$d['crew']): ?><p class="ac-note">Nobody yet. A lead and two chaperones is the usual start.</p><?php else: ?>
+          <ul class="ac-rc-brief">
+            <?php foreach ($d['crew'] as $c): ?>
+              <li><?= ac_h((string) $c['name']) ?> <span><?= ac_h((string) $c['role_label']) ?></span>
+                <?php if ($c['supervises']) echo $c['cleared'] ? ac_pill('Cleared', 'good') : ac_pill('No clearance', 'warn'); ?>
+                <?php if ($status !== 'completed') ac_action_btn('recital_crew_remove', 'events', $hid + ['staff_id' => (int) $c['id']], 'Remove', 'ac-btn ac-btn--sm ac-btn--ghost'); ?></li>
+            <?php endforeach; ?>
+          </ul>
+        <?php endif; ?>
+        <?php if (!empty($d['staff'])): ?>
+          <details class="ac-disclose ac-mt-sm"><summary class="ac-btn ac-btn--sm">Add to the crew…</summary>
+          <?php ac_form('recital_crew_add', 'events', $hid, 'class="ac-rc-form"'); ?>
+            <label class="ac-field"><span class="ac-label">Who</span><select class="ac-select" name="user_id" required><option value="">Choose…</option>
+              <?php foreach ($d['staff'] as $s): ?><option value="<?= (int) $s['id'] ?>"><?= ac_h((string) $s['name']) ?></option><?php endforeach; ?></select></label>
+            <label class="ac-field"><span class="ac-label">Role</span><select class="ac-select" name="role" required>
+              <?php foreach ($d['roles'] as $k => $lab): ?><option value="<?= ac_h($k) ?>"><?= ac_h($lab) ?></option><?php endforeach; ?></select></label>
+            <div class="ac-row"><button type="submit" class="ac-btn ac-btn--sm ac-btn--primary">Add</button></div>
+          <?php ac_form_end(); ?>
+          </details>
+        <?php endif; ?>
+      </div>
+    <?php ac_card_close('A lead, chaperone or stage manager supervises children, so they need the same clearance as a teacher. Ushers and page-turners do not.'); ?>
+
+    <?php if ($seats && ($seats['capacity'] !== null || $seats['taken'] > 0)): ?>
+    <?php ac_card_open('The hall', $seats['capacity'] !== null ? $seats['taken'] . ' of ' . $seats['capacity'] . ' seats' : $seats['taken'] . ' guests'); ?>
+      <div class="ac-cardbody"><p class="ac-note"><?= $seats['full'] ? 'Full. Families asking now are told so.' : ($seats['capacity'] !== null ? (int) $seats['left'] . ' seats left.' : 'No limit set.') ?>
+        <?= $seats['per_performer'] !== null ? ' Each performer may bring ' . (int) $seats['per_performer'] . '.' : '' ?></p></div>
+    <?php ac_card_close('Families answer from the guardian portal.'); ?>
+    <?php endif; ?>
+
+    <?php if (!empty($d['register'])): ?>
+    <div id="rc-door"></div>
+    <?php ac_card_open('At the door', count(array_filter($d['register'], fn($x) => $x['state'] === 'here')) . ' here'); ?>
+      <div class="ac-cardbody">
+        <ul class="ac-rc-brief">
+        <?php foreach ($d['register'] as $p): $sid = (int) $p['student_id']; ?>
+          <li><?= ac_h((string) $p['name']) ?>
+            <span><?= $p['state'] === 'here' ? 'Here since ' . ac_h(substr((string) $p['arrived_at'], 11, 5)) : ($p['state'] === 'gone' ? 'Left ' . ac_h(substr((string) $p['collected_at'], 11, 5)) . ($p['collected_by_name'] || $p['collector_name'] ? ' with ' . ac_h((string) ($p['collected_by_name'] ?: $p['collector_name'])) : '') : 'Not here yet') ?></span>
+            <?php if ($p['state'] === 'expected' && $status === 'programmed') ac_action_btn('recital_check_in', 'events', $hid + ['student_id' => $sid], 'Check in', 'ac-btn ac-btn--sm'); ?>
+            <?php if ($p['state'] === 'here'): ?>
+              <?php if (!$p['child']): ac_action_btn('recital_collect', 'events', $hid + ['student_id' => $sid], 'Sign out', 'ac-btn ac-btn--sm'); else:
+                $opts = array_merge(array_map(fn($g) => ['g:' . $g['id'], $g['name'] . ' (guardian)'], $d['guardians'][$sid] ?? []),
+                                    array_map(fn($c) => ['n:' . $c['name'], $c['name'] . ' (named by ' . ($c['named_by'] ?? 'a guardian') . ')'], $p['collectors'] ?? [])); ?>
+                <?php if (!$opts): ?><?= ac_pill('Nobody authorised — call the guardian', 'warn') ?><?php else: ?>
+                <?php ac_form('recital_collect', 'events', $hid + ['student_id' => $sid], 'class="ac-inline"'); ?>
+                  <label class="ac-vh" for="col<?= $sid ?>">Collected by</label>
+                  <select class="ac-select" id="col<?= $sid ?>" name="collector" required><option value="">Collected by…</option>
+                    <?php foreach ($opts as [$v, $lab]): ?><option value="<?= ac_h($v) ?>"><?= ac_h($lab) ?></option><?php endforeach; ?></select>
+                  <button type="submit" class="ac-btn ac-btn--sm">Sign out</button>
+                <?php ac_form_end(); endif; endif; ?>
+            <?php endif; ?></li>
+        <?php endforeach; ?>
+        </ul>
+      </div>
+    <?php ac_card_close('A child goes home only with a guardian on the account or an adult their guardian named for this recital — check their ID. A child still signed in half an hour after the end is raised with the safeguarding officer.'); ?>
+    <?php endif; ?>
+
+    <?php if (!empty($d['run_sheet']['rows'])): ?>
+    <div id="rc-run"></div>
+    <?php ac_card_open('Run sheet', 'for whoever runs the stage'); ?>
+      <div class="ac-cardbody">
+        <details class="ac-disclose"><summary class="ac-btn ac-btn--sm">Open the run sheet…</summary>
+        <ol class="ac-rc-sugg ac-mt-sm">
+          <?php foreach ($d['run_sheet']['rows'] as $row): ?>
+            <?php if (!empty($row['interval'])): ?><li><strong><?= ac_h((string) ($row['at'] ?? '')) ?> Interval</strong> · <?= (int) $row['minutes'] ?> min</li><?php continue; endif; ?>
+            <li><strong><?= ac_h((string) ($row['at'] ?? '')) ?></strong> <?= ac_h((string) $row['performer']) ?> — <?= ac_h((string) $row['piece']) ?>
+              <?= $row['presence'] === 'here' ? ac_pill('Here', 'good') : ($row['presence'] === 'gone' ? ac_pill('Left', 'warn') : '') ?>
+              <?= $row['rights'] === 'unknown' ? ac_pill('Rights not checked', 'warn') : ac_pill($d['rights_words'][$row['rights']] ?? '') ?>
+              <div class="ac-rc-meta"><?= ac_h(ac_join([$row['accompanist'] ? 'with ' . $row['accompanist'] : '', $row['stage'] ? 'Stage: ' . $row['stage'] : '', $row['next'] ? 'Next: ' . $row['next'] : 'Last'])) ?></div>
+            </li>
+          <?php endforeach; ?>
+        </ol>
+        <?php if ($status !== 'completed'): ?>
+          <p class="ac-hint ac-mt-sm">Stage notes and music rights, one piece at a time:</p>
+          <?php foreach (array_filter($d['items'], fn($x) => in_array((string) $x['status'], ['accepted', 'performed'], true)) as $it): ?>
+            <?php ac_form('recital_item_stage', 'events', $hid + ['item_id' => (int) $it['id']], 'class="ac-rc-form ac-mt-sm"'); ?>
+              <span class="ac-label"><?= ac_h((string) $it['title'] . ' — ' . $it['student_name']) ?></span>
+              <div class="ac-grid ac-grid--2">
+                <label class="ac-field"><span class="ac-label">Stage (piano lid, stand, chair, mic)</span><input class="ac-input" name="stage_notes" maxlength="300" value="<?= ac_h((string) ($it['stage_notes'] ?? '')) ?>"></label>
+                <label class="ac-field"><span class="ac-label">Music rights</span><select class="ac-select" name="rights">
+                  <?php foreach ($d['rights_words'] as $k => $lab): ?><option value="<?= ac_h($k) ?>"<?= ((string) ($it['rights'] ?? 'unknown') ?: 'unknown') === $k ? ' selected' : '' ?>><?= ac_h($lab) ?></option><?php endforeach; ?></select></label>
+              </div>
+              <div class="ac-row"><button type="submit" class="ac-btn ac-btn--sm">Save</button></div>
+            <?php ac_form_end(); ?>
+          <?php endforeach; ?>
+        <?php endif; ?>
+        </details>
+        <?php if (in_array($status, ['programmed', 'completed'], true)): ?>
+          <p class="ac-mt-sm"><a class="ac-btn ac-btn--sm" href="/recital/<?= ac_h(rawurlencode((string) $r['slug'])) ?>?print=pdf">Printed programme (PDF)</a></p>
+        <?php endif; ?>
+      </div>
+    <?php ac_card_close('A piece by a composer who died more than 70 years ago is public domain. Anything newer needs the academy\'s performance licence (MCSN).'); ?>
+    <?php endif; ?>
+    <?php endif; ?>
+
     <?php if (!in_array($status, ['completed', 'cancelled'], true)): ?>
     <?php ac_card_open('Details'); ?>
       <div class="ac-cardbody">
@@ -385,6 +488,11 @@ if ($status === 'programmed') $moves['open'] = ['Re-open to change it', 'Un-lock
           <label class="ac-field"><span class="ac-label">Begins (Lagos time)</span><input class="ac-input" type="datetime-local" name="starts_at" value="<?= ac_h($dtl($r['starts_at'])) ?>"></label>
           <label class="ac-field"><span class="ac-label">Doors open</span><input class="ac-input" type="datetime-local" name="doors_open_at" value="<?= ac_h($dtl($r['doors_open_at'])) ?>"></label>
           <label class="ac-field"><span class="ac-label">Pieces close</span><input class="ac-input" type="datetime-local" name="submissions_close_at" value="<?= ac_h($dtl($r['submissions_close_at'])) ?>"></label>
+          <div class="ac-grid ac-grid--2">
+            <label class="ac-field"><span class="ac-label">Seats in the hall</span><input class="ac-input" type="number" name="capacity" min="1" max="5000" value="<?= ac_h((string) ($r['capacity'] ?? '')) ?>" placeholder="Not limited"></label>
+            <label class="ac-field"><span class="ac-label">Guests per performer</span><input class="ac-input" type="number" name="guests_per_performer" min="0" max="20" value="<?= ac_h((string) ($r['guests_per_performer'] ?? '')) ?>" placeholder="Not limited"></label>
+            <label class="ac-field"><span class="ac-label">Longest piece (minutes)</span><input class="ac-input" type="number" name="max_piece_min" min="1" max="60" value="<?= ac_h((string) ($r['max_piece_min'] ?? '')) ?>" placeholder="Not limited"></label>
+          </div>
           <label class="ac-field"><span class="ac-label">Introduction</span><textarea class="ac-textarea" name="description" rows="3" maxlength="1000"><?= ac_h((string) ($r['description'] ?? '')) ?></textarea></label>
           <label class="ac-field"><span class="ac-label">Note at the foot (access, parking, thanks)</span><textarea class="ac-textarea" name="programme_note" rows="3" maxlength="2000"><?= ac_h((string) ($r['programme_note'] ?? '')) ?></textarea></label>
           <?php if ($status === 'programmed'): ?><p class="ac-hint">The programme is public. A new time or venue reaches families only when you email it again.</p><?php endif; ?>
