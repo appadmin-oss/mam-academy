@@ -137,6 +137,24 @@ function mam_setting_is_quantity($default): bool {
 const MAM_SETTINGS_OWN_BLOCK = ['Admissions policy' => 'settings#adm-policy', 'Admission letters' => 'letters', 'Video analysis' => 'settings#video-analysis'];
 
 /** mam_settings_schema() without the groups edited in their own block (MAM_SETTINGS_OWN_BLOCK). */
+/** A settings group's address on the Settings screen ("Fees & surcharges" → "fees-surcharges"). */
+function mam_settings_group_slug(string $group): string {
+    return trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($group)), '-');
+}
+
+/**
+ * Where each group sits on the Settings home, so the office finds a setting by
+ * what it is about rather than scrolling one long form. A group not named here
+ * is listed under Other, so a new group is never hidden.
+ */
+const MAM_SETTINGS_AREAS = [
+    'Money'           => ['Level base prices (USD)', 'Programme pricing (USD)', 'Programme adjustments', 'Programme pricing (legacy)',
+                          'Fees & surcharges', 'Invoice', 'Currency', 'Scholarship', 'Store'],
+    'Teaching'        => ['Academy (LMS)', 'Online classes', 'Check-in', 'Rescheduling', 'Accountability', 'Summer Programme', 'ID Cards'],
+    'People & safety' => ['Safeguarding', 'Faculty', 'Data protection', 'Notifications'],
+    'Services'        => ['CDN (Cloudinary)'],
+];
+
 function mam_settings_schema_generic(): array {
     return array_values(array_filter(mam_settings_schema(), static fn($r) => !isset(MAM_SETTINGS_OWN_BLOCK[$r[0]])));
 }

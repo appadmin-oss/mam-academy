@@ -82,19 +82,33 @@ $CR_render = static function (string $screen, array $d) use ($CR_root): string {
     (static function () use ($CR_root, $screen, $d) { require "$CR_root/partials/admin-console/$screen.php"; })();
     return (string) ob_get_clean();
 };
-$CR_html = $CR_render('settings', mam_console_settings());
+$CR_home = $CR_render('settings', mam_console_settings());
+$CR_groups = [];
+foreach (mam_settings_schema_generic() as $row) $CR_groups[mam_settings_group_slug((string) $row[0])][] = $row[1];
+$CR_unlinked = array_values(array_filter(array_keys($CR_groups), static fn($g) => !str_contains($CR_home, 'section=' . $g . '"')));
+t_eq($CR_unlinked, [], 'the Settings home links every section, so no setting is left without a way in');
+t_ok(!str_contains($CR_home, 'id="settings-form"'), '…and carries no 92-field form of its own');
 
-$CR_form = preg_match('/<form[^>]*id="settings-form".*?<\/form>/s', $CR_html, $m) ? $m[0] : '';
-t_ok($CR_form !== '' && str_contains($CR_form, 'value="save_settings"'), 'Settings has a form that posts save_settings');
-$CR_missing = [];
-foreach (mam_settings_schema_generic() as $row) {
-    if (!preg_match('/name="' . preg_quote($row[1], '/') . '"/', $CR_form)) $CR_missing[] = $row[1];
+$CR_missing = []; $CR_leak = []; $CR_forms = [];
+foreach ($CR_groups as $CR_slug => $CR_keys) {
+    $CR_page = $CR_render('settings', mam_console_settings(['section' => $CR_slug]));
+    $CR_f = preg_match('/<form[^>]*id="settings-form".*?<\/form>/s', $CR_page, $m) ? $m[0] : '';
+    $CR_forms[$CR_slug] = $CR_f;
+    if (!str_contains($CR_f, 'name="_section" value="' . $CR_slug . '"')) $CR_missing[] = "$CR_slug:_section";
+    foreach ($CR_keys as $CR_k) if (!preg_match('/name="' . preg_quote($CR_k, '/') . '"/', $CR_f)) $CR_missing[] = $CR_k;
+    foreach ($CR_groups as $CR_o => $CR_ok) if ($CR_o !== $CR_slug) foreach ($CR_ok as $CR_k) if (preg_match('/name="' . preg_quote($CR_k, '/') . '"/', $CR_f)) $CR_leak[] = "$CR_slug:$CR_k";
 }
-t_eq($CR_missing, [], 'the form carries EVERY generic schema key — the handler resets any key it is not sent');
+t_eq($CR_missing, [], 'each section\'s form names its section and carries every key in it');
+t_eq($CR_leak, [], '…and no key from another section');
+$CR_form = implode("\n", $CR_forms);
+t_ok(str_contains($CR_form, 'value="save_settings"'), 'Settings sections post save_settings');
+$CR_idx = (string) file_get_contents(dirname(__DIR__, 2) . '/admin/index.php');
+t_ok(str_contains($CR_idx, 'foreach ($rows as $row)') && str_contains($CR_idx, "mam_settings_group_slug((string) \$r[0]) === \$section"),
+    'the save touches only the posted section\'s keys — a key from another section is never reset by it');
 $CR_own = array_values(array_filter(mam_settings_schema(), static fn($r) => isset(MAM_SETTINGS_OWN_BLOCK[$r[0]])));
 t_ok($CR_own !== [] && !array_filter($CR_own, static fn($r) => preg_match('/name="' . preg_quote($r[1], '/') . '"/', $CR_form)),
-    'a group with its own block (Admissions policy, Admission letters) is NOT in the generic form, so its save cannot reset them');
-t_ok(str_contains((string) file_get_contents(dirname(__DIR__, 2) . '/admin/index.php'), 'foreach (mam_settings_schema_generic() as $row)'),
+    'a group with its own block (Admissions policy, Admission letters) is NOT in any section form, so its save cannot reset them');
+t_ok(str_contains($CR_idx, 'array_filter(mam_settings_schema_generic(),'),
     '…and the generic save iterates the same generic list');
 t_ok((bool) preg_match('/<input type="hidden" name="scholarship_enabled" value="0">\s*<input type="checkbox" role="switch"[^>]*name="scholarship_enabled" value="1"/', $CR_form),
     'an on/off setting is a switch that always posts a value: a hidden 0 BEFORE the box, because an unticked checkbox posts nothing, which the handler reads as "the default"');

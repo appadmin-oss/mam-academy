@@ -2760,7 +2760,7 @@ function mam_console_account(): array {
     ];
 }
 
-function mam_console_settings(): array {
+function mam_console_settings(array $q = []): array {
     $terms = mam_console_try('se.terms', fn() => mam_calendar_terms(8), []) ?: [];
     $autos = mam_console_try('se.autos', fn() => mam_automations_registry(), []) ?: [];
     $state = [];
@@ -2775,6 +2775,12 @@ function mam_console_settings(): array {
         'retention_mode' => mam_console_try('se.ret', fn() => mam_dp_retention_mode(), 'report'),
         'statuses' => mam_console_status_vocabulary(),
         'config' => mam_console_settings_fields(),
+        // One section of the configuration at a time (?section=<slug>); empty = the Settings home.
+        'section' => (static function () use ($q) {
+            $want = (string) ($q['section'] ?? '');
+            foreach (mam_settings_schema_generic() as $r) if (mam_settings_group_slug((string) $r[0]) === $want) return $want;
+            return '';
+        })(),
         // The admissions policy block (admission-policy.php): its own form, validated and audited per change.
         'adm_policy' => mam_console_try('se.admpolicy', fn() => mam_adm_policy_view(), null),
         // Video analysis (video-analysis.php): its own block; the secret is never sent, only whether it is set.

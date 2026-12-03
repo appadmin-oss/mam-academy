@@ -1450,6 +1450,10 @@
 /* One column (Baymard: multi-column forms are skipped and misread), each field as wide as what it
    holds, the unit beside the number. Faithful's form rules check all three. */
 [data-admin="v2"] .ac-cfg-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ac-sp-6); padding: var(--ac-sp-1) 0 var(--ac-sp-6) var(--ac-sp-6); max-width: 44rem; }
+[data-admin="v2"] .ac-cfg-fields--page { padding-left: 0; }
+[data-admin="v2"] .ac-setlist { gap: var(--ac-sp-3); margin-bottom: var(--ac-sp-6); }
+[data-admin="v2"] .ac-setlist li { display: flex; flex-direction: column; gap: var(--ac-sp-1); }
+[data-admin="v2"] .ac-setlist a { font-size: var(--ac-fs-body); font-weight: 600; }
 [data-admin="v2"] .ac-cfg-row .ac-label { display: block; margin-bottom: var(--ac-sp-2); }
 [data-admin="v2"] .ac-cfg-row .ac-hint { margin-top: var(--ac-sp-2); max-width: 38rem; }
 [data-admin="v2"] .ac-affix { display: inline-flex; align-items: center; gap: var(--ac-sp-2); }

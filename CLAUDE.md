@@ -1427,6 +1427,12 @@ Two conventions these established:
   recital, and one still signed in 30 min after the end goes to the DSO; completing withdraws a
   performer the door never checked in; seats, the time cap and music rights are checked on the
   way in. The printed programme uses the page's naming rule.
+- **Settings is a home and a page per section (2026-12-03)**: `?v=settings` lists the 21 groups by
+  area (`MAM_SETTINGS_AREAS`; an unplaced group lands in Other), `&section=<mam_settings_group_slug()>`
+  shows one group's form, which posts `_section`; `save_settings` then touches ONLY that group's keys
+  (the reset-to-default of an unsent key now applies within the section). A form without
+  `_section` still saves everything. `test_console_restored.php` checks every section is linked and
+  carries all its keys and none of another's.
 - **Live chat and share per class (v125, HANDOFF §4z28)**: `cohorts.live_chat`/`live_share` =
   default | on | off, set by the class's lead/assistant or an admin; default follows the academy
   setting (safest: off). Ask `mam_live_chat_on()` / `mam_live_student_share_on()`, never the setting.

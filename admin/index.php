@@ -116,6 +116,8 @@ function mam_admin_console_return(string $screen): void {
         foreach (['lesson', 'course', 'program', 'concern', 't', 'r'] as $k) {
             if (isset($q[$k]) && is_string($q[$k]) && preg_match('/^[a-z0-9_-]{1,20}$/i', $q[$k])) $keep[$k] = $q[$k];
         }
+        // A settings section's slug is longer ("level-base-prices-usd").
+        if (isset($q['section']) && is_string($q['section']) && preg_match('/^[a-z0-9-]{1,48}$/', $q['section'])) $keep['section'] = $q['section'];
         /* ── Student management (console Students → a student, People & access,
            Admissions) ─────────────────────────────────────────────────────────
            A form on a record's own page names that record in `_console_id`, so
@@ -2913,7 +2915,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $saved = [];
         // Groups with their own block (Admissions policy, Admission letters) are
         // neither shown nor saved here: a key missing from this POST would be reset.
-        foreach (mam_settings_schema_generic() as $row) {
+        // A section's form names its section, and only that section's keys are
+        // touched — every other key keeps its value, sent or not.
+        $section = (string) ($_POST['_section'] ?? '');
+        $rows = array_values(array_filter(mam_settings_schema_generic(),
+            static fn($r) => $section === '' || mam_settings_group_slug((string) $r[0]) === $section));
+        if (!$rows) { header('Location: ?v=settings&err=' . urlencode('That settings section no longer exists.')); exit; }
+        foreach ($rows as $row) {
             [$group, $key, $label, $default, $suffix] = $row;
             $raw = $_POST[$key] ?? null;
             if (mam_setting_is_quantity($default)) {
@@ -2933,7 +2941,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $saved[$key] = $val;
         }
         mam_audit('update_settings', 'settings', null, $saved);
-        header('Location: ?v=settings&ok=1'); exit;
+        header('Location: ?v=settings' . ($section !== '' ? '&section=' . urlencode($section) : '') . '&ok=' . urlencode('Saved.')); exit;
     }
 
     // ── §11: the live Google Meet credentials. These cannot ride the generic

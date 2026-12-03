@@ -24,17 +24,24 @@ $t = $d['tenant'] ?? [];
       ac_banner('warn', 'fa-lock', 'You can read these settings but not change them. Changing settings needs a super admin — ask one to make the change.');
   }
 ?>
-<?php ac_card_open('Configuration', $nCfg . ' settings · ' . $changed . ' changed from the default',
-    '<span class="ac-cardmeta">One save for all of them</span>'); ?>
+<?php
+  /* Settings is a home and a page per section (2026-12, the console review):
+     one 92-field form meant scrolling past prices to find a check-in window, and
+     a save that wrote every key at once. Each section's form names itself
+     (`_section`) and its save touches only that section's keys. */
+  $sec = (string) ($d['section'] ?? '');
+  $slugOf = static fn(string $g) => mam_settings_group_slug($g);
+  $byslug = [];
+  foreach ($cfg as $group => $fields) $byslug[$slugOf($group)] = [$group, $fields];
+?>
+<?php if ($sec !== '' && isset($byslug[$sec])): [$group, $fields] = $byslug[$sec];
+  $gChanged = count(array_filter($fields, fn($f) => $f['value'] !== $f['default'])); ?>
+<p><a class="ac-btn ac-btn--sm ac-btn--ghost" href="<?= ac_h(ac_url('settings')) ?>">← All settings</a></p>
+<?php ac_card_open($group, count($fields) . ' ' . (count($fields) === 1 ? 'setting' : 'settings') . ($gChanged ? ' · ' . $gChanged . ' changed from the default' : '')); ?>
   <div class="ac-cardbody">
-  <?php ac_form('save_settings', 'settings', [], 'class="ac-cfg" id="settings-form"'); ?>
+  <?php ac_form('save_settings', 'settings', ['_section' => $sec], 'class="ac-cfg" id="settings-form"'); ?>
   <fieldset class="ac-plainset"<?= $canEditSettings ? '' : ' disabled' ?>>
-    <?php foreach ($cfg as $group => $fields):
-      $gChanged = count(array_filter($fields, fn($f) => $f['value'] !== $f['default'])); ?>
-      <details class="ac-cfg-group"<?= $group === array_key_first($cfg) ? ' open' : '' ?>>
-        <summary><span class="ac-strong"><?= ac_h($group) ?></span>
-          <span class="ac-sub"><?= count($fields) ?> <?= count($fields) === 1 ? 'setting' : 'settings' ?><?= $gChanged ? ' · ' . $gChanged . ' changed' : '' ?></span></summary>
-        <div class="ac-cfg-fields">
+        <div class="ac-cfg-fields ac-cfg-fields--page">
           <?php foreach ($fields as $f):
             $k = $f['key']; $val = $f['value']; $isChanged = $val !== $f['default'];
             $id = 'cfg-' . $k;
@@ -83,17 +90,41 @@ $t = $d['tenant'] ?? [];
             </div>
           <?php endforeach; ?>
         </div>
-      </details>
-    <?php endforeach; ?>
   </fieldset>
     <?php if ($canEditSettings): ?>
     <div class="ac-row ac-mt">
-      <button type="submit" class="ac-btn ac-btn--primary">Save settings</button>
+      <button type="submit" class="ac-btn ac-btn--primary">Save <?= ac_h($group) ?></button>
+      <span class="ac-hint">Only this section is saved.</span>
     </div>
     <?php endif; ?>
   <?php ac_form_end(); ?>
   </div>
 <?php ac_card_close('A blank number goes back to its default, never to zero, so a cleared price cannot make a programme free.'); ?>
+<?php else:
+  // The home: every section, grouped by what it is about.
+  $placed = []; $areas = [];
+  foreach (MAM_SETTINGS_AREAS as $area => $groups) foreach ($groups as $g) if (isset($cfg[$g])) { $areas[$area][] = $g; $placed[$g] = true; }
+  foreach (array_keys($cfg) as $g) if (!isset($placed[$g])) $areas['Other'][] = $g; ?>
+<?php ac_card_open('Configuration', $nCfg . ' settings in ' . count($cfg) . ' sections · ' . $changed . ' changed from the default'); ?>
+  <div class="ac-cardbody">
+    <div class="ac-cols ac-cols--2">
+    <?php foreach ($areas as $area => $groups): ?>
+      <section aria-label="<?= ac_h($area) ?>">
+        <h2 class="ac-label"><?= ac_h($area) ?></h2>
+        <ul class="ac-list ac-setlist">
+          <?php foreach ($groups as $g): $fs = $cfg[$g]; $gc = count(array_filter($fs, fn($f) => $f['value'] !== $f['default'])); ?>
+            <li><a href="<?= ac_h(ac_url('settings', ['section' => $slugOf($g)])) ?>"><?= ac_h($g) ?></a>
+              <span class="ac-sub"><?= count($fs) ?> <?= count($fs) === 1 ? 'setting' : 'settings' ?><?= $gc ? ' · ' . $gc . ' changed' : '' ?></span></li>
+          <?php endforeach; ?>
+        </ul>
+      </section>
+    <?php endforeach; ?>
+    </div>
+  </div>
+<?php ac_card_close('Each section saves on its own. Admissions policy, letters and video analysis have their own blocks below or on their own screens.'); ?>
+<?php endif; ?>
+
+<?php if ($sec === ''): /* the other blocks belong to the home, not to a section page */ ?>
 
 <?php /* The admissions policy (admission-policy.php — the owner's answers of
          2026-11-30, "industry standard, configurable"). Its own form: validated
@@ -289,3 +320,4 @@ endif; ?>
     </table>
   </div>
 <?php ac_card_close('Toggle them on <a href="' . ac_h(ac_url('system')) . '">System health</a>, where the telemetry for each rule sits beside its switch.'); ?>
+<?php endif; ?>
