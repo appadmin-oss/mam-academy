@@ -401,7 +401,80 @@ $second = $d['second_check'] ?? ['possible' => false];
 </div>
 <?php endif; ?>
 
+<?php if (($d['plans_waiting'] ?? []) || ($d['unapplied_open'] ?? [])): ?>
 <div class="ac-cols ac-cols--2">
+  <?php if ($d['plans_waiting'] ?? []): ?>
+  <?php ac_card_open('Plans waiting for approval', count($d['plans_waiting'] ?? []) . ''); ?>
+    <div class="ac-cardbody">
+      <?php if (!($d['plans_waiting'] ?? [])): ?>
+        <p class="ac-note">No family is waiting on a plan.</p>
+      <?php else: ?>
+        <div class="ac-defs">
+          <?php foreach ($d['plans_waiting'] as $pw): ?>
+            <?php ac_def((string) $pw['student'] . ' · ' . (int) $pw['instalments'] . ' instalments',
+                '<a href="' . ac_h(ac_url('invoices', ['id' => (int) $pw['invoice_id']])) . '">' . ac_h((string) $pw['public_ref']) . '</a> · asked ' . ac_h(mam_console_age((string) $pw['created_at']))); ?>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+    </div>
+  <?php ac_card_close('A plan a family asks for is a request until the office agrees it.'); ?>
+  <?php endif; ?>
+
+  <?php if ($d['unapplied_open'] ?? []): ?>
+    <?php ac_card_open('Online overpayments', count($d['unapplied_open']) . ''); ?>
+      <div class="ac-cardbody"><div class="ac-defs">
+        <?php foreach ($d['unapplied_open'] as $uo): ?>
+          <?php ac_def((string) $uo['student'] . ' · ' . mam_fee_display((int) $uo['over_minor'], (string) $uo['currency']),
+              '<a href="' . ac_h(ac_url('invoices', ['id' => (int) $uo['invoice_id']])) . '">' . ac_h((string) $uo['public_ref']) . '</a> · ' . ac_h(mam_console_age((string) $uo['created_at']))); ?>
+        <?php endforeach; ?>
+      </div></div>
+    <?php ac_card_close('Money taken after the balance was already settled. Refund it, or move it to another of the child\'s invoices.'); ?>
+  <?php endif; ?>
+</div>
+<?php endif; ?>
+
+<?php ac_kpis([
+    ['label' => 'Current', 'value' => mam_console_usd_short((int) ($a['current'] ?? 0)), 'note' => 'not yet due'],
+    ['label' => '1–30 days', 'value' => mam_console_usd_short((int) ($a['d30'] ?? 0)), 'tone' => 'warn', 'note' => 'inside the grace window'],
+    ['label' => '31–60 days', 'value' => mam_console_usd_short((int) ($a['d60'] ?? 0)), 'tone' => 'warn', 'note' => 'a conversation, not a lockout'],
+    ['label' => '60 days +', 'value' => mam_console_usd_short((int) ($a['d60p'] ?? 0)), 'tone' => 'bad', 'note' => 'still in class'],
+]); ?>
+
+<?php ac_card_open('Invoices', count($d['rows'] ?? []) . '', '<a class="ac-btn ac-btn--sm ac-btn--primary" href="#inv-new">New invoice</a>'); ?>
+  <div class="ac-tablewrap">
+    <table class="ac-table">
+      <thead><tr><th>Invoice</th><th>Family</th><th class="ac-num">Total</th><th class="ac-num">Shown as</th>
+                 <th>Status</th><th class="ac-num">Due</th></tr></thead>
+      <tbody>
+        <?php if (!($d['rows'] ?? [])): ?>
+          <?php ac_table_empty(6, 'No fee invoices yet. Open one with New invoice: a tuition invoice is raised per term, per learner.'); ?>
+        <?php else: foreach ($d['rows'] as $r):
+          $overdueDays = $r['due_on'] && (string) $r['status'] !== 'paid'
+              ? (int) floor((time() - (int) strtotime((string) $r['due_on'])) / 86400) : 0;
+          $aid = (int) ($r['aid_minor'] ?? 0) + (int) ($r['waiver_minor'] ?? 0) + (int) ($r['sibling_minor'] ?? 0); ?>
+          <tr>
+            <td class="ac-mono"><a href="<?= ac_h(ac_url('invoices', ['id' => (int) $r['id']])) ?>"><?= ac_h((string) ($r['public_ref'] ?: '#' . (int) $r['id'])) ?></a></td>
+            <td><div class="ac-strong"><?= ac_h((string) ($r['student'] ?: '—')) ?>
+                <?php if ($aid > 0): ?><?= ac_pill('aid', 'good') ?><?php endif; ?></div>
+                <?php if (!empty($r['guardian'])): ?><div class="ac-sub">billed to <?= ac_h((string) $r['guardian']) ?></div><?php endif; ?></td>
+            <td class="ac-num"><?= ac_h(mam_console_usd((int) $r['total_usd_cents'])) ?></td>
+            <td class="ac-num">
+              <?= ac_h(mam_console_ngn((int) $r['total_usd_cents'], $r['fx_rate_usd_ngn'] !== null ? (float) $r['fx_rate_usd_ngn'] : null)) ?>
+              <?php if ($r['fx_rate_usd_ngn'] === null): ?><div class="ac-sub">estimate</div><?php endif; ?>
+            </td>
+            <td>
+              <?php if ($overdueDays > 0): ?><?= ac_pill('Overdue ' . $overdueDays . 'd', 'bad') ?>
+              <?php else: ?><?= ac_status((string) $r['status']) ?><?php endif; ?>
+            </td>
+            <td class="ac-num"><?= ac_h(mam_console_date((string) $r['due_on'])) ?></td>
+          </tr>
+        <?php endforeach; endif; ?>
+      </tbody>
+    </table>
+  </div>
+<?php ac_card_close('The naira column is a display conversion. Where a rate was frozen on the invoice it is that rate — a May figure must still reconcile next year — and where it was not, the figure is labelled an estimate. Totals are computed ONCE from the lines in the invoice\'s own currency and stored; summing per-line conversions is where the one-naira gap a parent reads as a pricing error comes from.'); ?>
+
+<div class="ac-cols ac-cols--2" id="inv-new">
   <?php ac_card_open('New invoice'); ?>
     <div class="ac-cardbody">
       <?php ac_form('fee_invoice_open', 'invoices'); ?>
@@ -421,32 +494,10 @@ $second = $d['second_check'] ?? ['possible' => false];
     </div>
   <?php ac_card_close(); ?>
 
-  <?php if ($d['unapplied_open'] ?? []): ?>
-    <?php ac_card_open('Online overpayments', count($d['unapplied_open']) . ''); ?>
-      <div class="ac-cardbody"><div class="ac-defs">
-        <?php foreach ($d['unapplied_open'] as $uo): ?>
-          <?php ac_def((string) $uo['student'] . ' · ' . mam_fee_display((int) $uo['over_minor'], (string) $uo['currency']),
-              '<a href="' . ac_h(ac_url('invoices', ['id' => (int) $uo['invoice_id']])) . '">' . ac_h((string) $uo['public_ref']) . '</a> · ' . ac_h(mam_console_age((string) $uo['created_at']))); ?>
-        <?php endforeach; ?>
-      </div></div>
-    <?php ac_card_close('Money taken after the balance was already settled. Refund it, or move it to another of the child\'s invoices.'); ?>
-  <?php endif; ?>
+</div>
 
-  <?php ac_card_open('Plans waiting for approval', count($d['plans_waiting'] ?? []) . ''); ?>
-    <div class="ac-cardbody">
-      <?php if (!($d['plans_waiting'] ?? [])): ?>
-        <p class="ac-note">No family is waiting on a plan.</p>
-      <?php else: ?>
-        <div class="ac-defs">
-          <?php foreach ($d['plans_waiting'] as $pw): ?>
-            <?php ac_def((string) $pw['student'] . ' · ' . (int) $pw['instalments'] . ' instalments',
-                '<a href="' . ac_h(ac_url('invoices', ['id' => (int) $pw['invoice_id']])) . '">' . ac_h((string) $pw['public_ref']) . '</a> · asked ' . ac_h(mam_console_age((string) $pw['created_at']))); ?>
-          <?php endforeach; ?>
-        </div>
-      <?php endif; ?>
-    </div>
-  <?php ac_card_close('A plan a family asks for is a request until the office agrees it.'); ?>
-
+<details class="ac-disclose" id="inv-settings"><summary class="ac-btn ac-btn--sm">Discount codes and review rules…</summary>
+<div class="ac-cols ac-cols--2 ac-mt-sm">
   <?php ac_card_open('Discount codes', count($d['codes'] ?? []) . ''); ?>
     <div class="ac-cardbody">
       <?php foreach ($d['codes'] ?? [] as $fc): ?>
@@ -483,47 +534,7 @@ $second = $d['second_check'] ?? ['possible' => false];
     </div>
   <?php ac_card_close(); ?>
 </div>
-
-<?php ac_kpis([
-    ['label' => 'Current', 'value' => mam_console_usd_short((int) ($a['current'] ?? 0)), 'note' => 'not yet due'],
-    ['label' => '1–30 days', 'value' => mam_console_usd_short((int) ($a['d30'] ?? 0)), 'tone' => 'warn', 'note' => 'inside the grace window'],
-    ['label' => '31–60 days', 'value' => mam_console_usd_short((int) ($a['d60'] ?? 0)), 'tone' => 'warn', 'note' => 'a conversation, not a lockout'],
-    ['label' => '60 days +', 'value' => mam_console_usd_short((int) ($a['d60p'] ?? 0)), 'tone' => 'bad', 'note' => 'still in class'],
-]); ?>
-
-<?php ac_card_open('Invoices', count($d['rows'] ?? []) . '', '<span class="ac-cardmeta">Totals computed once, in the invoice\'s own currency</span>'); ?>
-  <div class="ac-tablewrap">
-    <table class="ac-table">
-      <thead><tr><th>Invoice</th><th>Family</th><th class="ac-num">Total</th><th class="ac-num">Shown as</th>
-                 <th>Status</th><th class="ac-num">Due</th></tr></thead>
-      <tbody>
-        <?php if (!($d['rows'] ?? [])): ?>
-          <?php ac_table_empty(6, 'No fee invoices yet. Open one above: a tuition invoice is raised per term, per learner.'); ?>
-        <?php else: foreach ($d['rows'] as $r):
-          $overdueDays = $r['due_on'] && (string) $r['status'] !== 'paid'
-              ? (int) floor((time() - (int) strtotime((string) $r['due_on'])) / 86400) : 0;
-          $aid = (int) ($r['aid_minor'] ?? 0) + (int) ($r['waiver_minor'] ?? 0) + (int) ($r['sibling_minor'] ?? 0); ?>
-          <tr>
-            <td class="ac-mono"><a href="<?= ac_h(ac_url('invoices', ['id' => (int) $r['id']])) ?>"><?= ac_h((string) ($r['public_ref'] ?: '#' . (int) $r['id'])) ?></a></td>
-            <td><div class="ac-strong"><?= ac_h((string) ($r['student'] ?: '—')) ?>
-                <?php if ($aid > 0): ?><?= ac_pill('aid', 'good') ?><?php endif; ?></div>
-                <?php if (!empty($r['guardian'])): ?><div class="ac-sub">billed to <?= ac_h((string) $r['guardian']) ?></div><?php endif; ?></td>
-            <td class="ac-num"><?= ac_h(mam_console_usd((int) $r['total_usd_cents'])) ?></td>
-            <td class="ac-num">
-              <?= ac_h(mam_console_ngn((int) $r['total_usd_cents'], $r['fx_rate_usd_ngn'] !== null ? (float) $r['fx_rate_usd_ngn'] : null)) ?>
-              <?php if ($r['fx_rate_usd_ngn'] === null): ?><div class="ac-sub">estimate</div><?php endif; ?>
-            </td>
-            <td>
-              <?php if ($overdueDays > 0): ?><?= ac_pill('Overdue ' . $overdueDays . 'd', 'bad') ?>
-              <?php else: ?><?= ac_status((string) $r['status']) ?><?php endif; ?>
-            </td>
-            <td class="ac-num"><?= ac_h(mam_console_date((string) $r['due_on'])) ?></td>
-          </tr>
-        <?php endforeach; endif; ?>
-      </tbody>
-    </table>
-  </div>
-<?php ac_card_close('The naira column is a display conversion. Where a rate was frozen on the invoice it is that rate — a May figure must still reconcile next year — and where it was not, the figure is labelled an estimate. Totals are computed ONCE from the lines in the invoice\'s own currency and stored; summing per-line conversions is where the one-naira gap a parent reads as a pricing error comes from.'); ?>
+</details>
 
 <div class="ac-cols ac-cols--2">
   <?php ac_card_open('Dunning, not disconnection'); ?>
