@@ -1,0 +1,67 @@
+# Admin console redesign — research (2026-12-03)
+
+Two rounds. The first looked outward at how good back-office tools solve the
+owner's five complaints. The second looked inward, checking that the proposal
+covers every existing screen and work queue.
+
+## Round 1: how good tools do it
+
+Every point below was checked against a source page that was opened, or a
+search result quoting the source. No usable primary material was found for
+Veracross, Jackrabbit or the NHS back office.
+
+**Navigation**
+- Stripe's sidebar opens with a handful of daily items (Home, Balances, Transactions, Customers, Product catalog), then pinned shortcuts, with rarely used products under **More**. https://docs.stripe.com/dashboard/basics
+- GitLab's sidebar has two levels at most ("There is not a third level of depth"), and top-level names are 1–2 words with an icon. https://design.gitlab.com/patterns/navigation-sidebar
+- NN/g: more than two levels of disclosure "typically have low usability". https://www.nngroup.com/articles/progressive-disclosure/
+- Arbor, a UK school MIS, opens on favourites and prompts in "your to do list", and its menu has only four items (My Items, Students, School, System). https://support.arbor-education.com/hc/en-us/articles/14938471215261
+- Teachworks (a tutoring and music-school tool) opens on a dashboard of widgets each person can choose. https://intercom.help/teachworks-e2d272c6e669/en/articles/14124151
+- Shopify's home page shows status, metrics, clear actions and items needing attention, with one banner at a time. https://shopify.dev/docs/api/app-home/latest/patterns/templates/homepage
+- Records are hubs: a Stripe customer page holds that customer's subscriptions, payments, invoices and quotes. Stripe's search finds records, takes field filters, keeps the query in the URL, and `?` lists the shortcuts. https://docs.stripe.com/dashboard/search
+
+**Daily work**
+- Linear's Inbox gathers work from everywhere and is cleared from the keyboard (`J`/`K` to move, `H` to snooze), with each item opening in place. Triage is a separate team queue. https://linear.app/docs/inbox · https://linear.app/docs/triage
+- Intercom shows views with counts down the left and a details panel toggled with `]`. https://www.intercom.com/help/en/articles/7911926
+- In Shopify's index tables, ticking rows swaps the toolbar for a bulk bar showing the count. A destructive action gets a confirm modal, and the result is a toast. https://shopify.dev/docs/api/app-home/latest/patterns/compositions/index-table
+- Shopify's record pages put what the record is in the main column and status and summaries in a side column, with one primary action per section. https://shopify.dev/docs/api/app-home/latest/patterns/templates/details
+
+**Visual**
+- Linear cut colour from its chrome for a neutral, timeless look, to "reduce visual noise" and "increase the hierarchy and density" of navigation. https://linear.app/now/how-we-redesigned-the-linear-ui
+- Carbon uses fixed table row heights (24, 32, 40, 48px), with the toolbar matching the row. https://carbondesignsystem.com/components/data-table/style
+- Carbon dashboards put the most important figure top-left and separate groups with white space rather than boxes. https://carbondesignsystem.com/data-visualization/dashboards/
+- Atlassian gives each message type one colour and one icon, and uses a banner only for critical system-wide problems. https://atlassian.design/foundations/content/designing-messages/
+
+**Words**
+- GOV.UK adds hint text only when research shows people need it: no hint that repeats the label, no "please note", and short errors. https://www.gov.uk/service-manual/design/writing-for-user-interfaces
+- GOV.UK caps sentences at 25 words. https://insidegovuk.blog.gov.uk/2014/08/04/sentence-length-why-25-words-is-our-limit/
+- Polaris buttons are a verb and a noun ("Create order"). https://polaris.shopify.com/patterns/common-actions/best-practices
+- Tooltips are for nice-to-know only: never essential information, and they don't work on touch. https://shopify.dev/docs/api/app-home/polaris-web-components/overlays/tooltip
+- GOV.UK says not to hide, behind a disclosure, information most users need. https://design-system.service.gov.uk/components/details/
+
+## Round 2: does the proposal cover the console?
+
+- All **38** screens in `mam_console_nav()` are mapped to a new home in PROPOSAL.md. None is dropped.
+- All **16** queues counted by `mam_console_badges()` land in Today. Seven more have no badge today and also land there: second checks (`mam_fee_second_check_state()`), invoice drafts (`fee-review.php`), held and unreleased decisions plus offers about to lapse (the admissions model), plan requests, overpayments and outbox failures.
+- Record hubs:
+  - A unified student record already exists (`mam_academic_record()`, read-only, dual-read across both enrolment models), so the Student page needs no new data.
+  - The Family page reads `parent_links` and identity guardianships, plus `mam_fee_whose_fees()`.
+  - The Class page reads the roster provider together with `cohort_staff`.
+  - The Staff page reads vetting, `teaching.php` and earnings.
+- Tests that encode the old structure, and would be replaced: `test_console.php` asserts nine areas, at most six sections per area, and that a section label matches its page title.
+
+## Measurements behind the proposal
+
+These come from a Playwright pass over every screen at 1440px, with the owner signed in, against the seeded review academy (`scratchpad/rcbrowse/audit.js`).
+
+| Screen | Height (px) | Words | Explanatory words |
+|---|---|---|---|
+| settings | 6063 | 1555 | 608 |
+| system | 4680 | 1312 | 574 |
+| governance | 4138 | 717 | 136 |
+| roster | 3283 | 623 | 353 |
+| dataprotection | 2804 | 731 | 282 |
+| letters | 2221 | 555 | 356 |
+| timetable | 2148 | 538 | 187 |
+| vetting | 1756 | 617 | 347 |
+| invoices | 1615 | 500 | 276 |
+| … all 38 | — | 14,391 | 6,351 (58% of non-table words) |
