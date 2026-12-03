@@ -98,3 +98,68 @@ These are the sources that were opened and read. Points marked † were not chec
 13. A task launched from anywhere returns you to where you started. The `return=` origin gets a toast and a link to the new record.
 14. An area's views are navigation tabs (one URL each, six at most). In-page tabs are used only inside a record.
 15. Phone: a bottom bar with Today, Admissions, People, Classes and More. Panels open full screen with a named back link. Tables become one-line lists. Consequential edits stay on the desktop (`admin/phone.php` keeps its refusals).
+
+## Round 4: motion and interaction detail (Emil, Impeccable, Rauno), 2026-12-03
+
+Primary sources read: the cloned Impeccable repo and Emil's skills repo, plus emilkowal.ski, rauno.me, interfaces.rauno.me and vercel.com/design/guidelines. This round goes beyond the portal rules already set out in `../2026-11-design-system/RESEARCH.md`.
+
+**Motion, component by component**
+- **Side panel opened from a row** (an occasional action): `translateX` on the drawer curve, about 250ms in and 200ms out, leaving the way it came. **Moving to another row while the panel is open swaps the content with no animation**. Emil's `remove-animations` deletes sidebar slides and crossfades. https://emilkowal.ski/ui/building-a-drawer-component
+- **Toast**: the Sonner model. CSS transitions (keyframes cannot be interrupted), enter and exit from the same edge, 4s, paused on hover and while the tab is hidden, announced in a polite `aria-live` region. Prefer Undo to a confirmation dialog. https://emilkowal.ski/ui/building-a-toast-component
+- **⌘K palette**: "100+ times/day — No animation. Ever." The highlight does not animate either. https://emilkowal.ski/ui/you-dont-need-animations
+- **Bulk bar**: zero layout shift (fixed, sticky, or with space reserved). When a pointer action reveals it, 150–200ms of opacity plus a small translate; when the keyboard does, it appears instantly.
+- **A row leaving the inbox**: it stops taking up space at once and its height is never animated. The toast tells the story. https://interfaces.rauno.me
+- **"⋯" menu**: no animation for menus used many times a day. If one is animated: opacity plus `scale(0.95)`, 200ms or less, `transform-origin` at the trigger.
+- **Tabs, views and page loads**: none. Impeccable bans "orchestrated page-load sequences" (`operate.md`).
+- **Loading**: a loader appears only after about 200ms and stays at least 300ms, and a skeleton reuses the row component. Optimistic updates roll back with feedback. A busy button keeps its label and says "Saving…".
+- **Numbers**: never count up. `tabular-nums` everywhere.
+
+**Impeccable rules added for the console** (https://github.com/pbakaus/impeccable/tree/main/skill/reference)
+- **Type**
+  - One family for data and labels; a display face never goes in labels or data (`product-ban-display-fonts-ui`). The serif stays for page titles only.
+  - A fixed scale with a ratio of 1.125–1.2, never clamp.
+  - Monospace only for references and figures, never as a costume.
+- **Colour**
+  - The accent marks only the primary action, the current selection and focus (`product-color-accent-only`).
+  - A second neutral for the rail, toolbars and panels (`product-color-second-neutral`).
+  - Named states, always paired with a word or an icon; 3:1 contrast for controls and focus.
+- **Components**
+  - Seven states for every control (default, hover, focus, active, disabled, loading, error).
+  - Menus use the popover API, `<dialog>` or fixed positioning so they never clip.
+  - A modal is never the first thought.
+- **Empty states** come in five kinds: first use, cleared, no results, no permission, error. Each gives a way forward.
+- **Bans**
+  - A big hero figure with a small label (`skill-ban-hero-metric`). This matters for the dashboard's KPI row.
+  - Grids of identical cards.
+  - Decorative sparklines and rings.
+  - Numbered section markers.
+  - Hard offset shadows, glyph icons, glows.
+- **Critique**
+  - Nielsen's ten heuristics, each scored 0–4.
+  - Cognitive load: groups of 4 or fewer, and 4 or fewer visible options at a decision.
+  - Personas "Alex" (power user, keyboard and bulk) and "Sam" (keyboard only, 200% zoom).
+
+**Rauno and Vercel details**
+- Lists have no dead space between rows. A hit target is at least 24px, or 44px on a phone.
+- Arrow keys move through lists.
+- `:focus-visible` rings are never hidden behind sticky bars.
+- Disabled buttons get no tooltips.
+- Font weight never changes on hover or selection.
+- Toggles apply immediately.
+- Feedback appears beside the control that triggered it.
+- State lives in the URL, and Back restores scroll.
+- Navigation uses `<a>`, so ⌘-click opens a new tab.
+
+**Testable motion and interaction rules adopted**
+1. ⌘K, tabs, view switches and page loads have zero transitions.
+2. Moving to another row while the panel is open swaps its content with no transition.
+3. The panel animates only `transform`/`opacity`, 300ms or less in, faster out, on `--ac-ease-drawer`.
+4. A removed row leaves the layout immediately; `height`/`margin` are never transitioned.
+5. Toasts: CSS transitions, the same edge in and out, paused on hover and while hidden, Undo for reversible actions, `aria-live="polite"`. Errors use `role="alert"` and stay until dismissed.
+6. Menus are instant (or animated for 200ms or less from the trigger, never from `scale(0)`).
+7. The bulk bar causes no layout shift.
+8. A loader appears after about 200ms and stays at least 300ms; a skeleton reuses the row component.
+9. No count-up animation; `tabular-nums` on every figure.
+10. `transition: all` appears nowhere; reduced motion turns every translate and scale into opacity only.
+11. Accent colour only on the primary action, the current selection and focus; status colour always comes with a word.
+12. Every control has its seven states; each empty state names its kind and gives the next action.
