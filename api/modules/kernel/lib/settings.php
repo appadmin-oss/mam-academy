@@ -343,8 +343,8 @@ function mam_settings_schema(): array {
         // enrolled in the class (mam_live_capture_ok) — the switch alone is not enough.
         ['Online classes', 'live_recording_enabled',      'Allow teachers to record online classes (1=on, 0=off)', 0, ''],
         ['Online classes', 'live_transcription_enabled',  'Allow live transcription of online classes (1=on, 0=off)', 0, ''],
-        ['Online classes', 'live_chat_minors',            'Public chat in classes with children (1=on, 0=off); private chat is always off', 0, ''],
-        ['Online classes', 'live_screenshare_students',   'Let students share their screen (1=on, 0=off); staff always can', 0, ''],
+        ['Online classes', 'live_chat_minors',            'Academy default: public chat in classes with children (1=on, 0=off). A class\'s teacher may choose otherwise for their class; private chat is always off', 0, ''],
+        ['Online classes', 'live_screenshare_students',   'Academy default: students may share their screen (1=on, 0=off). A class\'s teacher may choose otherwise for their class; staff always can', 0, ''],
         // Video analysis (learning/lib/video-analysis.php): observations for a
         // teacher, never a score. Edited in its own Settings block
         // (video_analysis_save); the worker secret is NOT a schema setting and

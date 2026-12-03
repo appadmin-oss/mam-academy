@@ -865,6 +865,9 @@ function mam_iportal_cohort(int $me, int $cohortId): array {
         'mode_rule' => 'Sessions take the class\'s mode — ' . mam_iportal_mode_label($mode) . ' — and an online session gets its call link when it is made.',
         'series_rule' => 'Holidays and breaks on the academy calendar are skipped, and so is any time this class already meets. A clash with another class is made and listed so you can move it.',
         'proposal_rule' => 'Proposals are reviewed by the academy before they change the live syllabus.',
+        // Students' chat and screen sharing in this class's online sessions; only a lead or an admin may change it.
+        'live'      => function_exists('mam_live_class_prefs') ? mam_iportal_try(fn() => mam_live_class_prefs($cohortId) + [
+                           'can_change' => mam_iportal_is_admin() || in_array(mam_teaching_role($me, $cohortId), ['lead', 'assistant'], true)], null) : null,
     ];
 }
 

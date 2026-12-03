@@ -4709,3 +4709,8 @@ ALTER TABLE recital_items ADD COLUMN teacher_id INT NULL;
 ALTER TABLE recital_items ADD COLUMN teacher_at DATETIME NULL;
 ALTER TABLE recital_items ADD CONSTRAINT fk_ritem_teacher FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE SET NULL;
 INSERT INTO schema_version (version) VALUES (124) ON DUPLICATE KEY UPDATE version = version;
+
+-- v125 — a class's own choice over the academy's live-class defaults (NULL = follow the academy).
+ALTER TABLE cohorts ADD COLUMN live_chat VARCHAR(8) NULL;
+ALTER TABLE cohorts ADD COLUMN live_share VARCHAR(8) NULL;
+INSERT INTO schema_version (version) VALUES (125) ON DUPLICATE KEY UPDATE version = version;

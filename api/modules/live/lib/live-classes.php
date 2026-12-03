@@ -195,6 +195,7 @@ function mam_live_join(int $sid, array $user, ?int $now = null, bool $observe = 
     $out = ['session_id' => $sid, 'title' => (string) ($sess['title'] ?: 'Class'), 'provider' => $provider, 'role' => $role,
             'moderator' => $mod, 'starts_at' => gmdate('c', $start), 'minutes' => $len, 'minors' => $minors,
             'beat_sec' => MAM_LIVE_BEAT_SEC, 'name' => $name, 'chat' => $chat, 'recording_allowed' => $rec,
+            'student_share' => mam_live_student_share_on($sess),
             'ends_at' => gmdate('c', $start + $len * 60)];
     if ($provider === 'jaas') {
         $cfg = mam_live_cfg();
@@ -204,7 +205,7 @@ function mam_live_join(int $sid, array $user, ?int $now = null, bool $observe = 
                  'jwt' => mam_live_jwt($cfg, $room, ['name' => $name] + $user, $mod, $now, 0,
                      $start - max(MAM_LIVE_OPEN_BEFORE_MIN, (int) mam_setting_num('checkin_open_before_min', 30)) * 60, $close, $rec, $trans,
                      ['send-groupchat' => $chat && $role !== 'observer', 'create-polls' => $mod,
-                      'screen-sharing' => $mod || ($role === 'student' && (string) mam_setting_or_default('live_screenshare_students', '0') === '1')]),
+                      'screen-sharing' => $mod || ($role === 'student' && mam_live_student_share_on($sess))]),
                  // Students arrive in the lobby when a child is in the class; a teacher lets them in.
                  'lobby' => $minors,
                  'config' => ['prejoinConfig' => ['enabled' => true], 'disablePrivateChat' => true, 'disableDeepLinking' => true,
@@ -213,8 +214,8 @@ function mam_live_join(int $sid, array $user, ?int $now = null, bool $observe = 
                               'disableRemoteMute' => !$mod, 'fileRecordingsEnabled' => $rec, 'liveStreamingEnabled' => false,
                               'transcription' => ['enabled' => $trans],
                               'whiteboard' => ['enabled' => true], 'breakoutRooms' => ['hideAddRoomButton' => !$mod],
-                              // Screen sharing is staff-only unless the academy allows students; chat follows mam_live_chat_on().
-                              'toolbarButtons' => mam_live_toolbar($mod, $role === 'student' && (string) mam_setting_or_default('live_screenshare_students', '0') === '1', $chat, $role === 'observer')]];
+                              // Students share only where the class (or academy) allows it; chat follows mam_live_chat_on().
+                              'toolbarButtons' => mam_live_toolbar($mod, $role === 'student' && mam_live_student_share_on($sess), $chat, $role === 'observer')]];
     } elseif (in_array($provider, ['meet', 'zoom'], true) && !empty($sess['meeting_link'])) {
         $out['link'] = (string) $sess['meeting_link'];
     } else {

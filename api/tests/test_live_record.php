@@ -232,6 +232,34 @@ $LR_kept = 0;
 for ($i = 0; $i < MAM_LIVE_STUDENT_EVENT_CAP + 10; $i++) $LR_kept += mam_live_page_event($LR_sess, $LR_user($LR_kid2), 'hand_down', ['count' => $i], time() + $i) ? 1 : 0;
 t_ok($LR_kept < MAM_LIVE_STUDENT_EVENT_CAP + 10, 'and one page cannot flood the class record');
 
+t_group('live record — a class may choose its own chat and screen sharing (v125); the safest is the default');
+
+$LR_p = mam_live_class_prefs($LR_co);
+t_eq([$LR_p['chat'], $LR_p['share'], $LR_p['chat_on'], $LR_p['share_on']], ['default', 'default', false, false],
+    'out of the box a class with children follows the academy: no chat, no student sharing');
+t_throws(fn() => mam_live_class_prefs_set($LR_co, $LR_other, 'on', 'on'), 'not_your_class', 'a teacher who does not teach the class cannot change it');
+t_throws(fn() => mam_live_class_prefs_set($LR_co, $LR_cover, 'on', 'on'), 'not_your_class', 'a cover booked for one session cannot change the class');
+t_throws(fn() => mam_live_class_prefs_set($LR_co, $LR_teach, 'yes', 'on'), 'invalid_choice', 'only default / on / off');
+$LR_p = mam_live_class_prefs_set($LR_co, $LR_teach, 'on', 'on');
+t_eq([$LR_p['chat_on'], $LR_p['share_on']], [true, true], 'the class\'s lead turns both on for THIS class');
+$LR_set(['jaas_app_id' => 'vpaas-magic-cookie-test', 'jaas_kid' => 'vpaas-magic-cookie-test/abc123', 'jaas_private_key' => $LR_pem]);
+mam_live_event($LR_sess, $LR_teach, 'joined', $LR_end - 10 * 60, 'api', 'lr-tbeat2-' . $LR_t);   // back in the call (after the earlier 'left'), so the child is let in
+$LR_js2 = mam_live_join($LR_sess, $LR_user($LR_kid));
+$LR_set(['jaas_app_id' => '', 'jaas_kid' => '', 'jaas_private_key' => '']);
+t_ok(in_array('desktop', $LR_js2['config']['toolbarButtons'], true) && in_array('chat', $LR_js2['config']['toolbarButtons'], true) && $LR_js2['student_share'] === true,
+    '…and a student then has the share and chat buttons');
+t_eq([$LR_claims($LR_js2['jwt'])['context']['features']['send-groupchat'] ?? null, $LR_claims($LR_js2['jwt'])['context']['features']['screen-sharing'] ?? null], ['true', 'true'], '…in the SIGNED token too, not only the toolbar');
+t_eq([$LR_js2['config']['disablePrivateChat'], $LR_js2['config']['remoteVideoMenu']['disablePrivateChat']], [true, 'all'], 'private chat stays off whatever the class chose');
+t_ok(mam_live_chat_post($LR_sess, $LR_user($LR_kid2), 'call me on 0803 123 4567')['held'] !== null, 'messages are still screened when the class turns chat on');
+mam_live_class_prefs_set($LR_co, $LR_teach, 'off', 'off');
+mam_setting_set('live_chat_minors', '1'); mam_setting_set('live_screenshare_students', '1');
+$LR_p = mam_live_class_prefs($LR_co);
+t_eq([$LR_p['chat_on'], $LR_p['share_on']], [false, false], 'a class that chose OFF stays off even when the academy default is on');
+mam_setting_set('live_chat_minors', '0'); mam_setting_set('live_screenshare_students', '0');
+$LR_p = mam_live_class_prefs_set($LR_co, $LR_admin, 'default', 'default', true);
+t_eq([$LR_p['chat'], $LR_p['share'], $LR_p['chat_on']], ['default', 'default', false], 'an admin can put a class back on the academy default');
+t_ok(str_contains((string) file_get_contents(dirname(__DIR__) . '/modules/live/lib/live-record.php'), "mam_audit('live_class_prefs'"), 'every change is audited, from → to');
+
 // Leave the shared test database's catalogue as it was (other tests count the seeded courses).
 foreach (['DELETE FROM cohort_staff WHERE cohort_id = ?', 'DELETE FROM class_sessions WHERE cohort_id = ?', 'DELETE FROM course_enrollments WHERE cohort_id = ?', 'DELETE FROM cohorts WHERE id = ?'] as $LR_sql) {
     mam_db()->prepare($LR_sql)->execute([$LR_co]);

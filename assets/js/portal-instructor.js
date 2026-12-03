@@ -1143,6 +1143,27 @@
           + d.past.map(sessionRow).join('') + '</div></section>';
       }
 
+      /* Online classes: may students chat and share their screen? The academy's
+         default, this class's choice over it, and the rules no choice changes. */
+      var lv = d.live;
+      if (lv) {
+        var opt = function (name, cur, academyOn) {
+          var lab = { 'default': 'Academy default (' + (academyOn ? 'on' : 'off') + ')', on: 'On for this class', off: 'Off for this class' };
+          return ['default', 'on', 'off'].map(function (k) {
+            return '<label class="p-check"><input type="radio" name="' + name + '" value="' + k + '"' + (cur === k ? ' checked' : '') + (lv.can_change ? '' : ' disabled') + '><span>' + esc(lab[k]) + '</span></label>';
+          }).join('');
+        };
+        html += '<form class="p-card" data-form="live-prefs" data-err-host novalidate><h2 class="p-title">Online class: chat and screen sharing</h2>'
+          + '<p class="p-caption">' + esc('Now: chat is ' + (lv.chat_on ? 'on' : 'off') + ', students ' + (lv.share_on ? 'can' : 'cannot') + ' share their screen.'
+              + (lv.minors ? ' There are children in this class.' : '')) + '</p>'
+          + '<fieldset class="p-field"><legend>Students can chat</legend>' + opt('chat', lv.chat, lv.academy_chat) + '</fieldset>'
+          + '<fieldset class="p-field"><legend>Students can share their screen</legend>' + opt('share', lv.share, lv.academy_share) + '</fieldset>'
+          + '<p class="p-caption">' + esc(lv.rule || '') + '</p>'
+          + (lv.can_change ? errSlot() + '<button type="submit" class="p-action p-primary">Save</button>'
+                           : '<p class="p-caption">Only the class\u2019s lead teacher or the office can change this.</p>')
+          + '</form>';
+      }
+
       /* Defaults from the class's last session (mam_iportal_schedule_defaults),
          said aloud; with no history, the plain 16:00 / 60 and no claim. */
       var df = d.schedule_defaults || null;
@@ -1695,6 +1716,11 @@
   /* ── The writes for these screens. One submit listener, one click listener. ── */
 
   var FORMS = {
+    'live-prefs': function (f, btn) {
+      var pick = function (n) { var el = f.querySelector('input[name="' + n + '"]:checked'); return el ? el.value : 'default'; };
+      write(btn, API.request('instructor/live-prefs', { method: 'POST', body: { cohort_id: S.cohortId, chat: pick('chat'), share: pick('share') } }),
+        function () { renderCohort(S.cohortId); }, 'Saved. It applies from the next time someone joins the call.');
+    },
     'recital-verdict': function (f, btn) {
       var v = btn && btn.value === 'not_yet' ? 'not_yet' : 'ready';
       if (v === 'not_yet' && fval(f, 'note').length < 8) return inlineErr(btn, 'Say in a sentence what to work on — the student reads it.', fel(f, 'note'));

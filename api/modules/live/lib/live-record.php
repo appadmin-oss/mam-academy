@@ -108,10 +108,69 @@ function mam_live_capture_ok(array $sess, string $what = 'recording'): bool {
     return true;
 }
 
-/** Is chat on for this class? Off where a child is in it, unless the academy chose otherwise. */
+/*
+ * Students' chat and screen sharing: the academy's default, and each CLASS's
+ * choice over it (schema v125). The safest answer is the default everywhere —
+ * chat off where a child is in the class, students never share — and a class's
+ * lead (or an admin) may turn either on for THAT class, on purpose, audited.
+ * What no choice can change: private chat does not exist, every message is
+ * screened (mam_space_screen) and a safeguarding word reaches the officer,
+ * children still wait for their teacher, and a moderator can stop a share.
+ */
+const MAM_LIVE_CLASS_CHOICES = ['default', 'on', 'off'];
+
+/** A class's stored choice for 'chat' or 'share': 'default' (follow the academy), 'on' or 'off'. */
+function mam_live_class_choice(?int $cohortId, string $what): string {
+    if (!$cohortId) return 'default';
+    $col = $what === 'share' ? 'live_share' : 'live_chat';
+    try { $v = (string) (mam_db_row("SELECT $col AS v FROM cohorts WHERE id = ?", [$cohortId])['v'] ?? ''); }
+    catch (Throwable $e) { return 'default'; }   // before v125
+    return in_array($v, ['on', 'off'], true) ? $v : 'default';
+}
+
+/** Is chat on for this class? The class's choice first; otherwise off where a child is in it, unless the academy chose otherwise. */
 function mam_live_chat_on(array $sess): bool {
+    $choice = mam_live_class_choice(!empty($sess['cohort_id']) ? (int) $sess['cohort_id'] : null, 'chat');
+    if ($choice !== 'default') return $choice === 'on';
     $minors = function_exists('mam_vetting_cohort_has_minor') && !empty($sess['cohort_id']) ? mam_vetting_cohort_has_minor((int) $sess['cohort_id']) : true;
     return !$minors || (string) mam_setting_or_default('live_chat_minors', '0') === '1';
+}
+
+/** May STUDENTS share their screen in this class? The class's choice first, then the academy's (off). Staff always may. */
+function mam_live_student_share_on(array $sess): bool {
+    $choice = mam_live_class_choice(!empty($sess['cohort_id']) ? (int) $sess['cohort_id'] : null, 'share');
+    if ($choice !== 'default') return $choice === 'on';
+    return (string) mam_setting_or_default('live_screenshare_students', '0') === '1';
+}
+
+/** What a class's teacher sees: each choice, what it means today, and the academy default it overrides. */
+function mam_live_class_prefs(int $cohortId): array {
+    $sess = ['cohort_id' => $cohortId];
+    $minors = function_exists('mam_vetting_cohort_has_minor') ? mam_vetting_cohort_has_minor($cohortId) : true;
+    $academyChat = !$minors || (string) mam_setting_or_default('live_chat_minors', '0') === '1';
+    $academyShare = (string) mam_setting_or_default('live_screenshare_students', '0') === '1';
+    return [
+        'chat' => mam_live_class_choice($cohortId, 'chat'), 'share' => mam_live_class_choice($cohortId, 'share'),
+        'chat_on' => mam_live_chat_on($sess), 'share_on' => mam_live_student_share_on($sess),
+        'academy_chat' => $academyChat, 'academy_share' => $academyShare, 'minors' => $minors,
+        'rule' => 'Private messages never exist. Every chat message is screened, and anything worrying goes to the safeguarding officer. You can stop a student\'s share from the call.',
+    ];
+}
+
+/**
+ * Set a class's choices. Only the class's lead or assistant, or an admin —
+ * never a one-session cover. Audited from → to. Returns the new prefs.
+ */
+function mam_live_class_prefs_set(int $cohortId, int $by, string $chat, string $share, bool $isAdmin = false): array {
+    if (!in_array($chat, MAM_LIVE_CLASS_CHOICES, true) || !in_array($share, MAM_LIVE_CLASS_CHOICES, true)) throw new InvalidArgumentException('invalid_choice');
+    if (!mam_db_row('SELECT id FROM cohorts WHERE id = ?', [$cohortId])) throw new RuntimeException('not_found');
+    if (!$isAdmin && !in_array(mam_teaching_role($by, $cohortId), ['lead', 'assistant'], true)) throw new RuntimeException('not_your_class');
+    $before = ['chat' => mam_live_class_choice($cohortId, 'chat'), 'share' => mam_live_class_choice($cohortId, 'share')];
+    mam_db_update('cohorts', ['live_chat' => $chat === 'default' ? null : $chat, 'live_share' => $share === 'default' ? null : $share], ['id' => $cohortId]);
+    if ($before !== ['chat' => $chat, 'share' => $share] && function_exists('mam_audit')) {
+        mam_audit('live_class_prefs', 'cohort', $cohortId, ['by' => $by, 'from' => $before, 'to' => ['chat' => $chat, 'share' => $share]]);
+    }
+    return mam_live_class_prefs($cohortId);
 }
 
 /* ─── What the class page reports ───────────────────────────────────────── */

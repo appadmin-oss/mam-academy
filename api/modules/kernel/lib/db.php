@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 124;
+const MAM_SCHEMA_TARGET = 125;
 
 /**
  * Open (and cache) the PDO connection.
@@ -5097,6 +5097,12 @@ function mam_db_migrate(PDO $db): void {
             ALTER TABLE recital_items ADD COLUMN teacher_note TEXT;
             ALTER TABLE recital_items ADD COLUMN teacher_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
             ALTER TABLE recital_items ADD COLUMN teacher_at TEXT;
+        ",
+        // v125 — a class's own choice over the academy's live-class defaults:
+        // NULL = follow the academy, 'on' / 'off' = this class chose (live-record.php).
+        125 => "
+            ALTER TABLE cohorts ADD COLUMN live_chat TEXT;
+            ALTER TABLE cohorts ADD COLUMN live_share TEXT;
         ",
     ];
 
