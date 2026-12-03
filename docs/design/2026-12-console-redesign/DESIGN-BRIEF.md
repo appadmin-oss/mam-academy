@@ -12,6 +12,9 @@ This brief is what Claude Design draws from. It distils PROPOSAL.md (structure, 
   4. Invoices, payments and the second check.
   5. The Class record, Timetable and Attendance.
   6. Reports, Compliance and Settings.
+  7. Manage: People & access (staff record, access matrix, invitations, offboarding), the Settings home and Integrations, catalogue records (rooms, levels, price books, rubrics, store), import. Rules in MANAGEMENT.md.
+
+The design system is published at https://claude.ai/artifact/UawitMnxcKU5fYAmVfEtsS: tokens, 25 components and the brand book. It is private to the owner until they share it.
 
 ## Palette (unchanged values; new jobs)
 | Token | Value | Job |
@@ -21,7 +24,7 @@ This brief is what Claude Design draws from. It distils PROPOSAL.md (structure, 
 | surface | #FFFFFF | rows on hover, panels, menus, inputs |
 | ink / ink-2 / ink-3 / ink-4 / ink-5 | #0B0B0C / #2B2B30 / #4A4A50 / #5D5D63 / #9A9AA0 | text, by importance; ink-5 for disabled and placeholder text only |
 | line / line-2 / line-3 | #ECECEA / #E2E2DF / #D6D6D3 | row hairlines / section rules / control borders |
-| accent | #E2650F | **only:** the primary button, the current selection, checked controls, the current step |
+| accent | #E2650F | marks only, never text: checked controls, the current step, Today's count, the open row's wash. The primary button stays **ink**, as it is today |
 | accent-d | #B34708 | links, the focus ring |
 | good · warn · bad | #0A6344 · #8A5A00 · #B0203C on their 9–12% washes | status, always with a word and a 6px dot |
 | check (new) | indigo #4338CA on its wash | "Waiting for a second check": two-person money is never mistaken for anything else |

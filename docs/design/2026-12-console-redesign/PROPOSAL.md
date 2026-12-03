@@ -130,6 +130,12 @@ Each record has two columns. The main column holds what the record *is*; the sid
 - `admin/phone.php` stays a separate, deliberately limited surface.
 - Tests that encode the old structure (nine areas, the section-strip rules) are replaced with tests for the new rules. Tests that guard behaviour are kept.
 
+## Managing things, people and settings (added 2026-12-03)
+
+The owner asked that things and people can be managed properly, and that settings follow best practice. MANAGEMENT.md has the audit and the rules. In short:
+- **The gaps.** 42 actions have no button. Settings are spread over nine screens, with the live-class keys duplicated. There is no per-person access and no view of who can do what. Payment, mail and AI keys are invisible. Rooms, levels, rubrics and the store catalogue cannot be managed. Settings changes keep no history.
+- **The fix.** Every managed thing gets a list and a record (New, Edit, History, Archive). The Settings home becomes searchable, with a save bar per section, defaults shown, and history from → to. An Integrations page gets status cards with write-only keys. An Access screen lets the office grant abilities per person, using role templates and a second admin's approval. A staff record page, offboarding in three steps, price books with effective dates, and CSV import with a preview complete it.
+
 ## How it gets built
 
 1. **Claude Design, design system.** Tokens, the page header, table, record layout, side panel, inbox row, empty state, and the "How this works" drawer.
