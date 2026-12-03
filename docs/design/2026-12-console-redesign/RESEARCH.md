@@ -65,3 +65,36 @@ These come from a Playwright pass over every screen at 1440px, with the owner si
 | vetting | 1756 | 617 | 347 |
 | invoices | 1615 | 500 | 276 |
 | … all 38 | — | 14,391 | 6,351 (58% of non-table words) |
+
+## Round 3: step-by-step navigation and wayfinding (2026-12-03)
+
+These are the sources that were opened and read. Points marked † were not checked against an open page, because the page redirects or returns 404.
+
+- **Breadcrumbs show where a page sits, not the history of pages visited.** They are skipped on structures only one or two levels deep, and the current page is the last item and is not a link. https://www.nngroup.com/articles/breadcrumbs/
+- **Use a back link or breadcrumbs, never both.** The back link names its destination and returns the user to the page "in the state they last saw it". https://design-system.service.gov.uk/components/back-link/
+- **A drawer is for a quick look, a quick edit or reference, and opens only when the user asks.** Content that doesn't fit, or belongs to a bigger flow, gets a full page. Modals and toasts are for confirming. https://design.gitlab.com/components/drawer
+- **Inline drawers sit beside the page and leave it usable.** Avoid several overlay drawers at once. https://fluent2.microsoft.design/components/web/react/core/drawer/usage
+- **Only one right panel open at a time.** https://carbondesignsystem.com/components/UI-shell-right-panel/usage/
+- **Modals only for critical warnings.** https://www.nngroup.com/articles/modal-nonmodal-dialog/
+- **Peek a record in a queue.** Space opens a preview, and J/K move through the list while it stays open. https://linear.app/docs/peek
+- **Question pages, check answers, task lists.** One question per page, a "Continue" button, and a back link that never breaks the browser's Back button. The check-answers page has a "Change" link per row that returns to it. A task list is only for long work done over several sessions, with minimal statuses. https://design-system.service.gov.uk/patterns/question-pages/ · /check-answers/ · /complete-multiple-tasks/
+- **Navigating on a phone.** A bottom bar holds five destinations or fewer, and each tab keeps its own state. A hamburger menu is the least discoverable choice. https://www.nngroup.com/articles/mobile-navigation-patterns/ · https://developer.apple.com/design/human-interface-guidelines/tab-bars
+- **Two kinds of tabs.** Navigation tabs load separate pages; in-page tabs switch related content. Never mix the two in one strip. https://www.nngroup.com/articles/tabs-used-right/
+- **Two-person approval.** No design system has a pattern for it, so the console's own rule stands: the checker retypes the figures and never sees the recorder's.
+
+**Rules adopted for the console**
+1. Every state has a URL: each view, record, panel (`?panel=student:42`), step and filter, and all of them work without JS.
+2. A record has one trail (Area › Family › Child), with the current page unlinked. Area views have no breadcrumbs. On a phone, only the parent shows: "← Family: Adeyemi".
+3. Back controls name where they go. A bare "Back" appears only inside a step-by-step form.
+4. Going back restores the list exactly. Filters, sort, page and ticked rows live in the query string. A record carries a checked `return=`, and the row is brought back into view by its anchor.
+5. The side panel is for reading and one-step moves. A full page is for editing, or for anything with more than about five fields or with consequences.
+6. Panels never stack. A link inside a panel replaces it (with a link back), or opens the full page. "Open full page" sits in the panel's header.
+7. Queues: J/K move between records with the panel open. "Next" and "N of M" are worked out on the server from the same filter.
+8. After an action you land on the next item in the queue, with a toast saying what was done. When the queue is empty it says "Nothing needs you." Errors stay beside the control that failed.
+9. Modals are only for confirming something destructive or irreversible.
+10. Short tasks of up to about four steps use a stepper: server-checked steps, a check-answers page, and a confirmation showing the reference and what happens next.
+11. Long or multi-session work uses a task list: verb names, two or three statuses, resumable from its URL.
+12. Two-person checks are two screens and two people. The recorder lands on "Waiting for a second check", never "Done".
+13. A task launched from anywhere returns you to where you started. The `return=` origin gets a toast and a link to the new record.
+14. An area's views are navigation tabs (one URL each, six at most). In-page tabs are used only inside a record.
+15. Phone: a bottom bar with Today, Admissions, People, Classes and More. Panels open full screen with a named back link. Tables become one-line lists. Consequential edits stay on the desktop (`admin/phone.php` keeps its refusals).
