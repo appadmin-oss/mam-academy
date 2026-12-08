@@ -170,3 +170,28 @@ t_eq(mam_family_summary_sweep($RF_at('2026-12-13 19:30')), 0, 'and runs once a g
 t_ok($RF_sent >= 0, "the sweep ran [$RF_sent sent]");
 t_eq(mam_family_summary_sweep($RF_at('2026-12-13 22:00')), 0, 'and never in quiet hours');
 mam_automation_set('family_weekly_summary', false);
+
+t_group('wired end to end — what the browser pass found');
+
+/* A make-up guest was on nobody's register: the class's teacher could not mark
+   them, and the child's own timetable did not show the class they had booked. */
+t_ok(in_array($RF_stu, array_map('intval', array_column(mam_lms_session_mark_sheet($RF_ok, $RF_co2), 'student_id')), true),
+    'the booked child is on that session\'s mark sheet');
+t_ok(mam_lms_mark_attendance($RF_ok, $RF_stu, 'present', $RF_ins) > 0, '…and can be marked present there');
+t_throws(fn() => mam_lms_mark_attendance($RF_mk($RF_co2, 96, 'Another B class'), $RF_stu, 'present', $RF_ins), 'not_on_roster',
+    'but on no other session of that group');
+t_ok(in_array($RF_ok, array_map('intval', array_column(mam_student_upcoming_sessions($RF_stu), 'id')), true),
+    'the make-up class is in the child\'s own timetable');
+
+/* Times the families' screens draw must carry their Lagos offset. */
+$RF_iso = mam_session_iso_payload(['options' => [['scheduled_at' => '2026-12-11 07:52:00']], 'w' => ['opens_at' => '2026-12-10 09:22:00']]);
+t_eq($RF_iso['options'][0]['scheduled_at'], '2026-12-11T07:52:00+01:00', 'a make-up option\'s time is sent with +01:00');
+t_eq($RF_iso['w']['opens_at'], '2026-12-10T09:22:00+01:00', '…and so is when check-in opens, which read an hour late before');
+t_ok(str_contains((string) file_get_contents(dirname(__DIR__) . '/routes/parent/makeup.php'), 'mam_session_iso_payload('),
+    'the make-up route sends its times through the offset');
+
+/* A family edits a note the teacher let through: it goes back to the teacher. */
+mam_space_moderate($RF_user($RF_ins), 'comment', $RF_fc['id'], 'approve');
+t_eq(mam_db_row('SELECT status FROM space_comments WHERE id = ?', [$RF_fc['id']])['status'], 'visible', 'the teacher lets the note through');
+$RF_ed = mam_space_comment_edit($RF_fc['id'], $RF_user($RF_par), 'She practised every evening, and twice on Sunday.');
+t_eq($RF_ed['status'], 'held', 'a family\'s edited note is held again until the teacher reads the new words');

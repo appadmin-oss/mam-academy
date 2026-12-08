@@ -586,11 +586,9 @@ function mam_makeup_options(int $studentId, int $limit = 12): array {
 
 /** Make-up guests already booked into a session. */
 function mam_makeup_guests(int $sessionId): array {
-    return mam_db_all(
-        "SELECT mc.student_id, u.name FROM makeup_credits mc JOIN users u ON u.id = mc.student_id
-          WHERE mc.spent_session_id = ? AND mc.status = 'spent' ORDER BY u.name",
-        [$sessionId]
-    );
+    // One reader of the bookings: lms.php's, which the register and the marking gate use too.
+    return array_map(static fn($g) => ['student_id' => (int) $g['student_id'], 'name' => (string) $g['student_name']],
+        mam_lms_makeup_guests($sessionId));
 }
 
 function mam_makeup_is_booked(int $studentId, int $sessionId): bool {

@@ -11,7 +11,8 @@ $in  = $isPost ? mam_json_input() : $_GET;
 $sid = (int) ($in['student_id'] ?? 0);
 if ($sid < 1) mam_fail('validation', 422, ['fields' => ['student_id']]);
 if (!$isPost) {
-    try { mam_ok(mam_makeup_for_guardian((int) $u['id'], $sid)); }
+    // Session times carry their Lagos offset, or a browser reads them as UTC (an hour late).
+    try { mam_ok(mam_session_iso_payload(mam_makeup_for_guardian((int) $u['id'], $sid))); }
     catch (\RuntimeException $e) { mam_fail($e->getMessage(), 403); }
 }
 $session = (int) ($in['session_id'] ?? 0);
@@ -24,7 +25,7 @@ $words = [
 try {
     $r = mam_makeup_book_for_guardian((int) $u['id'], $sid, $session);
     mam_audit('makeup_booked', 'class_session', $session, ['student' => $sid, 'credit' => $r['credit_id']]);
-    mam_ok($r + mam_makeup_for_guardian((int) $u['id'], $sid));
+    mam_ok(mam_session_iso_payload($r + mam_makeup_for_guardian((int) $u['id'], $sid)));
 } catch (\InvalidArgumentException $e) {
     mam_fail($e->getMessage(), 422, ['message' => $words[$e->getMessage()] ?? 'That could not be booked.']);
 } catch (\RuntimeException $e) {

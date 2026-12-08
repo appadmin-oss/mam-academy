@@ -324,6 +324,12 @@ function mam_iportal_register(int $instructorId, int $sessionId): array {
            LEFT JOIN session_attendance sa ON sa.session_id = ? AND sa.student_id = u.id
           WHERE ce.cohort_id = ? AND ce.status IN ('active','completed')
           ORDER BY u.name", [$sessionId, (int) $session['cohort_id']]);
+    // Make-up guests from another group: on THIS register only, said so on the row.
+    foreach (mam_lms_makeup_guests($sessionId) as $g) {
+        $a = mam_db_row('SELECT status, minutes_late, notes, checked_in_at FROM session_attendance WHERE session_id = ? AND student_id = ?',
+            [$sessionId, (int) $g['student_id']]) ?: ['status' => null, 'minutes_late' => null, 'notes' => null, 'checked_in_at' => null];
+        $rows[] = ['student_id' => (int) $g['student_id'], 'name' => $g['student_name'], 'guest' => true] + $a;
+    }
 
     $marked = 0;
     foreach ($rows as &$r) {
@@ -919,7 +925,7 @@ function mam_iportal_session(int $me, int $sessionId): array {
             'topics' => $s['topics'] ?? '', 'lesson_notes' => $s['lesson_notes'] ?? '', 'private_notes' => $s['private_notes'] ?? '', 'practice_set' => $s['practice_set'] ?? '', 'learning_outcomes' => $s['learning_outcomes'] ?? '',
             'cancellation_reason' => $s['cancellation_reason'] ?? null,
         ],
-        'register' => ['marked' => $marked, 'total' => $roster],
+        'register' => ['marked' => $marked, 'total' => $roster + count(mam_lms_makeup_guests($sessionId))],
         // Families who booked a make-up into this class (guardian-comms.php).
         'makeup_guests' => array_map(static fn($g) => (string) $g['name'],
             mam_iportal_try(fn() => function_exists('mam_makeup_guests') ? mam_makeup_guests($sessionId) : [], [])),

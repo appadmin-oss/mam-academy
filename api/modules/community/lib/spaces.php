@@ -1065,11 +1065,17 @@ function mam_space_comment_edit(int $commentId, array $user, string $body): arra
     $scr = mam_space_screen($body);
     $upd = ['body' => $body, 'edited_at' => gmdate('Y-m-d H:i:s')];
     if ($scr['hold'] !== null) { $upd['status'] = 'held'; $upd['hold_reason'] = $scr['hold']; }
+    // A family's note goes back to the teacher whenever its words change: a note
+    // the teacher let through must not become different words nobody read.
+    $family = mam_space_role($s, $user) === 'guardian';
+    if ($family && $scr['hold'] === null) { $upd['status'] = 'held'; $upd['hold_reason'] = 'From a family. The teacher reads it first.'; }
     mam_db_update('space_comments', $upd, ['id' => $commentId]);
+    if ($family) mam_space_notify_teachers($s, 'A family changed a note on handed-in work', mb_substr($body, 0, 140), (int) $p['id']);
     if ($scr['safeguarding']) mam_sg_auto($uid, 'comment', $commentId, 'wellbeing', 'Words in an edited class comment were held for you to read.');
     mam_audit('space_comment_edited', 'space_comment', $commentId, ['held' => $scr['hold'] !== null]);
     return ['id' => $commentId, 'status' => $upd['status'] ?? (string) $c['status'],
-            'note' => $scr['safeguarding'] ? mam_sg_help_text(true) : ($scr['hold'] !== null ? 'It is waiting for a teacher. ' . $scr['hold'] : 'Saved.')];
+            'note' => $scr['safeguarding'] ? mam_sg_help_text(true) : ($scr['hold'] !== null ? 'It is waiting for a teacher. ' . $scr['hold']
+                : ($family ? 'Saved. The teacher reads it again before anyone else sees it.' : 'Saved.'))];
 }
 
 /** The author deletes their own comment, or staff take one down. It stays, hidden, for the record. */

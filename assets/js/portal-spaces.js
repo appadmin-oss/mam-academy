@@ -396,7 +396,7 @@
   function drawComment(c, p, role) {
     var isStaff = staff(role), canTalk = role !== 'guardian' && p.status === 'visible';
     return '<div class="sp-comment' + (c.parent_id ? ' sp-reply' : '') + (c.status !== 'visible' ? ' is-held' : '') + '" data-comment="' + c.id + '">'
-      + '<span class="p-title">' + esc(c.author) + (c.author_is_staff ? ' <span class="p-chip">Staff</span>' : '') + '</span> '
+      + '<span class="p-title">' + esc(c.author) + (c.author_is_staff ? ' <span class="p-chip">Staff</span>' : c.author_is_family ? ' <span class="p-chip">Family</span>' : '') + '</span> '
       + (c.at_sec !== null && c.at_sec !== undefined ? '<button type="button" class="p-link" data-sp="seek" data-at="' + c.at_sec + '">at ' + clock(c.at_sec) + '</button> ' : '')
       + '<span class="p-body sp-cbody">' + esc(c.body) + '</span>'
       + (c.edited_at ? ' <span class="p-caption">(edited)</span>' : '')
@@ -432,7 +432,7 @@
     if (p.score !== null && p.score !== undefined) {
       html += '<div class="p-notice is-good sp-mark"><span><strong>' + p.score + ' / ' + p.max_score + '</strong>' + (p.feedback ? ' — ' + esc(p.feedback) : '') + '</span></div>';
       // The teacher's spoken reply travels with the written one, to the same people.
-      if (p.feedback_voice) html += '<p class="p-caption">Your teacher\'s spoken reply</p>' + drawMedia(p.feedback_voice, p.id);
+      if (p.feedback_voice) html += '<p class="p-caption">' + (staff(role) ? 'Spoken reply' : 'Your teacher\'s spoken reply') + '</p>' + drawMedia(p.feedback_voice, p.id);
     } else if (p.reviewed) {
       html += '<p class="p-caption">Reviewed by the teacher.</p>';
     }

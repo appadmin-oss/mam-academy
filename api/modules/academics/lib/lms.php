@@ -933,7 +933,7 @@ function mam_lms_mark_attendance(int $sessionId, int $studentId, string $status,
         "SELECT 1 AS x FROM course_enrollments
           WHERE cohort_id = ? AND student_id = ? AND status IN ('active','completed') LIMIT 1",
         [(int)$sess['cohort_id'], $studentId]
-    );
+    ) ?: mam_lms_makeup_guest_row($sessionId, $studentId);
     if (!$onRoster) throw new RuntimeException('not_on_roster');
     $now = date('Y-m-d H:i:s');
     $existing = mam_db_row('SELECT id FROM session_attendance WHERE session_id = ? AND student_id = ?', [$sessionId, $studentId]);
@@ -1054,7 +1054,37 @@ function mam_lms_session_mark_sheet(int $sessionId, int $cohortId): array {
             'status'        => $marks[(int)$s['student_id']] ?? null,
         ];
     }
+    foreach (mam_lms_makeup_guests($sessionId) as $g) {
+        $rows[] = ['student_id' => (int) $g['student_id'], 'student_name' => $g['student_name'],
+                   'student_email' => $g['student_email'], 'status' => $marks[(int) $g['student_id']] ?? null, 'guest' => true];
+    }
     return $rows;
+}
+
+/* ── Make-up guests ───────────────────────────────────────────────────────
+   A family books a make-up by spending a credit against a session of another
+   group (guardian-comms.php, mam_makeup_book_for_guardian). The spent credit IS
+   the booking, so these read makeup_credits directly: the guest is on that ONE
+   session's register, may be marked there, and sees it in their own timetable
+   — and is in no other way a member of that class (no space, no marks). */
+
+/** Children booked into a session as a make-up, with names. */
+function mam_lms_makeup_guests(int $sessionId): array {
+    try {
+        return mam_db_all(
+            "SELECT DISTINCT u.id AS student_id, u.name AS student_name, u.email AS student_email
+               FROM makeup_credits mc JOIN users u ON u.id = mc.student_id
+              WHERE mc.spent_session_id = ? AND mc.status = 'spent'
+              ORDER BY u.name", [$sessionId]);
+    } catch (\Throwable $e) { return []; }
+}
+
+/** The booking row when a student is a make-up guest of this session, else null. */
+function mam_lms_makeup_guest_row(int $sessionId, int $studentId): ?array {
+    try {
+        return mam_db_row("SELECT id AS x FROM makeup_credits WHERE spent_session_id = ? AND student_id = ? AND status = 'spent' LIMIT 1",
+            [$sessionId, $studentId]) ?: null;
+    } catch (\Throwable $e) { return null; }
 }
 
 /* ───────────────────────── Submissions & feedback (L2) ───────────────────
@@ -1241,7 +1271,7 @@ function mam_student_assignments(int $studentId): array {
  */
 function mam_student_upcoming_sessions(int $studentId, int $limit = 20): array {
     $limit = max(1, min(60, $limit));
-    return mam_db_all(
+    $rows = mam_db_all(
         "SELECT cs.id, cs.title AS session_title, cs.scheduled_at, cs.duration_min, cs.kind, cs.location, cs.notes,
                 coh.title AS cohort_title, coh.id AS cohort_id,
                 c.name AS course_name
@@ -1255,6 +1285,22 @@ function mam_student_upcoming_sessions(int $studentId, int $limit = 20): array {
           LIMIT " . $limit,
         [$studentId, mam_session_now()]
     );
+    // Make-up classes the family booked in another group (mam_lms_makeup_guests).
+    try {
+        $guest = mam_db_all(
+            "SELECT cs.id, cs.title AS session_title, cs.scheduled_at, cs.duration_min, cs.kind, cs.location, cs.notes,
+                    coh.title AS cohort_title, coh.id AS cohort_id, c.name AS course_name, 1 AS makeup
+               FROM makeup_credits mc
+               JOIN class_sessions cs ON cs.id = mc.spent_session_id
+               JOIN cohorts coh ON coh.id = cs.cohort_id
+               LEFT JOIN courses c ON c.id = coh.course_id
+              WHERE mc.student_id = ? AND mc.status = 'spent' AND cs.status <> 'cancelled' AND cs.scheduled_at >= ?",
+            [$studentId, mam_session_now()]);
+    } catch (\Throwable $e) { $guest = []; }
+    if (!$guest) return $rows;
+    $rows = array_merge($rows, $guest);
+    usort($rows, static fn($a, $b) => strcmp((string) $a['scheduled_at'], (string) $b['scheduled_at']));
+    return array_slice($rows, 0, $limit);
 }
 
 function mam_lms_student_submissions(int $studentId, ?int $assignmentId = null): array {

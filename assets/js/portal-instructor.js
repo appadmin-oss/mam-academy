@@ -362,6 +362,7 @@
       : (st === 'late' && r.checked_in_at) ? 'Arrived ' + fmtTime(r.checked_in_at)
       : r.notes ? r.notes
       : r.marked ? 'Marked' : 'Not marked';
+    if (r.guest) note = 'Make-up from another group · ' + note;
     return '<div class="i-roster-row" data-student="' + esc(r.student_id) + '">'
       + '<div class="i-roster-head"><div class="p-row-main">'
       + '<div class="p-name">' + esc(r.name) + '</div>'
