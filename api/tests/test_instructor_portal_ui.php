@@ -34,7 +34,7 @@ t_ok($html !== '' && $js !== '' && $css !== '', 'the three surface files are rea
 // ~30 times while declaring none, so loading either beside portal-v2.css
 // repaints this light surface with the warm dark set — and the surfaces v2 does
 // not override keep their dark values, giving dark text on dark ground.
-t_ok((bool) preg_match('~<html lang="en" data-portal="v2">~', $html),
+t_ok((bool) preg_match('~<html lang="en" data-portal="v2"[ >]~', $html),
     'the scope attribute is on <html>, or portal-v2.css is inert');
 t_ok(strpos($html, 'portal-v2.css') !== false, 'portal-v2.css is loaded');
 t_ok(strpos($html, 'assets/css/main.css') === false && strpos($html, 'assets/css/portal.css') === false,
@@ -141,6 +141,9 @@ t_ok(strpos($classic, "location.replace('/portal/instructor/'") !== false, 'and 
 
 $iBlock = strstr($css, 'INSTRUCTOR PORTAL — the components');
 t_ok($iBlock !== false, 'the instructor block is present and labelled');
+/* The 2026-12 prototype block is the owner's artifact, scoped as the artifact
+   scopes it: under `.cl`, which only the instructor page carries. */
+$iBlock = preg_replace('~⟦prototype⟧.*?⟦end prototype⟧~s', '', (string) $iBlock);
 preg_match_all('/^\.[a-z][a-z0-9-]*\s*\{/m', (string) $iBlock, $unscoped);
 t_eq($unscoped[0], [], 'every instructor rule is scoped under [data-portal="v2"]');
 

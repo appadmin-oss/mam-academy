@@ -1991,9 +1991,23 @@ with every rule's source and where it meets this file, is
   cuts that block out before reading the role-scale and kicker rules. Today is
   the first such block. `--panel` is the prototype's dark class card and,
   unlike `--ink`, does NOT invert in dark mode. Verify a rebuilt screen with
-  Faithful (`docs/design/2026-12-prototype/faithful.deviations.json` lists
-  only what the data cannot show: no lesson-plan record, real dates and
-  classes in the week, Font Awesome for Lucide).
+  Faithful on the WHOLE screen, frame included (no `--design-scope`: a scope
+  hid the old frame once) — `faithful.deviations.json` lists only what the
+  data cannot show and the controls with nothing behind them yet.
+  ⚠️ **The instructor FRAME is the artifact's code, copied (owner, 2026-12-08:
+  "Copy my artifacts code").** `portal/instructor/index.html` is the
+  prototype's `.cl > .app > aside.cf + .main > header.bar + .scroll > .pg`,
+  its icons inline Lucide; its CSS is `src/chrome.css`/`src/portals.css`
+  line for line inside the prototype block, scoped under `.cl` as the artifact
+  scopes it (only this page carries `.cl`). The account button opens the
+  account menu (the artifact's `.dd`, a `.dd.sheet` below 760px) holding the
+  teaching screens the rail does not list; the phone gets the artifact's
+  drawer, not a bottom bar. No dark mode on this page (`data-no-theme`: the
+  artifact has none for teachers; Display & access hides Appearance). The
+  artifact's Search, Messages, Availability, Training and Ask are left out
+  until something stands behind them. The source of truth is the artifact
+  itself (claude.ai artifact "MAM Admin Console"): re-pull its index.html
+  rather than editing the local copy.
 - **Tokens in `portal-v2.css`:** text roles `--fs-caption/meta/body/title/name/h2/h1`
   = 12 · 13 · 14 · 15 · 17 · 20 · 26 (no half steps; 16px is the form floor,
   not a role; `.p-label` is 12px now — the 11px exception is gone); spacing

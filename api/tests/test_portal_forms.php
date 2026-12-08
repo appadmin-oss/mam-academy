@@ -130,8 +130,11 @@ t_group('instructor portal — a failed boot resolves');
 
 t_ok((bool) preg_match("/location\.href = '\/portal\/login\?next=' \+ encodeURIComponent\('\/portal\/instructor\/'\);\s*\n\s*return;/", $inst),
     'the redirect case exits early rather than painting an error over it');
-t_ok(strpos($inst, "var wm = $('#whoMeta'); if (wm) wm.textContent = 'Instructor';") !== false,
-    'the header resolves instead of saying "Loading your teaching…" forever');
+/* The 2026-12 frame's top bar names the page ("Today"), never a loading
+   sentence, so there is nothing in it to resolve. */
+$IFhtml = (string) file_get_contents(dirname(__DIR__, 2) . '/portal/instructor/index.html');
+t_ok(strpos($IFhtml, 'Loading your teaching') === false && strpos($IFhtml, '<b id="crumb">Today</b>') !== false,
+    'the header never says "Loading your teaching…": the top bar names the page');
 t_ok(strpos($inst, 'id="dashRetry"') !== false && strpos($inst, "closest('#dashRetry')") !== false, 'and there is a Try again button');
 
 t_group('guardian portal — rebuilt from the design, and the invariants moved with it');

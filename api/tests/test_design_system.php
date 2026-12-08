@@ -136,7 +136,10 @@ t_eq(array_values(array_unique($m[1])), [],
 /* The portals keep exactly one literal, and it is not a surface radius: the
    4px on the shared :focus-visible outline. A focus ring is a different kind
    of corner from a card, so it does not belong on the card ladder. */
-preg_match_all('/border-radius:\s*(\d+)px/', $DS_pv2, $m);
+/* The 2026-12 prototype block (⟦prototype⟧ … ⟦end prototype⟧) is the owner's
+   artifact copied as is (2026-12-08: "Copy my artifacts code"), its literal
+   radii included, so it is read separately. */
+preg_match_all('/border-radius:\s*(\d+)px/', (string) preg_replace('~⟦prototype⟧.*?⟦end prototype⟧~s', '', $DS_pv2), $m);
 t_eq(array_values(array_unique($m[1])), ['4'],
     'the only literal radius left in the portals is the focus ring, which is not a surface');
 

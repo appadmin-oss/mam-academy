@@ -463,7 +463,8 @@ t_group('portal navigation — each screen is listed once (2026-11-20)');
    (clearance, fees, messages) are shortcuts, not entries, and are not counted. */
 foreach (['instructor', 'student', 'parent'] as $NV_p) {
     $html = (string) file_get_contents(dirname(__DIR__, 2) . "/portal/$NV_p/index.html");
-    preg_match_all('/<button\b(?![^>]*class="p-icon)[^>]*\bdata-screen="([a-z0-9-]+)"/', $html, $m);
+    // The instructor top bar's "Who's here" (class="qb") is a shortcut too.
+    preg_match_all('/<button\b(?![^>]*class="(?:p-icon|qb))[^>]*\bdata-screen="([a-z0-9-]+)"/', $html, $m);
     $dupes = array_keys(array_filter(array_count_values($m[1]), static fn($n) => $n > 1));
     t_eq($dupes, [], "the $NV_p portal lists no screen twice");
 }

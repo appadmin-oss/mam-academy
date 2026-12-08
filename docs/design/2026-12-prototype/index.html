@@ -1485,7 +1485,7 @@ a.c-bal { color: var(--ink); text-decoration: none; }
 .cl .c-tday .c-pick b { color: #fff; }
 .cl .c-tday .c-pick .ac-ico { color: var(--on-acc); }
 .cl .c-now--wide .c-thumb { background: rgba(255, 255, 255, 0.06); }
-
+.cl .c-now--wide .c-thumb img { filter: invert(1) brightness(1.4); opacity: 0.92; }
 
 /* Rich parts */
 .c-path { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 16px; }
@@ -2903,7 +2903,7 @@ a.a-money * { text-decoration: none; }
 .wr-sum span.w2 { grid-column: 1 / -1; background: #2A1E14; color: rgba(255, 255, 255, 0.7); }
 .wr-sum span.w2 b { color: #fff; font: 600 22px/1.15 var(--serif); letter-spacing: 0; }
 .wr-art { width: 150px; height: 150px; border-radius: 40px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.12); }
-
+.wr-art img { width: 120px; height: 120px; filter: invert(1); opacity: 0.92; }
 .c-gold .wr-art, .c-white .wr-art { background: rgba(33, 26, 19, 0.06); } .c-gold .wr-art img, .c-white .wr-art img { filter: none; }
 .wr-tier { display: flex; gap: 6px; flex-wrap: wrap; }
 .wr-tier span { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 99px; background: rgba(33, 26, 19, 0.1); font: 600 13px/1 var(--font); color: rgba(33, 26, 19, 0.6); }
@@ -3260,7 +3260,7 @@ a.a-money * { text-decoration: none; }
 .in-card .st.due { background: #FCF1DF; color: #8A5208; }
 .in-card.now { background: #2A1E14; color: #fff; background-image: radial-gradient(90% 80% at 100% 0%, rgba(242,169,59,.25), transparent 60%); }
 .in-card.now small { color: rgba(255,255,255,.65); }
-.in-card.now .pic { background: rgba(255,255,255,.1); }
+.in-card.now .pic { background: rgba(255,255,255,.1); } .in-card.now .pic img { filter: invert(1); }
 .in-card.now .st { background: #F2A93B; color: #211A13; }
 .in-card .acts { display: flex; gap: 8px; }
 .in-card .acts .a-btn { flex: 1; height: 46px; }
@@ -3676,7 +3676,7 @@ a.a-money * { text-decoration: none; }
 .sp-post .who .role { font: 700 10px/1 var(--font); padding: 4px 6px; border-radius: 6px; background: #211A13; color: #fff; margin-left: 6px; vertical-align: 2px; letter-spacing: .03em; }
 .sp-post p { margin: 0; font-size: 16px; line-height: 1.45; }
 .sp-media { position: relative; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden; background: #2A1E14; display: grid; place-items: center; }
-
+.sp-media img.d { width: 46%; filter: invert(1); opacity: .55; }
 .sp-media .play { position: absolute; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 99px; background: rgba(255,255,255,.92); color: #211A13; }
 .sp-media .play .ac-ico { width: 22px; height: 22px; }
 .sp-media .dur { position: absolute; right: 10px; bottom: 10px; font: 600 12px/1 var(--font); padding: 5px 8px; border-radius: 99px; background: rgba(0,0,0,.5); color: #fff; font-variant-numeric: tabular-nums; }
@@ -4164,7 +4164,7 @@ a.a-money * { text-decoration: none; }
 
 /* media tile */
 .u-media { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #2A1E14; display: grid; place-items: center; }
-
+.u-media img { width: 52%; opacity: .9; filter: invert(1) brightness(.85); }
 .u-media .dur { position: absolute; right: 10px; bottom: 10px; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,.55); color: #fff; font: 600 12px/1 var(--font); }
 
 /* sheet */
@@ -6634,8 +6634,7 @@ span.sq-n{cursor:default}
 .cl .k5-h h1{margin:0;font:600 46px/1.05 var(--serif);letter-spacing:-.01em}.cl .k5-h p{margin:8px 0 14px;font:600 22px/1.35 var(--font);color:var(--u-ink)}
 .cl .k5-h .kd-read{height:50px;padding:0 20px;border-radius:99px;background:#fff;box-shadow:inset 0 0 0 1px #E6E1D9;font:600 16px/1 var(--font)}
 .cl .k5-h{margin-bottom:22px}
-.cl .kill{display:block;pointer-events:none;user-select:none;height:auto;aspect-ratio:4/3;object-fit:contain}.cl .kill.hero{width:100%;max-width:360px}.cl .kill.sm{width:160px}
-[data-lowdata] .cl .kill{display:none}
+.cl .kill{display:block;pointer-events:none;user-select:none}.cl .kill.hero{width:100%;max-width:420px;height:auto}.cl .kill.sm{width:170px;height:auto}
 .cl .k5-card{padding:28px;border-radius:var(--k5r);background:#fff;box-shadow:inset 0 0 0 1px #ECE7E0}
 .cl .k5-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
 .cl .k5-go{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:66px;padding:0 34px;border:0;border-radius:20px;background:#F2A93B;color:#211A13;font:700 21px/1 var(--font);text-decoration:none;cursor:pointer}.cl .k5-go .ac-ico{width:24px;height:24px}.cl .k5-go:hover{background:#F5B651}
@@ -6664,7 +6663,7 @@ span.sq-n{cursor:default}
 .cl .k5-foot>span{display:flex;align-items:center;gap:8px;font:500 15.5px/1 var(--font);color:var(--u-ink-2)}.cl .k5-foot>span .ac-ico{width:18px;height:18px}
 /* practise */
 .cl .k5-play{display:flex;flex-direction:column;align-items:center;text-align:center}.cl .k5-play .k5-h{display:flex;flex-direction:column;align-items:center}.cl .k5-play.on{background:#FFF9EF}
-.cl .k5-btns{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:22px}
+.cl .k5-play .kill.sm{width:120px;margin:-6px 0 10px}.cl .k5-btns{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:22px}
 .cl .k5-seg{display:inline-flex;gap:4px;padding:4px;margin-bottom:16px;border-radius:16px;background:#F0ECE6}.cl .k5-seg button{height:46px;padding:0 22px;border:0;border-radius:12px;background:none;font:700 16px/1 var(--font);cursor:pointer;color:var(--u-ink-2)}.cl .k5-seg button.on{background:#fff;color:var(--u-ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .cl .k5-mins{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:16px}.cl .k5-mins button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:20px;border:0;border-radius:20px;background:#F6F3EE;cursor:pointer;color:var(--u-ink)}
 .cl .k5-mins b{font:700 36px/1 var(--font)}.cl .k5-mins small{font:600 15px/1 var(--font);color:var(--u-ink-2)}.cl .k5-mins button.on{background:#FFF1D6;box-shadow:inset 0 0 0 3px #F2A93B}
@@ -6683,7 +6682,7 @@ span.sq-n{cursor:default}
 .cl.k5-lesson{min-height:100vh}.cl .k5-lh{display:flex;align-items:center;justify-content:space-between;max-width:760px;margin:0 auto;padding:22px 24px;font:600 16px/1 var(--font);color:var(--u-ink-2)}
 .cl .k5-round{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1px #E6E1D9;color:var(--u-ink)}.cl .k5-round .ac-ico{width:22px;height:22px}
 .cl .k5-lm{max-width:760px;margin:0 auto;padding:0 24px 60px}
-.cl .k5-video{position:relative;display:grid;place-items:center;width:100%;height:340px;margin-bottom:28px;border:0;border-radius:26px;background:#F0ECE6;cursor:pointer;overflow:hidden}
+.cl .k5-video{position:relative;display:grid;place-items:center;width:100%;height:340px;margin-bottom:28px;border:0;border-radius:26px;background:#F0ECE6;cursor:pointer;overflow:hidden}.cl .k5-video .kill{position:absolute;width:70%;opacity:.55}
 .cl .k5-video .k5-pb{position:relative;box-shadow:0 8px 24px rgba(0,0,0,.18)}.cl .k5-video em{position:absolute;right:16px;bottom:14px;padding:5px 10px;border-radius:10px;background:rgba(33,26,19,.7);color:#fff;font:600 14px/1 var(--font);font-style:normal}
 .cl .k5-q{margin:0 0 14px;font:700 19px/1 var(--font);text-align:center}
 .cl .k5-feel{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}.cl .k5-feel button{display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px 10px;border:0;border-radius:22px;background:#fff;box-shadow:inset 0 0 0 1px #E6E1D9;cursor:pointer;color:var(--u-ink)}
@@ -6696,11 +6695,11 @@ span.sq-n{cursor:default}
 .cl .k5-cc small{font:700 13px/1 var(--font);letter-spacing:.08em;color:#9A5B00}.cl .k5-cc h2{margin:0;font:700 26px/1.2 var(--font)}.cl .k5-cc p{margin:0 0 8px;font:500 16px/1.3 var(--font);color:var(--u-ink-2)}
 .cl .k5-cc .k2-sleeps i{background:#F0ECE6;color:var(--u-ink-2)}.cl .k5-cc .k2-sleeps i.day{background:#F2A93B;color:#211A13}
 .cl .k5-cant{display:flex;align-items:center;justify-content:center;gap:8px;margin:16px 0 0;padding:16px;border-radius:18px;box-shadow:inset 0 0 0 1px #ECE7E0;font:600 16px/1 var(--font)}.cl .k5-cant .ac-ico{width:18px;height:18px}
-.cl .k5-bring{display:flex;flex-direction:column;gap:18px}.cl .k5-bring .kd-bring span{background:#F6F3EE}
+.cl .k5-bring{display:flex;flex-direction:column;gap:18px}.cl .k5-bring .kill{align-self:flex-end;margin:-10px -6px -20px 0}.cl .k5-bring .kd-bring span{background:#F6F3EE}
 .cl .k5 .k3{gap:22px}.cl .k5 .k3-learn,.cl .k5 .k3-job{border-radius:var(--k5r)}.cl .k5 .k3-learn{background:#fff;box-shadow:inset 0 0 0 1px #ECE7E0}.cl .k5 .k3-step{background:#F6F3EE}.cl .k5 .k3-prog{color:var(--u-ink-2)}.cl .k5 .k3-job{background:#FFF7EA;box-shadow:inset 0 0 0 1px #F3DDB5}
 .cl .k5 .k3-job .kd-big{height:62px;border-radius:20px;box-shadow:none;font-size:20px}.cl .k5 .k3-card,.cl .k5 .k3-note{border-radius:var(--k5r)}.cl .k5 .k3-h h3{font:600 28px/1.1 var(--serif)}
 /* more */
-.cl .k5-me{display:flex;align-items:center;gap:18px;margin-bottom:24px}.cl .k5-me h1{margin:0 0 8px;font:600 40px/1 var(--serif)}
+.cl .k5-me{display:flex;align-items:center;gap:18px;margin-bottom:24px}.cl .k5-me h1{margin:0 0 8px;font:600 40px/1 var(--serif)}.cl .k5-me .kill{margin-left:auto}
 .cl .k5-avbig{display:grid;place-items:center;flex:none;width:84px;height:84px;border-radius:50%;background:#EFEBE5;font:600 28px/1 var(--font)}
 .cl .k5-num{display:inline-flex;gap:8px;padding:8px 12px;border-radius:12px;background:#F0ECE6;font:500 14px/1 var(--font)}.cl .k5-num b{letter-spacing:.04em}
 .cl .k5-lbl{margin:18px 4px 10px;font:600 16px/1 var(--font);color:var(--u-ink-2)}.cl .k5-lbl:first-child{margin-top:0}
@@ -6724,10 +6723,13 @@ span.sq-n{cursor:default}
 .cl .k5.big .k5-main{font-size:1.12em}.cl .k5.big .k5-tile b,.cl .k5.big .k5-row b,.cl .k5.big .k5-song b{font-size:22px}.cl .k5.big .k5-tile small,.cl .k5.big .k5-row small,.cl .k5.big .k5-song small,.cl .k5.big .k5-note{font-size:18px}.cl .k5.big .k5-h h1{font-size:54px}
 @media (max-width:900px){.cl .k5-two,.cl .k5-hero{grid-template-columns:1fr}.cl .k5-hero .kill.hero{max-width:300px;justify-self:center;order:-1}.cl .k5-tiles{grid-template-columns:1fr}}
 @media (max-width:600px){.cl .k5-top{height:58px;padding:0 16px}.cl .k5-main{padding:6px 16px 120px}.cl .k5-nav{left:10px;right:10px;bottom:12px;transform:none;justify-content:space-between}.cl .k5-nav a{flex:1;width:auto;height:58px;font-size:11.5px}
- .cl .k5-h h1{font-size:36px}.cl .k5-h p{font-size:19px}.cl .k5-hero,.cl .k5-card{padding:22px}.cl .k5-week i{width:38px;height:38px}.cl .k5-week>div{gap:5px}.cl .k5-me{flex-wrap:wrap}.cl .k5-video{height:220px}.cl .k5-feel .ac-ico{width:40px;height:40px}}
+ .cl .k5-h h1{font-size:36px}.cl .k5-h p{font-size:19px}.cl .k5-hero,.cl .k5-card{padding:22px}.cl .k5-week i{width:38px;height:38px}.cl .k5-week>div{gap:5px}.cl .k5-me{flex-wrap:wrap}.cl .k5-me .kill{display:none}.cl .k5-video{height:220px}.cl .k5-feel .ac-ico{width:40px;height:40px}}
 .cl .k5-nav a{border:0!important;box-shadow:none!important;outline:0}.cl .k5-nav a.on{background:#F0ECE6!important}
 .cl .k5-steps i{flex:none;width:34px!important;min-width:0;height:34px;padding:0}
 .cl .k5-calm{margin:-6px 0 20px;font:500 21px/1.45 var(--font);color:var(--u-ink)}
+.cl .st2-hero{grid-template-columns:auto 1fr auto auto}.cl .st2-ill{position:relative;z-index:1;width:210px;height:auto;filter:invert(1) hue-rotate(180deg) brightness(1.1);opacity:.92}
+.cl .td2-hero{grid-template-columns:1.3fr 1fr auto auto}.cl .td2-ill{width:190px;height:auto;filter:invert(1) hue-rotate(180deg) brightness(1.1);opacity:.9}
+@media (max-width:1200px){.cl .st2-ill,.cl .td2-ill{display:none}.cl .st2-hero{grid-template-columns:auto 1fr auto}.cl .td2-hero{grid-template-columns:1.3fr 1fr auto}}
 /* kids: side rail on wide screens (Material / Apple: bottom bars are for phones) */
 @media (min-width:900px){
  .cl .k5-nav{left:20px;top:50%;bottom:auto;flex-direction:column;gap:6px;padding:10px;border-radius:28px;transform:translateY(-50%)}
@@ -11100,7 +11102,7 @@ function kHome(){const n=kSleeps(),days=['M','T','W','T','F','S','S'],ti=(NOW.ge
  kShell('home','Home','<div class="kd-grid"><div>'+
   '<section class="kd-say"><h1>Hello, '+esc(KID.first)+'</h1><p>'+(KS.week[ti]?'You played today. Well done!':'Shall we play today?')+'</p>'+kRead('Hello '+KID.first+'. '+(KS.week[ti]?'You played today. Well done!':'Shall we play today?'))+'</section>'+
   '<section class="kd-week"><b>My week</b><div>'+days.map((d,i)=>'<span class="'+(KS.week[i]?'on ':'')+(i===ti?'today':'')+'"><i>'+(KS.week[i]?ic('check'):'')+'</i>'+d+'</span>').join('')+'</div><small>'+pl(played,'day')+' this week</small></section>'+
-  '<section class="kd-play"><a class="kd-big" href="#kids/play">'+ic('play')+(KS.week[ti]?'Play again':'Play')+'</a></section>'+
+  '<section class="kd-play"><img src="assets/draw-drums.svg" alt="" onerror="this.remove()"><a class="kd-big" href="#kids/play">'+ic('play')+(KS.week[ti]?'Play again':'Play')+'</a></section>'+
   '</div><div>'+
   '<section class="kd-msg"><button class="kd-pbtn" data-kmsg aria-label="Play '+esc(KTL())+'’s message">'+ic(KS.msg?'pause':'play')+'</button><span><b>'+esc(KTL())+' heard your beat</b><span class="kd-wave">'+Array.from({length:26},(_,i)=>'<i style="height:'+(6+((i*7)%9)*3)+'px"'+(KS.msg&&i<10?' class="on"':'')+'></i>').join('')+'</span></span></section>'+
   (n?'<a class="kd-next" href="#kids/class"><span class="kd-k">My class</span><b>'+DAYS[n.s.day].replace('Sat','Saturday').replace('Sun','Sunday').replace('Wed','Wednesday')+'</b><small>'+(n.d===0?'Today':pl(n.d,'sleep'))+' · '+esc(n.s.room)+'</small><span class="kd-sleeps">'+Array.from({length:Math.min(n.d,7)},()=>'<i>'+ic('moon')+'</i>').join('')+'<i class="day">'+ic('drum')+'</i></span></a>':'')+
@@ -12076,7 +12078,8 @@ teachToday=function(){const up=[0,1,2].flatMap(w=>sessionsOf(w)).filter(s=>T_CLS
  const week=[0,1,2,3,4,5,6].map(i=>{const d=new Date(NOW);d.setDate(d.getDate()+i);const ss=up.filter(s=>s.date.toDateString()===d.toDateString());return '<div class="td2-day'+(i===0?' today':'')+'"><small>'+(i===0?'Today':DAYS[(d.getDay()+6)%7])+'</small><b>'+d.getDate()+'</b>'+(ss.length?ss.map(s=>'<a href="#teach/classroom-'+s.cls.id+'" class="td2-s">'+hh(s.hour)+' '+esc(s.cls.name.split(' · ')[0])+'</a>').join(''):'<span class="td2-free">Free</span>')+'</div>'}).join('');
  TP('today',['Today'],greet+', '+ME_T.first,'<p class="tt-date">'+D.fd(NOW)+(nx?' · next class '+(days>=1?'in '+pl(days,'day'):'today'):'')+'</p>'+
   (nx?'<section class="td2-hero"><div class="td2-hl"><small>Next class</small><h2>'+esc(nx.cls.name)+'</h2><p>'+D.fd(nx.date)+' · '+hh(nx.hour)+' · '+esc(nx.cls.mode&&nx.cls.mode!=='onsite'?'Google Meet':nx.room)+'</p><p class="td2-topic">Week '+lpWeek(nx)+' · '+esc(lpTopic(nx))+'</p></div>'+
-   '<ul class="td2-ready">'+[[['approved','submitted'].includes(L.st),L.st==='approved'?'Plan approved':L.st==='submitted'?'Plan with the reviewer':'Plan not written'],[S.task.due>startOf(nx)||spxDone(S,S.task)>=S.task.of,'Hand-ins '+spxDone(S,S.task)+' of '+S.task.of],[true,nx.cls.n+' students']].map(x=>'<li class="'+(x[0]?'ok':'no')+'">'+ic(x[0]?'circle-check':'circle-dashed')+esc(x[1])+'</li>').join('')+'</ul>'+'<div class="td2-ha">'+(['none','draft','changes'].includes(L.st)?'<a class="u-btn" href="#teach/plan/'+L.sid+'">Write the plan</a>':'')+'<a class="u-btn s" href="#teach/classroom-'+nx.cls.id+'">Open the class</a></div></section>':'')+
+   '<ul class="td2-ready">'+[[['approved','submitted'].includes(L.st),L.st==='approved'?'Plan approved':L.st==='submitted'?'Plan with the reviewer':'Plan not written'],[S.task.due>startOf(nx)||spxDone(S,S.task)>=S.task.of,'Hand-ins '+spxDone(S,S.task)+' of '+S.task.of],[true,nx.cls.n+' students']].map(x=>'<li class="'+(x[0]?'ok':'no')+'">'+ic(x[0]?'circle-check':'circle-dashed')+esc(x[1])+'</li>').join('')+'</ul>'+
+   '<img class="td2-ill" src="assets/draw-'+({Piano:'piano',Guitar:'guitar',Drums:'drums',Voice:'mic',Theory:'metronome'}[courseOf(nx.cls)]||'notes')+'.svg" alt="" aria-hidden="true">'+'<div class="td2-ha">'+(['none','draft','changes'].includes(L.st)?'<a class="u-btn" href="#teach/plan/'+L.sid+'">Write the plan</a>':'')+'<a class="u-btn s" href="#teach/classroom-'+nx.cls.id+'">Open the class</a></div></section>':'')+
   '<div class="td2-grid"><section><div class="td2-sh"><h3>Three things</h3><span>'+tdTasks().length+' in all</span></div>'+(tasks.map(t=>'<a class="td2-t" href="'+t.go+'"><span class="td2-ti">'+ic(t.i)+'</span><span><b>'+esc(t.t)+'</b><small>'+esc(t.s)+'</small></span><em>'+(t.late?'Overdue · ':'')+'~'+t.min+' min</em></a>').join('')||'<p class="tc2-ok">'+ic('circle-check')+'All done. Enjoy the evening.</p>')+'</section>'+
   '<section><div class="td2-sh"><h3>This week</h3><a class="lk sm" href="#teach/classes">Timetable</a></div><div class="td2-week">'+week+'</div></section></div>')};
 
@@ -12115,7 +12118,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-scwk],[dat
 function stToday(){const n=doNow(),R=routine(),w=PRACT[ME_S.id]||[0,0,0,0,0,0,0],mins=practisedToday(),goal=20,pct=Math.min(1,mins/goal),fb=lastNote(),nx=kidNext(ME_S),k=myCls(),ch=(typeof CHAL!=='undefined'?CHAL[0]:{t:'5-day streak',p:4,of:5,pts:50});
  const C=2*Math.PI*54,days=['S','M','T','W','T','F','S'],done=w.filter(x=>x>0).length;
  const hero='<section class="st2-hero"><div class="st2-ring"><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="54"/><circle class="on" cx="64" cy="64" r="54" stroke-dasharray="'+(C*pct).toFixed(1)+' '+C.toFixed(1)+'"/></svg><b>'+mins+'</b><small>of '+goal+' min</small></div>'+
-  '<div class="st2-hb"><small>'+(n.done?'Today':'Do this now')+'</small><h2>'+esc(n.t)+'</h2><p>'+esc(n.done?n.s:R.filter(r=>r.m).map(r=>r.t+' · '+r.m+' min').join('  →  '))+'</p>'+(n.done?'':'<a class="st2-go" href="#'+n.go+'">'+ic('play')+esc(n.cta)+'</a>')+'</div>'+'<div class="st2-wk"><small>This week · '+done+' of 5 days</small><div>'+w.map((m,i)=>'<span class="'+(m>0?'on':'')+(i===todayIdx()?' today':'')+'"><i>'+(m>0?ic('check'):'')+'</i><em>'+days[i]+'</em></span>').join('')+'</div><span class="st2-pts">'+ic('star')+SPTS.pts+' points</span></div></section>';
+  '<div class="st2-hb"><small>'+(n.done?'Today':'Do this now')+'</small><h2>'+esc(n.t)+'</h2><p>'+esc(n.done?n.s:R.filter(r=>r.m).map(r=>r.t+' · '+r.m+' min').join('  →  '))+'</p>'+(n.done?'':'<a class="st2-go" href="#'+n.go+'">'+ic('play')+esc(n.cta)+'</a>')+'</div>'+
+  '<img class="st2-ill" src="assets/draw-'+({Piano:'piano',Guitar:'guitar',Drums:'drums',Voice:'mic',Theory:'metronome'}[courseOf(k)]||'notes')+'.svg" alt="" aria-hidden="true">'+'<div class="st2-wk"><small>This week · '+done+' of 5 days</small><div>'+w.map((m,i)=>'<span class="'+(m>0?'on':'')+(i===todayIdx()?' today':'')+'"><i>'+(m>0?ic('check'):'')+'</i><em>'+days[i]+'</em></span>').join('')+'</div><span class="st2-pts">'+ic('star')+SPTS.pts+' points</span></div></section>';
  const cards='<div class="st2-cards">'+
   (nx?'<a class="st2-c" href="#learn/classroom-'+k.id+'"><small>'+ic('calendar')+'Next class</small><h3>'+esc(k.name)+'</h3><p class="st2-big">'+DAYS[nx.day]+' '+nx.date.getDate()+' · '+hh(nx.hour)+'</p><p>'+esc(nx.room)+' · week '+lpWeek(nx)+': '+esc(lpTopic(nx))+'</p>'+(nx.away?'<p class="st2-note">'+ic('info')+'A cover teacher will take this one.</p>':'')+'</a>':'')+
   (fb?'<a class="st2-c q" href="#learn/progress"><small>'+ic('message-circle')+'From '+esc(k.teacher)+'</small><blockquote>“'+esc(fb.fb)+'”</blockquote><p>'+esc(fb.t)+' · '+esc(BANDS?BANDS[fb.band]||'Strong':'Strong')+'</p></a>':'')+
@@ -12240,8 +12244,7 @@ window.addEventListener('click',e=>{const t=e.target.closest('[data-kstep],[data
    MAM's own voice: serif titles, white cards, one amber action per screen, "Read it to me" everywhere.
    No game layer: no stars to chase, no path, no mascot. "This is your own journey. Nobody else is on it." ── */
 const KILL={Drums:'drums',Piano:'piano',Guitar:'guitar',Voice:'mic',Violin:'notes',Theory:'metronome'};
-/* Art for the children's portal: three jobs only (welcome on Home, the journey, a celebration). A slot names the JOB; assets/ill/<slot>-<instrument>.webp is the commissioned picture (see ILLUSTRATION.md), the line drawing is only the fallback until it exists. Never recoloured, faded, cropped or placed behind content. */
-const kIll=(slot,cls)=>{const inst=KILL[courseOf(KCLS())]||'notes';return '<img class="kill '+(cls||'')+'" src="assets/ill/'+slot+'-'+inst+'.webp" onerror="this.onerror=null;this.src=\'assets/draw-'+inst+'.svg\'" alt="" aria-hidden="true" width="360" height="270" decoding="async">'};
+const kIll=(name,cls)=>'<img class="kill '+(cls||'')+'" src="assets/draw-'+(name||KILL[courseOf(KCLS())]||'notes')+'.svg" alt="" aria-hidden="true">';
 const KLV=['Starter','Apprentice','Practitioner','Expert','Master','Grand Master'];
 KS.lv=KS.lv==null?1:KS.lv;KS.log=KS.log||null;KS.big=KS.big||false;KS.voice=KS.voice==null?true:KS.voice;KS.feel=KS.feel||{};
 const K5NAV=[['home','Home','house'],['practise','Practise','timer'],['learn','Learn','book-open'],['class','Classes','calendar-check'],['more','More','menu']];
@@ -12259,7 +12262,7 @@ const kRead5=kRead;
 kHome=function(){const n=kSleeps(),ti=(NOW.getDay()+6)%7,played=KS.week[ti],k=KCLS(),days=['M','T','W','T','F','S','S'];
  kShell('home','Home','<div class="k5-home"><section class="k5-hero"><div class="k5-hi">'+k5Title('Hello, '+KID.first,played?'You played today.':'Shall we play today?')+
    '<div class="k5-week"><b>My week</b><div>'+days.map((d,i)=>'<span class="'+(KS.week[i]?'on ':'')+(i===ti?'today':'')+'"><i>'+(KS.week[i]?ic('check'):'')+'</i>'+d+'</span>').join('')+'</div>'+(played?'<small>'+ic('heart')+'That’s today kept.</small>':'')+'</div>'+
-   '<a class="k5-go" href="#kids/practise">'+ic('play')+(played?'Play again':'Play now')+'</a></div>'+kIll('welcome','hero')+'</section>'+
+   '<a class="k5-go" href="#kids/practise">'+ic('play')+(played?'Play again':'Play now')+'</a></div>'+kIll(null,'hero')+'</section>'+
   '<div class="k5-tiles">'+
    '<button class="k5-msg" data-kmsg>'+'<span class="k5-pb">'+ic(KS.msg?'pause':'play')+'</span><span><b>'+esc(KTL())+' heard your beat</b><span class="kd-wave">'+Array.from({length:22},(_,i)=>'<i style="height:'+(6+((i*7)%9)*3)+'px"'+(KS.msg&&i<9?' class="on"':'')+'></i>').join('')+'</span></span></button>'+
    (n?'<a class="k5-tile" href="#kids/class"><span class="k5-ti">'+ic('calendar-check')+'</span><span><b>My class</b><small>'+(n.d===0?'Today':kDay(n.s))+' · '+(n.d===0?esc(n.s.room):pl(n.d,'sleep')+' · '+esc(n.s.room))+'</small></span>'+ic('chevron-right')+'</a>':'')+
@@ -12271,13 +12274,13 @@ kHome=function(){const n=kSleeps(),ti=(NOW.getDay()+6)%7,played=KS.week[ti],k=KC
 /* Practise: play with the music, or tell us how long you played */
 kPlay=function(){const on=KS.playOn,secs=KS.secs||0,goal=300,mins=[5,10,15,20];
  kShell('practise','Practise','<div class="k5-two">'+'<section class="k5-card k5-play'+(on?' on':'')+'">'+k5Title(KS.finished?'You did it!':on?'Keep going…':'Play with the music','5 minutes is perfect.')+
-  '<div class="kd-ring" style="--p:'+Math.min(100,Math.round(secs/goal*100))+'"><b id="ksec">'+Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0')+'</b></div>'+
+  kIll('metronome','sm')+'<div class="kd-ring" style="--p:'+Math.min(100,Math.round(secs/goal*100))+'"><b id="ksec">'+Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0')+'</b></div>'+
   '<div class="k5-btns">'+(KS.finished?'<a class="k5-go" href="#kids/home">'+ic('house')+'Back home</a>':'<button class="k5-go" data-kplay>'+ic(on?'pause':'play')+(on?'Pause':secs?'Keep playing':'Start')+'</button>')+(on?'<button class="k5-sec" data-kdone>'+ic('check')+'I’m done</button>':'')+'</div></section>'+
   '<section class="k5-card">'+k5Title('How long did you play?','Played without the timer? Tell us here.')+
    '<div class="k5-seg">'+['Today','Yesterday'].map(d=>'<button class="'+((KS.logDay||'Today')===d?'on':'')+'" data-klogday="'+d+'">'+d+'</button>').join('')+'</div>'+
    '<div class="k5-mins">'+mins.map(m=>'<button class="'+(KS.log===m?'on':'')+'" data-klog="'+m+'"><b>'+m+'</b><small>minutes</small></button>').join('')+'</div>'+
    '<button class="k5-go wide" data-klogsave'+(KS.log?'':' disabled')+'>'+ic('check')+'Save</button><p class="k5-note">'+ic('eye')+'Your grown-up sees the days, not the minutes.</p></section></div>'+
-  (KS.moment?'<div class="kd-moment" role="dialog" aria-label="Well done"><div>'+kIll('celebrate','sm')+'<h2>5 days this month!</h2><p>That’s a lot of playing.</p><button class="k5-go" data-kmoment>Yay!</button></div></div>':''))};
+  (KS.moment?'<div class="kd-moment" role="dialog" aria-label="Well done"><div>'+kIll(null,'sm')+'<h2>5 days this month!</h2><p>That’s a lot of playing.</p><button class="k5-go" data-kmoment>Yay!</button></div></div>':''))};
 
 /* Learn: my music + lessons */
 const K5SONGS=[['Steady beat',()=>KTL()+' plays it first',[1,1,1],'Concert'],['Fast and slow',()=>'Show '+KTL()+' next',[1,1,0]],['Loud and soft',()=>'New this week',[1,0,0]]];
@@ -12289,7 +12292,7 @@ function kLearn(){kShell('learn','Learn','<div class="k5-learn">'+k5Title('My mu
  '<section class="k5-card"><h2 class="k5-h2">Lessons</h2><ol class="k5-les">'+K5LES.map((t,i)=>{const st=i<3?'done':i===3?'now':'';return '<li class="'+st+'">'+(st==='done'||st==='now'?'<a href="#kids/lesson/'+(i+1)+'">':'<span>')+'<i>'+(st==='done'?ic('check'):i+1)+'</i><b>'+esc(t)+'</b>'+(st==='now'?'<em>Next</em>':'')+(st?'</a>':'</span>')+'</li>'}).join('')+'</ol></section></div></div>')}
 function kLesson5(i){const t=K5LES[i-1]||K5LES[3],f=KS.feel[i];
  $('#app').innerHTML='<div class="cl kf k5 k5-lesson'+(KS.big?' big':'')+'"><header class="k5-lh"><a class="k5-round" href="#kids/learn" aria-label="Back">'+ic('chevron-left')+'</a><span>Lesson '+i+' of '+K5LES.length+'</span><a class="k5-round" href="#kids/learn" aria-label="Close">'+ic('x')+'</a></header>'+
-  '<main class="k5-lm">'+k5Title(t)+'<button class="k5-video" data-kmsg aria-label="Play the lesson">'+'<span class="k5-pb huge">'+ic(KS.msg?'pause':'play')+'</span><em>2:10</em></button>'+
+  '<main class="k5-lm">'+k5Title(t)+'<button class="k5-video" data-kmsg aria-label="Play the lesson">'+kIll()+'<span class="k5-pb huge">'+ic(KS.msg?'pause':'play')+'</span><em>2:10</em></button>'+
   '<h2 class="k5-q">How did it go?</h2><div class="k5-feel">'+[['smile','Got it'],['meh','Mostly'],['frown','Lost']].map(x=>'<button class="'+(f===x[1]?'on':'')+'" data-kfeel="'+i+'|'+x[1]+'">'+ic(x[0])+'<b>'+x[1]+'</b></button>').join('')+'</div>'+
   (f&&f!=='Got it'?'<div class="k5-hint">'+ic('lightbulb')+'<span><b>Hint: tap the middle of the drum for loud, the edge for soft.</b><small>Hints help you think. They never give the answer.</small></span></div>':'')+
   (f==='Lost'?'<p class="k5-note">'+ic('heart')+'That’s fine. '+esc(KTL())+' will go over it with you in class.</p>':'')+
@@ -12302,12 +12305,12 @@ const kClass3=kClass;kClass=function(){kClass3();const n=kSleeps(),k=KCLS(),m=do
   '<div class="k5-cc"><span class="k5-pill">'+ic(online?'video':'map-pin')+(online?'Online':'At MAM')+'</span><small>'+(n?kDay(n.s).toUpperCase()+' · '+hh(n.s.hour)+(online?'':' · '+esc(k.room).toUpperCase()):'')+'</small><h2>'+esc(KTL())+(today?' is waiting for you':' will see you then')+'</h2><p>Doors open 15 minutes before.</p>'+
   (today?'<button class="k5-go wide" data-ktoast="'+esc('Mr Ade knows you’re here')+'">'+ic('hand')+'I’m here</button>':kSleepRow(n||{d:0}))+'</div>'+
   '<p class="k5-cant">'+ic('calendar-x')+'Can’t come? Ask your grown-up.</p></section>'+
-  '<section class="k5-card k5-bring">'+'<h2 class="k5-h2">Bring</h2><div class="kd-bring"><span>'+ic('id-card')+'My card</span><span>'+ic('drum')+'My sticks</span><span>'+ic('cup-soda')+'Water</span></div><div class="k3-t"><span class="k3-tav">'+esc(k.teacher.replace(/^(Mrs|Mr|Ms) /,'').split(' ').map(x=>x[0]).join(''))+'</span><span><b>'+esc(k.teacher)+'</b><small>your teacher</small></span></div></section></div>'};
+  '<section class="k5-card k5-bring">'+kIll(null,'sm')+'<h2 class="k5-h2">Bring</h2><div class="kd-bring"><span>'+ic('id-card')+'My card</span><span>'+ic('drum')+'My sticks</span><span>'+ic('cup-soda')+'Water</span></div><div class="k3-t"><span class="k3-tav">'+esc(k.teacher.replace(/^(Mrs|Mr|Ms) /,'').split(' ').map(x=>x[0]).join(''))+'</span><span><b>'+esc(k.teacher)+'</b><small>your teacher</small></span></div></section></div>'};
 
 /* More (the Me drawer from the design, as a page) */
 function kMore(){const k=KCLS(),fm=(typeof famById==='function'&&KID.fam)?famById(KID.fam):null,g=fm?fm.guardian:'My grown-ups',sw=(on,attr)=>'<button class="k5-sw'+(on?' on':'')+'" '+attr+' role="switch" aria-checked="'+on+'"><i></i></button>';
  const row=(icn,b,s,right,href)=>(href?'<a class="k5-row" href="'+href+'">':'<div class="k5-row">')+'<span class="k5-ti">'+ic(icn)+'</span><span><b>'+b+'</b>'+(s?'<small>'+s+'</small>':'')+'</span>'+(right||'')+(href?'</a>':'</div>');
- kShell('more','More','<div class="k5-more"><header class="k5-me"><span class="k5-avbig">'+esc(KID.name.split(' ').map(x=>x[0]).join(''))+'</span><span><h1>'+esc(KID.name)+'</h1><span class="k5-num">MAM number <b>'+'JE/MAM/26/'+String(KID.id).replace(/\D/g,'').padStart(3,'0')+'</b></span></span>'+'</header>'+
+ kShell('more','More','<div class="k5-more"><header class="k5-me"><span class="k5-avbig">'+esc(KID.name.split(' ').map(x=>x[0]).join(''))+'</span><span><h1>'+esc(KID.name)+'</h1><span class="k5-num">MAM number <b>'+'JE/MAM/26/'+String(KID.id).replace(/\D/g,'').padStart(3,'0')+'</b></span></span>'+kIll(null,'sm')+'</header>'+
   '<div class="k5-two"><div><h3 class="k5-lbl">Me</h3><div class="k5-grp">'+row('drum',esc(k.name),KLV[KS.lv]+' · '+esc(k.teacher),ic('chevron-right'),'#kids/journey')+row('users',esc(g),'My grown-ups')+'</div>'+
   '<h3 class="k5-lbl">My things</h3><div class="k5-grp">'+row('mic','My recordings','','<em>12</em>'+ic('chevron-right'),'#kids/show')+row('music','My songs','','<em>3</em>'+ic('chevron-right'),'#kids/learn')+row('award','My certificates','','<em>1</em>'+ic('chevron-right'),'#kids/journey')+row('sparkles','Space','See what everyone is playing',ic('chevron-right'),'#kids/space')+'</div></div>'+
   '<div><h3 class="k5-lbl">How it works for me</h3><div class="k5-grp">'+row('type','Bigger words','',sw(KS.big,'data-kbig'))+row('volume-2','Read things to me','',sw(KS.voice,'data-kvoice'))+'</div>'+
@@ -12318,7 +12321,7 @@ function kMore(){const k=KCLS(),fm=(typeof famById==='function'&&KID.fam)?famByI
 kJourney=function(){const k=KCLS(),lv=KS.lv,inst=courseOf(k).toLowerCase();
  kShell('journey','My journey','<div class="k5-jr">'+'<div class="k5-two"><div>'+k5Title('My '+inst+' journey','You are '+(/^[AEIOU]/.test(KLV[lv])?'an ':'a ')+KLV[lv]+'.')+
   '<ol class="k5-lv">'+KLV.map((l,i)=>'<li class="'+(i<lv?'done':i===lv?'now':'')+'"><i>'+(i<lv?ic('check'):i===lv?ic('footprints'):'')+'</i><span><b>'+l+'</b><small>'+(i<lv?'Done · certificate':i===lv?'3 more lessons':'')+'</small></span></li>').join('')+'</ol></div>'+
-  '<div class="k5-side">'+kIll('journey','sm')+'<section class="k5-card k5-cert">'+ic('award')+'<span><b>Starter certificate</b><small>Yours since 14 Nov</small></span></section><p class="k5-note">'+ic('heart')+'This is your own journey. Nobody else is on it.</p></div></div></div>')};
+  '<div class="k5-side">'+kIll(null,'hero')+'<section class="k5-card k5-cert">'+ic('award')+'<span><b>Starter certificate</b><small>Yours since 14 Nov</small></span></section><p class="k5-note">'+ic('heart')+'This is your own journey. Nobody else is on it.</p></div></div></div>')};
 
 /* Help, as designed */
 kHelp=function(){const k=KCLS();

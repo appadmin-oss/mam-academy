@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-portal="v2">
+<html lang="en" data-portal="v2" data-no-theme="1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,7 +15,7 @@
      [data-portal="v2"] and is a complete design system; main.css and portal.css
      are the warm dark set, and loading both palettes on one page is the
      theme-on-theme bug this rebuild removes. -->
-<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261208f">
+<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261208h">
 <script>
 /* Pre-paint, so an instructor who has chosen larger text or dark never sees one
    frame of the other. Attributes on the root; portal-v2.css does the rest.
@@ -30,8 +30,9 @@
     if (a.lowdata) r.setAttribute('data-lowdata', '1');
     if (a.speak)   r.setAttribute('data-speak', '1');
     if (a.big)     r.setAttribute('data-big', '1');
-    if (a.theme === 'dark' || a.theme === 'light') r.setAttribute('data-theme', a.theme);
-    else if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) r.setAttribute('data-theme', 'dark');
+    /* No theme here: the teacher frame is the 2026-12 prototype's, which is
+       light only (owner, 2026-12-08: "Copy my artifacts code"). data-no-theme
+       also takes Appearance off the Display & access screen. */
   } catch (e) { /* a broken preference must never stop the page rendering */ }
 })();
 </script>
@@ -40,186 +41,100 @@
 
 <a class="p-skip" href="#main">Skip to the main content</a>
 
-<div class="p-app">
-
-  <!-- The nav comes FIRST in the DOM. On mobile it is position:fixed so source
-       order is irrelevant; on desktop .p-app becomes a flex row and source order
-       is what puts the rail on the left, where the design has it. -->
-  <nav class="p-nav" id="nav" aria-label="Instructor portal">
-    <!-- Rail furniture. Hidden below 900px, where the same two facts live in
-         the top header and the Earnings screen instead — the design puts the
-         brand and the clearance on the desktop rail and nowhere near a phone's
-         bottom bar, which has room for five destinations and nothing else. -->
-    <a class="p-rail-brand" href="/">
-      <img src="/assets/img/mam-academy-logo-96.png" alt="" width="32" height="32">
-      <span><span class="p-rail-word">MAM ACADEMY</span><span class="p-rail-sub">Instructor</span></span>
-    </a>
-    <button type="button" data-screen="home" aria-current="page">
-      <i class="fa-solid fa-house" aria-hidden="true"></i>Home
-    </button>
-    <button type="button" data-screen="register">
-      <i class="fa-solid fa-clipboard-check" aria-hidden="true"></i>Register
-    </button>
-    <button type="button" data-screen="marking">
-      <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Marking
-      <span class="p-badge" id="markBadge" hidden></span>
-    </button>
-    <button type="button" data-screen="students">
-      <i class="fa-solid fa-users" aria-hidden="true"></i>Students
-    </button>
-    <button type="button" data-sheet-open>
-      <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>More
-    </button>
-    <div class="p-rail-foot">
-      <div class="p-who">
-        <span class="p-avatar is-sm" id="railInitials" aria-hidden="true"></span>
-        <span class="p-who-main"><span class="p-title" id="railName">Instructor</span>
-        <span class="p-caption" id="railSubjects"></span></span>
-      </div>
-      <!-- Clearance on the rail, because an instructor whose vetting has lapsed
-           should not have to go looking for that. Filled by the Earnings
-           payload; hidden until it is known, never guessed at. -->
-      <div class="p-rail-clear" id="railClear" hidden>
-        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span id="railClearText"></span>
-      </div>
-    </div>
-  </nav>
-
-  <div class="p-body-col">
-    <header class="p-top">
-      <div class="p-top-main">
-        <div class="p-title" id="whoName">Instructor portal</div>
-        <div class="p-caption" id="whoMeta">Loading your teaching…</div>
-      </div>
-      <button type="button" class="p-icon" data-screen="earnings" id="clearanceBtn"
-              aria-label="Earnings and safeguarding clearance">
-        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-        <span class="p-badge" id="clearBadge" hidden></span>
+<!-- The teacher frame is the 2026-12 prototype's (docs/design/2026-12-prototype,
+     `#teach/*`), copied from the owner's artifact: the rail (`aside.cf`), the top
+     bar (`header.bar`), the page column (`.pg`). Its CSS is the artifact's, in the
+     prototype block of portal-v2.css, scoped under `.cl` as the artifact scopes it.
+     Icons are the artifact's (Lucide, ISC), inline. -->
+<div class="cl">
+ <div class="app" id="app">
+  <aside class="cf" id="nav" aria-label="Instructor portal">
+    <div class="cf-head">
+      <!-- The artifact's account button. In the prototype it switches between
+           preview portals; here it opens the account menu: display, the
+           teaching screens the rail does not list, sign out. -->
+      <button type="button" class="cf-acct" id="acctBtn" data-acct-open aria-haspopup="menu" aria-expanded="false" aria-controls="sheet" title="Your account and more">
+        <span class="u-av pv-av" id="railInitials" aria-hidden="true"></span>
+        <span class="t"><b id="railName">Instructor</b><small id="railSubjects">Teacher</small></span>
+        <svg class="cf-cv ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"></path><path d="m7 9 5-5 5 5"></path></svg>
       </button>
+    </div>
+    <div class="cf-body">
+     <div class="cf-g">
+      <a class="cf-i" href="#home" data-screen="home"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg><span class="t">Today</span></a>
+      <button type="button" class="cf-i" data-classes-toggle aria-expanded="false" aria-controls="cfClasses"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 22v-4a2 2 0 1 0-4 0v4"></path><path d="m18 10 3.447 1.724a1 1 0 0 1 .553.894V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7.382a1 1 0 0 1 .553-.894L6 10"></path><path d="M18 5v17"></path><path d="m4 6 7.106-3.553a2 2 0 0 1 1.788 0L20 6"></path><path d="M6 5v17"></path><circle cx="12" cy="9" r="2"></circle></svg><span class="t">My classes</span><svg class="cf-chev t ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button>
+      <div class="cf-sub" id="cfClasses" hidden></div>
+      <a class="cf-i" href="#students" data-screen="students"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg><span class="t">Students</span></a>
+     </div>
+     <div class="cf-g">
+      <div class="cf-l">Me</div>
+      <a class="cf-i" href="#earnings" data-screen="earnings"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path></svg><span class="t">Earnings and clearance</span></a>
+      <a class="cf-i" href="#account" data-screen="account"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="15" r="3"></circle><circle cx="9" cy="7" r="4"></circle><path d="M10 15H6a4 4 0 0 0-4 4v2"></path><path d="m21.7 16.4-.9-.3"></path><path d="m15.2 13.9-.9-.3"></path><path d="m16.6 18.7.3-.9"></path><path d="m19.1 12.2.3-.9"></path><path d="m19.6 18.7-.4-1"></path><path d="m16.8 12.3-.4-1"></path><path d="m14.3 16.6 1-.4"></path><path d="m20.7 13.8 1-.4"></path></svg><span class="t">Account</span></a>
+      <a class="cf-i" href="#handbook" data-screen="handbook"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"></path><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"></path></svg><span class="t">Handbook</span></a>
+     </div>
+     <div class="cf-g">
+      <div class="cf-l">Academy</div>
+      <a class="cf-i" href="#space" data-screen="space"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path><path d="M20 3v4"></path><path d="M22 5h-4"></path><path d="M4 17v2"></path><path d="M5 18H3"></path></svg><span class="t">Space</span></a>
+      <a class="cf-i" href="#recitals" data-screen="recitals"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path><path d="M13 5v2"></path><path d="M13 17v2"></path><path d="M13 11v2"></path></svg><span class="t">Recitals</span></a>
+      <a class="cf-i" href="#notices" data-screen="notices"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 18-5v12L3 14v-3z"></path><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"></path></svg><span class="t">Notices and resources</span></a>
+     </div>
+    </div>
+    <div class="cf-foot">
+      <button type="button" class="cf-icon" data-cf-mini aria-label="Collapse the sidebar" aria-pressed="false"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg></button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="bar">
+      <button type="button" class="menu-btn bar-ico" data-menu aria-label="Open the menu" aria-expanded="false" aria-controls="nav"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"></line><line x1="4" x2="20" y1="6" y2="6"></line><line x1="4" x2="20" y1="18" y2="18"></line></svg></button>
+      <nav class="crumbs" aria-label="You are here"><b id="crumb">Today</b></nav>
+      <span class="sp"></span>
+      <!-- "Who's here" opens the register, as it does in the artifact (#teach/registers). -->
+      <button type="button" class="qb" data-screen="register"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>Who’s here</button>
+      <button type="button" class="bar-ico bd" id="notifBtn" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPanel"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg><span class="dot" id="notifDot" hidden></span></button>
+      <span class="u-av sm" id="barInitials" aria-hidden="true"></span>
     </header>
-
-    <main class="p-scroll" id="main">
-      <div class="p-empty">
-        <i class="fa-solid fa-circle-notch p-spin" aria-hidden="true"></i>
-        <p>Loading today…</p>
-      </div>
-    </main>
+    <div class="scroll" id="scroll">
+      <main class="pg" id="main" tabindex="-1">
+        <div class="p-empty">
+          <i class="fa-solid fa-circle-notch p-spin" aria-hidden="true"></i>
+          <p>Loading today…</p>
+        </div>
+      </main>
+    </div>
   </div>
-</div>
+ </div>
 
-<!-- The More bottom-sheet. On desktop the same list renders inline (the sheet
-     positioning is unset above 900px) so nothing is only reachable by a gesture.
-     Grouped Teach / Assess / Account, as the design groups it. -->
-<div class="p-sheet" id="sheet" hidden>
-  <button type="button" class="p-sheet-scrim" data-sheet-close aria-label="Close the menu"></button>
-  <div class="p-sheet-body" role="dialog" aria-modal="true" aria-label="More">
-    <div class="p-sheet-grip" aria-hidden="true"></div>
-
-    <button type="button" class="p-row is-tall" data-screen="a11y">
-      <i class="fa-solid fa-sliders p-row-ico is-accent" aria-hidden="true"></i>
-      <span class="p-row-main">
-        <span class="p-title">Display &amp; access</span>
-        <span class="p-caption">Text size, easier type, less data, dark mode</span>
-      </span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-    <div class="p-sheet-rule" aria-hidden="true"></div>
-
-    <div class="p-label p-sheet-head">Teach</div>
-    <button type="button" class="p-row" data-screen="classes">
-      <i class="fa-solid fa-chalkboard-user p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Classes &amp; sessions</span><span class="p-caption">Timetable, one session or a series, the syllabus</span></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-    <button type="button" class="p-row" data-screen="assignments">
-      <i class="fa-solid fa-list-check p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Assignments</span><span class="p-caption">Set work, see who handed it in</span></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-    <button type="button" class="p-row" data-screen="recitals">
-      <i class="fa-solid fa-masks-theater p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Recitals</span><span class="p-caption">Is your student's piece ready?</span></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-    <button type="button" class="p-row" data-screen="notices">
-      <i class="fa-solid fa-bullhorn p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Notices &amp; resources</span></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-    <!-- Not a screen: /scan is a standalone page opened on a phone at the door,
-         with a camera and no portal chrome around it. -->
-    <a class="p-row" href="/scan">
-      <i class="fa-solid fa-qrcode p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Take the register at the door</span></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </a>
-
-    <div class="p-label p-sheet-head">Assess</div>
-    <button type="button" class="p-row" data-screen="space">
-      <i class="fa-solid fa-people-group p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Community</span><span class="p-caption">Class spaces, tasks, marks, what is held, the academy's spaces</span></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-    <button type="button" class="p-row" data-screen="concern">
-      <i class="fa-solid fa-shield-halved p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Raise a safeguarding concern</span></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-    <button type="button" class="p-row" data-screen="teachbacks">
-      <i class="fa-solid fa-microphone-lines p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Teach-backs</span></span>
-      <span class="p-count" id="sheetTbBadge" hidden></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-    <button type="button" class="p-row" data-screen="report">
-      <i class="fa-solid fa-file-lines p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Termly reports</span></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-    <button type="button" class="p-row" data-screen="gradebook">
-      <i class="fa-solid fa-graduation-cap p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Gradebook</span><span class="p-caption">The marks you give, by component</span></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-    <button type="button" class="p-row" data-screen="analytics">
-      <i class="fa-solid fa-chart-line p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Analytics</span><span class="p-caption">Formative only — never a ranking</span></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-
-    <div class="p-label p-sheet-head">Account</div>
-    <button type="button" class="p-row" data-screen="earnings">
-      <i class="fa-solid fa-wallet p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Earnings &amp; clearance</span></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-    <button type="button" class="p-row" data-screen="account">
-      <i class="fa-solid fa-user-gear p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Your account</span><span class="p-caption">Details, profile, password, where you are signed in</span></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-    <button type="button" class="p-row" data-screen="handbook">
-      <i class="fa-solid fa-book-bookmark p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Instructor handbook</span></span>
-      <i class="fa-solid fa-chevron-right p-row-go" aria-hidden="true"></i>
-    </button>
-    <a class="p-row" href="/studio" target="_blank" rel="noopener">
-      <i class="fa-solid fa-wand-magic-sparkles p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Practice Studio</span><span class="p-caption">Opens in a new tab</span></span>
-      <i class="fa-solid fa-arrow-up-right-from-square p-row-go" aria-hidden="true"></i>
-    </a>
-    <!-- The classic dashboard that used to sit behind a catch-all row
-         here was RETIRED on 2026-11-30: every tab it served has a screen above.
-         Inventory: docs/design/2026-08-portal-redesign/BUILD-NOTES-instructor-classic-retirement.md -->
-    <div class="p-sheet-rule" aria-hidden="true"></div>
-    <!-- Calendar subscriptions (calendar-subscribe.js): Google / Apple / Outlook. -->
-    <div data-cal-subscribe></div>
-    <button type="button" class="p-row" id="signOut">
-      <i class="fa-solid fa-arrow-right-from-bracket p-row-ico" aria-hidden="true"></i>
-      <span class="p-row-main"><span class="p-title">Sign out</span></span>
-    </button>
+  <!-- Notifications: the artifact's bell, filled from /api/notifications. -->
+  <div class="dd i-notif" id="notifPanel" role="dialog" aria-label="Notifications" hidden>
+    <div class="dd-h"><b>Notifications</b><button type="button" data-notif-all>Mark all read</button></div>
+    <div class="dd-list" id="notifList"><p class="dd-empty">Loading…</p></div>
   </div>
-</div>
+
+  <!-- The account menu: the artifact's dropdown (`.dd`) under the account
+       button, and its bottom sheet (`.dd.sheet`) on a phone. -->
+  <div class="dd-scrim" id="sheetScrim" data-sheet-close hidden></div>
+  <div class="dd i-acct" id="sheet" role="menu" aria-label="Your account and more" hidden>
+    <div class="dd-list">
+        <button type="button" class="dd-i" role="menuitem" data-screen="a11y"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"></line><line x1="10" x2="3" y1="4" y2="4"></line><line x1="21" x2="12" y1="12" y2="12"></line><line x1="8" x2="3" y1="12" y2="12"></line><line x1="21" x2="16" y1="20" y2="20"></line><line x1="12" x2="3" y1="20" y2="20"></line><line x1="14" x2="14" y1="2" y2="6"></line><line x1="8" x2="8" y1="10" y2="14"></line><line x1="16" x2="16" y1="18" y2="22"></line></svg><span class="dd-t"><span class="dd-l">Display and access</span><small>Text size, easier type, less data</small></span></button>
+        <div class="dd-sep" role="separator"></div>
+        <div class="dd-g">Teaching</div>
+        <button type="button" class="dd-i" role="menuitem" data-screen="register"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="m9 14 2 2 4-4"></path></svg><span class="dd-t"><span class="dd-l">Register</span></span></button>
+        <button type="button" class="dd-i" role="menuitem" data-screen="marking"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"></path></svg><span class="dd-t"><span class="dd-l">Marking</span></span><span class="u-n" id="markBadge" hidden></span></button>
+        <button type="button" class="dd-i" role="menuitem" data-screen="teachbacks"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"></path><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg><span class="dd-t"><span class="dd-l">Teach-backs</span></span><span class="u-n" id="sheetTbBadge" hidden></span></button>
+        <button type="button" class="dd-i" role="menuitem" data-screen="classes"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"></path><path d="M16 2v4"></path><rect width="18" height="18" x="3" y="4" rx="2"></rect><path d="M3 10h18"></path><path d="M8 14h.01"></path><path d="M12 14h.01"></path><path d="M16 14h.01"></path><path d="M8 18h.01"></path><path d="M12 18h.01"></path><path d="M16 18h.01"></path></svg><span class="dd-t"><span class="dd-l">Classes and sessions</span></span></button>
+        <button type="button" class="dd-i" role="menuitem" data-screen="assignments"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 2 2 4-4"></path><path d="m3 7 2 2 4-4"></path><path d="M13 6h8"></path><path d="M13 12h8"></path><path d="M13 18h8"></path></svg><span class="dd-t"><span class="dd-l">Assignments</span></span></button>
+        <button type="button" class="dd-i" role="menuitem" data-screen="gradebook"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"></path><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M3 9h18"></path><path d="M3 15h18"></path></svg><span class="dd-t"><span class="dd-l">Gradebook</span></span></button>
+        <button type="button" class="dd-i" role="menuitem" data-screen="report"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 22h14"></path><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77Z"></path><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-3-3c-1.69 0-3 1-3 3s1 2 1 3.5V13"></path></svg><span class="dd-t"><span class="dd-l">Termly reports</span></span></button>
+        <button type="button" class="dd-i" role="menuitem" data-screen="analytics"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"></path><path d="m19 9-5 5-4-4-3 3"></path></svg><span class="dd-t"><span class="dd-l">Analytics</span><small>Formative only, never a ranking</small></span></button>
+        <a class="dd-i" role="menuitem" href="/scan"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="5" height="5" x="3" y="3" rx="1"></rect><rect width="5" height="5" x="16" y="3" rx="1"></rect><rect width="5" height="5" x="3" y="16" rx="1"></rect><path d="M21 16h-3a2 2 0 0 0-2 2v3"></path><path d="M21 21v.01"></path><path d="M12 7v3a2 2 0 0 1-2 2H7"></path><path d="M3 12h.01"></path><path d="M12 3h.01"></path><path d="M12 16v.01"></path><path d="M16 12h1"></path><path d="M21 12v.01"></path><path d="M12 21v-1"></path></svg><span class="dd-t"><span class="dd-l">Take the register at the door</span></span></a>
+        <a class="dd-i" role="menuitem" href="/studio" target="_blank" rel="noopener"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3"></path></svg><span class="dd-t"><span class="dd-l">Practice Studio</span><small>Opens in a new tab</small></span></a>
+        <div class="dd-sep" role="separator"></div>
+        <button type="button" class="dd-i" role="menuitem" data-screen="concern"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-.89c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg><span class="dd-t"><span class="dd-l">Raise a safeguarding concern</span></span></button>
+        <div data-cal-subscribe></div>
+        <button type="button" class="dd-i" role="menuitem" id="signOut"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" x2="9" y1="12" y2="12"></line></svg><span class="dd-t"><span class="dd-l">Sign out</span></span></button>
+    </div>
+  </div>
 
 <!-- Write feedback. Never an optimistic tick (design refusal 6): a control goes
      busy, then reports what actually happened. `aria-live=polite` so the sentence
@@ -235,6 +150,7 @@
     <i class="fa-solid fa-xmark" aria-hidden="true"></i>
   </button>
 </div>
+</div><!-- .cl -->
 
 <!-- The instructor handbook: the academy's own wording, carried verbatim from the
      retired classic dashboard. Inert until the Handbook screen paints it. -->
@@ -275,13 +191,13 @@
 </template>
 
 <script src="/assets/js/config.js?v=20261128v"></script>
-<script src="/assets/js/portal.js?v=20261208a"></script>
+<script src="/assets/js/portal.js?v=20261208h"></script>
 <script src="/assets/js/media-upload.js?v=20261120a"></script>
 <script src="/assets/js/portal-spaces.js?v=20261208b"></script>
 <script src="/assets/js/portal-growth.js?v=20261202c"></script>
 <!-- Self-hosted QR generator (MIT, qrcodejs) for the session check-in code. -->
 <script src="/assets/js/vendor/qrcode.min.js?v=20260705a" defer></script>
-<script src="/assets/js/portal-instructor.js?v=20261208g"></script>
+<script src="/assets/js/portal-instructor.js?v=20261208h"></script>
 <script src="/assets/js/calendar-subscribe.js?v=20261123a"></script>
 </body>
 </html>

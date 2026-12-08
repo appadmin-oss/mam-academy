@@ -236,12 +236,13 @@
           return '<button type="button" data-text-size="' + o[0] + '" aria-selected="'
             + (cur.text === o[0] ? 'true' : 'false') + '">' + o[1] + '</button>';
         }).join('') + '</div></section>'
-      + '<section class="p-card"><h2 class="p-title" id="thLabel">Appearance</h2>'
+      /* A page with no dark design (the instructor frame) carries data-no-theme. */
+      + (r.hasAttribute('data-no-theme') ? '' : '<section class="p-card"><h2 class="p-title" id="thLabel">Appearance</h2>'
       + '<div class="p-seg p-gap-t" role="group" aria-labelledby="thLabel">'
       + [['system', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']].map(function (o) {
           return '<button type="button" data-theme-set="' + o[0] + '" aria-selected="'
             + (cur.theme === o[0] ? 'true' : 'false') + '">' + o[1] + '</button>';
-        }).join('') + '</div></section>'
+        }).join('') + '</div></section>')
       + '<section class="p-card">'
       + '<button type="button" class="p-switch" role="switch" aria-checked="' + (cur.ease ? 'true' : 'false')
       + '" data-toggle="ease"><span>Easier to read</span><span class="p-track" aria-hidden="true"></span></button>'

@@ -1,12 +1,6 @@
 {
   "deviations": [
     {
-      "kind": "missing",
-      "match": "svg.lucide",
-      "reason": "the portal draws icons with Font Awesome glyphs, which Faithful does not read as images; the prototype uses inline Lucide SVG",
-      "owner": "design system"
-    },
-    {
       "kind": "extra",
       "match": "Take the register",
       "reason": "the prototype's card action here is 'Write the plan'; MAM keeps no lesson-plan record, and for a class today the register is the job",
@@ -75,6 +69,54 @@
       "match": "(ground)",
       "reason": "the page's height follows the live card and jobs above (see those deviations)",
       "owner": "academy"
+    },
+    {
+      "kind": "missing",
+      "match": "Search",
+      "reason": "no portal search exists yet; a search box that finds nothing is a dead control (owner decides: build it, or leave the row out)",
+      "owner": "academy"
+    },
+    {
+      "kind": "missing",
+      "match": "Messages",
+      "reason": "the instructor portal has no messages screen yet; the count 3 is the sample's (owner decides: build it, or leave the row out)",
+      "owner": "academy"
+    },
+    {
+      "kind": "missing",
+      "match": "Availability",
+      "reason": "no availability screen exists yet (owner decides: build it, or leave the row out)",
+      "owner": "academy"
+    },
+    {
+      "kind": "missing",
+      "match": "Training",
+      "reason": "no training screen exists yet (owner decides: build it, or leave the row out)",
+      "owner": "academy"
+    },
+    {
+      "kind": "missing",
+      "match": "Ask",
+      "reason": "no Ask assistant exists yet (owner decides: build it, or leave the row out)",
+      "owner": "academy"
+    },
+    {
+      "kind": "position",
+      "match": "cf-i",
+      "reason": "rail rows below an absent row (Search, Messages, Availability, Training) move up by that row",
+      "owner": "academy"
+    },
+    {
+      "kind": "position",
+      "match": "Who",
+      "reason": "Who's here sits where Ask would be; Ask is absent",
+      "owner": "academy"
+    },
+    {
+      "kind": "extra",
+      "match": "Skip to the main content",
+      "reason": "the skip link is off screen until focused (WCAG 2.4.1); the prototype has none",
+      "owner": "design system"
     }
   ]
 }

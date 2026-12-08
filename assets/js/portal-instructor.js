@@ -200,9 +200,12 @@
   function paint(html) {
     main.innerHTML = html;
     if (P && P.topTitle) P.topTitle(main);
-    main.scrollTop = 0;
+    /* The artifact's top bar names the page (its breadcrumb). */
+    var cr = $('#crumb'), h = main.querySelector('.p-h1');
+    if (cr) cr.textContent = CRUMB[S.screen] || (h && h.textContent.trim()) || cr.textContent;
     if (pendingFocus) {
       pendingFocus = false;
+      var sc = $('#scroll'); if (sc) sc.scrollTop = 0;
       var head = main.querySelector('.p-h1') || main.querySelector('.p-back');
       if (head) { head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); }
     }
@@ -256,14 +259,15 @@
         var meta = [dayLabel(String(c.scheduled_at || '').slice(0, 10)) + ' · ' + String(c.scheduled_at || '').slice(11, 16), place]
           .filter(Boolean).join(' · ');
         var ready = (d.readiness || []).map(function (r) {
-          return '<li class="' + (r.ok ? 'is-ok' : 'is-no') + '"><i class="' + (r.ok ? 'fa-regular fa-circle-check' : 'fa-regular fa-circle')
-            + '" aria-hidden="true"></i>' + esc(r.text) + '</li>';
+          return '<li class="' + (r.ok ? 'is-ok' : 'is-no') + '">' + lucide(r.ok ? 'circle-check' : 'circle-dashed') + esc(r.text) + '</li>';
         }).join('');
         html += '<section class="i-hero" aria-label="Your next class">'
           + '<div class="i-hero-main"><span class="i-hero-k">Next class</span><h2 class="i-hero-title">' + esc(c.cohort_title || c.title || 'Your next class') + '</h2>'
           + '<p class="i-hero-meta">' + esc(meta) + '</p>'
           + (c.title && c.title !== c.cohort_title ? '<p class="i-hero-topic">' + esc(c.title) + '</p>' : '') + '</div>'
           + (ready ? '<ul class="i-ready">' + ready + '</ul>' : '')
+          /* The artifact's drawing of the class's instrument (`td2-ill`). */
+          + '<img class="i-hero-ill" src="/assets/img/draw/draw-' + drawOf(c.course_name || c.cohort_title) + '.svg" alt="" aria-hidden="true" width="190" height="143">'
           + '<div class="i-hero-acts">'
           + (n ? '<button type="button" class="is-primary" data-screen="register" data-session="' + esc(n.id) + '">'
             + (n.register_taken ? 'Open the register' : 'Take the register') + '</button>' : '')
@@ -295,6 +299,28 @@
     }).catch(function (err) { paint(empty('triangle-exclamation', errOf(err, 'Could not load today.'))); });
   }
 
+  /* The artifact's icons on Today (Lucide, ISC), inline, as it draws them. */
+  var LUCIDE = {
+    'circle-check': '<circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path>',
+    'circle-dashed': '<path d="M10.1 2.182a10 10 0 0 1 3.8 0"></path><path d="M13.9 21.818a10 10 0 0 1-3.8 0"></path><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"></path><path d="M2.182 13.9a10 10 0 0 1 0-3.8"></path><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"></path><path d="M21.818 10.1a10 10 0 0 1 0 3.8"></path><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"></path><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"></path>',
+    'clipboard-check': '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="m9 14 2 2 4-4"></path>',
+    'pen-line': '<path d="M12 20h9"></path><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"></path>',
+    'messages-square': '<path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"></path><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path>',
+    'notebook-pen': '<path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"></path><path d="M2 6h4"></path><path d="M2 10h4"></path><path d="M2 14h4"></path><path d="M2 18h4"></path><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"></path>',
+    'key-round': '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"></path><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"></circle>'
+  };
+  function lucide(name) {
+    return '<svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (LUCIDE[name] || '') + '</svg>';
+  }
+
+  /* Which of the artifact's drawings a class gets, as the prototype picks it
+     (Piano · Guitar · Drums · Voice · Theory, anything else the notes). */
+  function drawOf(name) {
+    var n = String(name || '').toLowerCase();
+    return /piano|keyboard/.test(n) ? 'piano' : /guitar|bass/.test(n) ? 'guitar' : /drum|percussion/.test(n) ? 'drums'
+      : /voice|vocal|sing/.test(n) ? 'mic' : /theory/.test(n) ? 'metronome' : 'notes';
+  }
+
   /* "Tue 8 Dec" from a Lagos date (YYYY-MM-DD). Built in UTC from the parts, so
      the reader's own clock cannot move it to another day. */
   function dayLabel(ymd) {
@@ -311,10 +337,11 @@
   function taskRow(a) {
     var to = a.screen && SCREENS[a.screen] ? a.screen : null;
     var late = !!a.overdue || Number(a.overdue_days) > 0;
-    var ico = a.kind === 'password' ? 'key' : (a.kind === 'register' ? 'clipboard-check'
-      : (a.kind === 'marking' ? 'pen' : (a.kind === 'teachbacks' ? 'chalkboard-user' : 'file-pen')));
+    /* The prototype's icon for each job (tActions in its teach2.js). */
+    var ico = a.kind === 'password' ? 'key-round' : (a.kind === 'register' ? 'clipboard-check'
+      : (a.kind === 'marking' ? 'pen-line' : (a.kind === 'teachbacks' ? 'messages-square' : 'notebook-pen')));
     var est = (late ? 'Overdue · ' : '') + (a.est_min ? '~' + a.est_min + ' min' : '');
-    var inner = '<span class="i-task-ico' + (late ? ' is-bad' : '') + '"><i class="fa-solid fa-' + ico + '" aria-hidden="true"></i></span>'
+    var inner = '<span class="i-task-ico' + (late ? ' is-bad' : '') + '">' + lucide(ico) + '</span>'
       + '<span class="i-task-main"><b>' + esc(a.label || '') + '</b>'
       + (a.detail ? '<small>' + esc(a.detail) + '</small>' : '') + '</span>'
       + (est ? '<em class="i-task-est">' + esc(est) + '</em>' : '');
@@ -1931,7 +1958,9 @@
       if (!fval(f, 'name')) return inlineErr(btn, 'Your name cannot be blank.', fel(f, 'name'));
       write(btn, API.request('instructor/update-profile', { method: 'POST', body: { name: fval(f, 'name'), phone: fval(f, 'phone'),
         specialties: fval(f, 'specialties'), years_experience: fval(f, 'years'), bio: fval(f, 'bio') } }), function () {
-        P.identity && P.identity(fval(f, 'name'), $('#whoMeta') ? $('#whoMeta').textContent : 'Instructor');
+        P.identity && P.identity(fval(f, 'name'), 'Instructor');
+        $('#railInitials').textContent = initials(fval(f, 'name'));
+        $('#barInitials').textContent = initials(fval(f, 'name'));
         $('#railName').textContent = fval(f, 'name');
       }, 'Saved.');
     },
@@ -2096,16 +2125,33 @@
   /* Class spaces and the safeguarding form: shared (assets/js/portal-spaces.js). */
   function renderSpace() { MAM_SPACES.mount(main, { toast: toast, paint: paint }); }
   function renderConcern() { MAM_SPACES.concernForm(main, { toast: toast, paint: paint }); }
-  /* Which bar item lights for a screen the bar does not itself carry. */
-  var TAB_OF = { home: 'home', register: 'register', marking: 'marking', students: 'students', lessons: 'students',
-    assignments: 'marking', handins: 'marking', record: 'students' };
+  /* Which rail row lights for a screen (the 2026-12 prototype's rail). A screen
+     the rail does not list lights the row it belongs under, or none. */
+  var TAB_OF = { home: 'home', students: 'students', lessons: 'students', record: 'students', growth: 'students',
+    incidents: 'students', collect: 'students', earnings: 'earnings', account: 'account', handbook: 'handbook',
+    space: 'space', recitals: 'recitals', notices: 'notices' };
+  /* The top bar's page name, as the prototype words each one. */
+  var CRUMB = { home: 'Today', register: 'Register', marking: 'Marking', teachbacks: 'Teach-backs', report: 'Termly reports',
+    students: 'Students', earnings: 'Earnings and clearance', a11y: 'Display and access', space: 'Space',
+    concern: 'Raise a safeguarding concern', classes: 'Classes and sessions', assignments: 'Assignments',
+    gradebook: 'Gradebook', analytics: 'Analytics', notices: 'Notices and resources', account: 'Account',
+    handbook: 'Handbook', recitals: 'Recitals' };
 
   function go(screen, arg) {
     if (!SCREENS[screen]) screen = 'home';
     S.screen = screen;
     closeSheet();
-    $$('#nav button[data-screen]').forEach(function (b) {
+    closeNotif();
+    var app = $('#app'); if (app) app.classList.remove('menu-open');
+    var mb = $('[data-menu]'); if (mb) mb.setAttribute('aria-expanded', 'false');
+    $$('#nav .cf-i[data-screen]').forEach(function (b) {
       var on = b.dataset.screen === TAB_OF[screen];
+      b.classList.toggle('on', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    $$('#nav .cf-s').forEach(function (b) {
+      var on = screen === 'cohort' && String(b.dataset.arg) === String(arg);
+      b.classList.toggle('on', on);
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     S.hash = screen + (arg ? '/' + arg : '');
@@ -2119,23 +2165,77 @@
      that opened it. Declaring the role without the behaviour tells a screen
      reader the rest of the page is inert when it is not. */
   var sheetReturn = null;
+  /* The account menu is the artifact's dropdown under the account button, and
+     its bottom sheet (`.dd.sheet`, with a scrim) on a phone. */
+  var narrow = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false };
   function openSheet(trigger) {
     var sh = $('#sheet');
     if (!sh) return;
+    closeNotif();
     sheetReturn = trigger || document.activeElement;
+    sh.classList.toggle('sheet', !!narrow.matches);
     sh.hidden = false;
-    var first = sh.querySelector('.p-row');
+    /* Only the phone's sheet has a scrim; the desktop dropdown closes on any click outside it. */
+    var scr = $('#sheetScrim'); if (scr) scr.hidden = !narrow.matches;
+    var ab = $('#acctBtn'); if (ab) ab.setAttribute('aria-expanded', 'true');
+    var first = sh.querySelector('.dd-i');
     if (first) first.focus();
   }
   function closeSheet() {
     var s = $('#sheet');
     if (!s || s.hidden) { sheetReturn = null; return; }
     s.hidden = true;
+    var scr = $('#sheetScrim'); if (scr) scr.hidden = true;
+    var ab = $('#acctBtn'); if (ab) ab.setAttribute('aria-expanded', 'false');
     if (sheetReturn && document.contains(sheetReturn)) sheetReturn.focus();
     sheetReturn = null;
   }
 
+  /* The bell: the academy's own notifications (/api/notifications), in the
+     artifact's dropdown. The dot shows only when something is unread. */
+  function notifPaint(d) {
+    var items = (d && d.notifications) || [];
+    var dot = $('#notifDot'); if (dot) dot.hidden = !(d && Number(d.unread) > 0);
+    var list = $('#notifList'); if (!list) return;
+    list.innerHTML = items.length ? items.slice(0, 20).map(function (n) {
+      var url = P.safeUrl ? P.safeUrl(n.url) : '#';
+      return '<a class="dd-i' + (n.read_at ? '' : ' is-unread') + '" data-notif-id="' + esc(n.id) + '" href="' + esc(url) + '">'
+        + '<span class="dd-t"><span class="dd-l">' + esc(n.title || '') + '</span>'
+        + (n.body ? '<small>' + esc(n.body) + '</small>' : '') + '</span></a>';
+    }).join('') : '<p class="dd-empty">Nothing new.</p>';
+  }
+  function notifLoad() {
+    return API.request('notifications', { method: 'GET' }).then(notifPaint).catch(function (err) {
+      var list = $('#notifList');
+      if (list) list.innerHTML = '<p class="dd-empty">' + errOf(err, 'Could not load your notifications.') + '</p>';
+    });
+  }
+  function openNotif() {
+    var p = $('#notifPanel'); if (!p) return;
+    closeSheet();
+    p.hidden = false; $('#notifBtn').setAttribute('aria-expanded', 'true');
+    notifLoad();
+  }
+  function closeNotif() {
+    var p = $('#notifPanel'); if (!p || p.hidden) return;
+    p.hidden = true; $('#notifBtn').setAttribute('aria-expanded', 'false');
+  }
+
+  /* The rail's "My classes": one row per class, each opening that class. */
+  function paintClasses(list) {
+    var box = $('#cfClasses'); if (!box) return;
+    box.innerHTML = (list || []).map(function (c) {
+      return '<a class="cf-s" href="#cohort/' + esc(c.id) + '" data-screen="cohort" data-arg="' + esc(c.id) + '">' + esc(c.title) + '</a>';
+    }).join('') || '<span class="cf-s">No classes yet</span>';
+  }
+
   document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      var np = $('#notifPanel');
+      if (np && !np.hidden) { closeNotif(); $('#notifBtn').focus(); return; }
+      var ap = $('#app');
+      if (ap && ap.classList.contains('menu-open')) { ap.classList.remove('menu-open'); $('[data-menu]').setAttribute('aria-expanded', 'false'); $('[data-menu]').focus(); return; }
+    }
     var sh = $('#sheet');
     if (!sh || sh.hidden) return;
     if (e.key === 'Escape') { e.preventDefault(); closeSheet(); return; }
@@ -2260,13 +2360,48 @@
     }
     var t = e.target;
 
-    var sheetOpen = t.closest && t.closest('[data-sheet-open]');
-    if (sheetOpen) { openSheet(sheetOpen); return; }
+    var acct = t.closest && t.closest('[data-acct-open]');
+    if (acct) { if ($('#sheet').hidden) openSheet(acct); else closeSheet(); return; }
     if (t.closest && t.closest('[data-sheet-close]')) { closeSheet(); return; }
+    if (t.closest && t.closest('[data-menu]')) {
+      var ap = $('#app'), open = ap.classList.toggle('menu-open');
+      t.closest('[data-menu]').setAttribute('aria-expanded', open ? 'true' : 'false');
+      return;
+    }
+    /* The scrim the artifact draws behind the open phone menu is the app's ::after. */
+    if (t.id === 'app' && t.classList.contains('menu-open')) { t.classList.remove('menu-open'); $('[data-menu]').setAttribute('aria-expanded', 'false'); return; }
+    var mini = t.closest && t.closest('[data-cf-mini]');
+    if (mini) {
+      var cf = $('#nav'), on = cf.classList.toggle('mini');
+      mini.setAttribute('aria-pressed', on ? 'true' : 'false');
+      mini.setAttribute('aria-label', on ? 'Expand the sidebar' : 'Collapse the sidebar');
+      return;
+    }
+    var ct = t.closest && t.closest('[data-classes-toggle]');
+    if (ct) {
+      var box = $('#cfClasses'), exp = box.hidden;
+      box.hidden = !exp; ct.setAttribute('aria-expanded', exp ? 'true' : 'false');
+      return;
+    }
+    if (t.closest && t.closest('#notifBtn')) { if ($('#notifPanel').hidden) openNotif(); else closeNotif(); return; }
+    if (t.closest && t.closest('[data-notif-all]')) {
+      API.request('notifications/read', { method: 'POST', body: { all: true } }).catch(function () {}).then(notifLoad);
+      return;
+    }
+    var ni = t.closest && t.closest('[data-notif-id]');
+    if (ni) {
+      e.preventDefault();
+      var href = ni.getAttribute('href');
+      API.request('notifications/read', { method: 'POST', body: { id: Number(ni.dataset.notifId) } }).catch(function () {})
+        .then(function () { if (href && href !== '#') location.href = href; else notifLoad(); });
+      return;
+    }
+    if (!(t.closest && t.closest('#notifPanel'))) closeNotif();
+    if (!(t.closest && t.closest('#sheet'))) closeSheet();
     if (t.closest && t.closest('#toastClose')) { $('#toast').hidden = true; return; }
 
     var nav = t.closest && t.closest('[data-screen]');
-    if (nav) { go(nav.dataset.screen, nav.dataset.arg || nav.dataset.session || nav.dataset.student || null); return; }
+    if (nav) { if (nav.tagName === 'A') e.preventDefault(); go(nav.dataset.screen, nav.dataset.arg || nav.dataset.session || nav.dataset.student || null); return; }
 
     var mk = t.closest && t.closest('[data-sheet-mark]');
     if (mk) { S.screen = 'marking'; renderGrade(mk.dataset.sheetMark); return; }
@@ -2485,34 +2620,25 @@
       P.identity(me.name || 'Instructor', ['Instructor', P.termName ? P.termName(d.term_label) : d.term_label].filter(Boolean).join(' · '));
       $('#railName').textContent = me.name || 'Instructor';
       $('#railInitials').textContent = initials(me.name);
-
-      /* The rail's clearance chip. It stays HIDDEN until the earnings payload
-         has actually said something — a vetting state is not a thing to guess
-         at, and an empty chip reading "Cleared" would be the worst possible
-         default. */
-      screenReq('earnings').then(function (e) {
-        var items = (e.clearance && (e.clearance.records || e.clearance.items)) || [];
-        if (!items.length) return;
-        var lapsed = items.filter(function (v) {
-          return !(String(v.state || v.status || '') === 'valid' || v.valid === true);
-        });
-        var chip = $('#railClear');
-        chip.hidden = false;
-        if (lapsed.length) {
-          chip.className = 'p-rail-clear is-warn';
-          $('#railClearText').textContent = lapsed.length + ' clearance ' + plural(lapsed.length, 'item', 'items') + ' to renew';
-        } else {
-          var soonest = items.map(function (v) { return v.expires_on; }).filter(Boolean).sort()[0];
-          $('#railClearText').textContent = soonest ? 'Cleared to ' + fmtDate(soonest) : 'Cleared';
-        }
-      }).catch(function () { /* the rail chip is never worth an error state */ });
+      $('#barInitials').textContent = initials(me.name);
+      /* "Piano and theory · teacher", as the artifact's account button reads:
+         the courses they teach, from the classes on the Today payload. */
+      var courses = [];
+      (d.classes || []).forEach(function (c) {
+        var n = String(c.course_name || '').trim();
+        if (n && courses.indexOf(n) < 0) courses.push(n);
+      });
+      var subj = courses.length > 1 ? courses.slice(0, -1).join(', ') + ' and ' + courses[courses.length - 1].toLowerCase() : (courses[0] || '');
+      $('#railSubjects').textContent = (subj ? subj + ' · ' : '') + 'teacher';
+      paintClasses(d.classes);
+      notifLoad();
 
       return screenReq('more').catch(function () { return null; });
     })
     .then(function (counts) {
       if (counts) {
         if (counts.marking) {
-          var nb = $('#markBadge'); nb.hidden = false;
+          var nb = $('#markBadge'); nb.hidden = false; nb.textContent = String(counts.marking);
           nb.setAttribute('aria-label', counts.marking + ' waiting to be marked');
         }
         if (counts.teachbacks) {
@@ -2536,7 +2662,6 @@
       /* A failed boot RESOLVES: the top bar stops saying "Loading your
          teaching…" (a page that claims to be both finished and still working
          makes people wait instead of retrying), and Try again is offered. */
-      var wm = $('#whoMeta'); if (wm) wm.textContent = 'Instructor';
       paint(empty('triangle-exclamation', errOf(err, 'Could not load your teaching.')
         + '<br><br>If this keeps happening, the academy office can help.')
         + '<div class="p-actions"><button type="button" class="p-outline" id="dashRetry">Try again</button></div>');

@@ -89,11 +89,12 @@ function mam_iportal_home(int $instructorId): array {
     [$tsess, $tsargs] = mam_teaching_session_sql('cs', $instructorId);
     $sessions = mam_db_all(
         "SELECT cs.id, cs.title, cs.scheduled_at, cs.duration_min, cs.room, cs.mode, cs.status,
-                co.id AS cohort_id, co.title AS cohort_title,
+                co.id AS cohort_id, co.title AS cohort_title, c.name AS course_name,
                 (SELECT COUNT(DISTINCT ce.student_id) FROM course_enrollments ce
                   WHERE ce.cohort_id = co.id AND ce.status IN ('active','completed')) AS roster
            FROM class_sessions cs
            JOIN cohorts co ON co.id = cs.cohort_id
+           LEFT JOIN courses c ON c.id = co.course_id
           WHERE $tsess
             AND cs.scheduled_at >= ? AND cs.scheduled_at <= ?
             AND cs.status IN ('scheduled','held')
@@ -136,6 +137,8 @@ function mam_iportal_home(int $instructorId): array {
         'soon'       => $next ? null : $soon,
         'readiness'  => ($next ?? $soon) ? mam_iportal_readiness($instructorId, $next ?? $soon) : [],
         'week'       => mam_iportal_try(fn() => mam_iportal_week($instructorId), []),
+        // The rail's "My classes" (2026-12 prototype): one row per class they teach now.
+        'classes'    => mam_iportal_try(fn() => mam_iportal_my_classes($instructorId), []),
         'hour'       => (int) (new DateTimeImmutable('@' . time()))->setTimezone(mam_session_tz())->format('G'),
         'today'      => mam_session_today(),
     ];
@@ -1364,14 +1367,31 @@ function mam_iportal_week(int $me): array {
 }
 
 /** The next session of theirs after today, for a Today with no class left today. */
+/**
+ * The classes the rail lists under "My classes": every cohort this instructor
+ * teaches today (teaching.php decides — a one-session cover is not the class),
+ * by title, with the course name the rail's subtitle and Today's picture read.
+ */
+function mam_iportal_my_classes(int $me): array {
+    $ids = mam_instructor_cohort_ids($me);
+    if (!$ids) return [];
+    $in = implode(',', array_fill(0, count($ids), '?'));
+    $rows = mam_db_all("SELECT co.id, co.title, c.name AS course_name
+                          FROM cohorts co LEFT JOIN courses c ON c.id = co.course_id
+                         WHERE co.id IN ($in) ORDER BY co.title, co.id", $ids);
+    return array_map(static fn ($r) => ['id' => (int) $r['id'], 'title' => (string) $r['title'],
+        'course_name' => $r['course_name'] !== null ? (string) $r['course_name'] : null], $rows);
+}
+
 function mam_iportal_soon(int $me): ?array {
     [$tsq, $tsa] = mam_teaching_session_sql('cs', $me);
     $s = mam_db_row(
         "SELECT cs.id, cs.title, cs.scheduled_at, cs.duration_min, cs.room, cs.mode, cs.status, cs.substitute_id,
-                co.id AS cohort_id, co.title AS cohort_title,
+                co.id AS cohort_id, co.title AS cohort_title, c.name AS course_name,
                 (SELECT COUNT(DISTINCT ce.student_id) FROM course_enrollments ce
                   WHERE ce.cohort_id = co.id AND ce.status IN ('active','completed')) AS roster
            FROM class_sessions cs JOIN cohorts co ON co.id = cs.cohort_id
+           LEFT JOIN courses c ON c.id = co.course_id
           WHERE $tsq AND cs.status = 'scheduled' AND cs.scheduled_at > ?
           ORDER BY cs.scheduled_at LIMIT 1", array_merge($tsa, [mam_session_today() . ' 23:59:59']));
     if (!$s) return null;
