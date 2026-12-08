@@ -17,15 +17,19 @@ foreach ($reg as $k => $r) {
 }
 t_ok($wellFormed, 'every registered rule carries group/trigger/action/icon/default/live');
 
-// ── Defaults: all rules ship enabled, so the active count starts full ──
+// ── Defaults: each rule starts as its registry says. Most ship enabled; one
+//    that emails every family (family_weekly_summary) ships off until the
+//    academy has read its wording. Derived, never a literal. ──
+$onByDefault = count(array_filter($reg, static fn($r) => !empty($r['default'])));
 t_ok(mam_automation_on('payment_provision'), 'payment_provision defaults on');
-t_eq(mam_automations_active_count(), $ruleCount, 'all registered rules are active by default');
+t_ok(!mam_automation_on('family_weekly_summary'), 'the weekly family email ships off');
+t_eq(mam_automations_active_count(), $onByDefault, 'every rule starts as its registry default says');
 t_ok(!mam_automation_on('does_not_exist'), 'an unknown rule is never "on"');
 
 // ── Toggle: persisted + reflected by the gate + the count ──
 mam_automation_set('payment_provision', false);
 t_ok(!mam_automation_on('payment_provision'), 'disabling a rule is honoured by the gate');
-t_eq(mam_automations_active_count(), $ruleCount - 1, 'the active count drops when a rule is off');
+t_eq(mam_automations_active_count(), $onByDefault - 1, 'the active count drops when a rule is off');
 $row = mam_db_row('SELECT enabled FROM automations WHERE akey = ?', ['payment_provision']);
 t_eq((int)$row['enabled'], 0, 'the flag is persisted to the automations table');
 

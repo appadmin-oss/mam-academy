@@ -196,7 +196,7 @@ t_eq(MAM_PARENT_DETAIL_GRANTS['space_marks'] ?? null, 'reports', 'under the repo
 $RR_sjs = (string) file_get_contents($RR_root . '/assets/js/portal-spaces.js');
 t_ok(str_contains($RR_sjs, 'listExtra') && str_contains($RR_sjs, "if (st.view === 'list')"), 'the shared spaces list takes the extra card, and never paints it over an open space');
 foreach (['instructor', 'parent', 'student'] as $RR_p) {
-    t_ok(str_contains((string) file_get_contents($RR_root . "/portal/$RR_p/index.html"), 'portal-spaces.js?v=20261202a'), "the $RR_p portal loads the new portal-spaces.js");
+    t_ok(str_contains((string) file_get_contents($RR_root . "/portal/$RR_p/index.html"), 'portal-spaces.js?v=20261208b'), "the $RR_p portal loads the new portal-spaces.js");
 }
 
 /* ─── 7 · withdrawal ─────────────────────────────────────────────────────── */

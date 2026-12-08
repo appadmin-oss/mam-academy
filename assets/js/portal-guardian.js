@@ -1062,9 +1062,15 @@
       'What you have agreed to, and when. You can withdraw any of these at any time.')
       + loading('Loading consents…'));
 
-    API.request('parent/child?student_id=' + encodeURIComponent(c.student_id), { method: 'GET' })
-      .then(function (d) {
+    /* The consent itself, and its history (v127): each change, when, by whom. */
+    var hist = API.request('parent/consent?student_id=' + encodeURIComponent(c.student_id), { method: 'GET' })
+      .then(function (r) { return r.history || []; }, function () { return null; });
+    Promise.all([API.request('parent/child?student_id=' + encodeURIComponent(c.student_id), { method: 'GET' }), hist])
+      .then(function (both) {
+        var d = both[0], history = both[1];
         var con = d.consent || {};
+        var lastOf = {};
+        (history || []).forEach(function (h) { if (!lastOf[h.purpose]) lastOf[h.purpose] = h; });
         var items = [
           { key: 'photo', icon: 'camera', title: 'Photography at academy events',
             blurb: 'Photographs of ' + esc(c.student_name) + ' performing, used in the academy’s own '
@@ -1094,7 +1100,7 @@
             + (!decided ? '<p class="p-caption p-gap-t">Not answered yet. It is your choice, and your answer changes nothing else about your child’s place.</p>' : '')
             + (decided
                 ? '<p class="p-caption p-gap-t">' + (yes ? 'Agreed' : 'Declined')
-                  + (con.updated_at ? ' ' + esc(fmtDate(con.updated_at)) : '') + '.</p>'
+                  + (lastOf[it.key] ? ' ' + esc(fmtDate(lastOf[it.key].at)) : (con.updated_at ? ' ' + esc(fmtDate(con.updated_at)) : '')) + '.</p>'
                   + '<button type="button" class="p-ghost p-gap-t" data-consent="' + esc(it.key)
                   + '" data-consent-value="' + (yes ? '0' : '1') + '">'
                   + (yes ? 'Withdraw this' : 'Change to yes') + '</button>'
@@ -1114,6 +1120,16 @@
           + '<button type="button" class="p-ghost p-gap-t" data-screen="safeguarding">Who to tell</button>'
           + '</section>');
 
+        if (history && history.length) {
+          cards.push('<section class="p-card is-quiet"><h2 class="p-title">History</h2>'
+            + history.slice(0, 12).map(function (h) {
+                return '<div class="p-line"><span>' + esc(h.label) + ': ' + (h.granted ? 'agreed' : 'withdrawn or declined')
+                  + (h.by ? ' by ' + esc(h.by) : '') + '</span><span class="p-caption">' + esc(fmtDate(h.at)) + '</span></div>';
+              }).join('')
+            + '</section>');
+        } else if (history === null) {
+          cards.push('<p class="p-caption">The history could not be loaded just now. Your answers above are current.</p>');
+        }
         paint(h1('Consents & forms',
           'What you have agreed to, and when. You can withdraw any of these at any time.')
           + '<div class="p-stack-sm">' + cards.join('') + '</div>');
@@ -1230,12 +1246,38 @@
                 }).join('') + '</div>'
               : '<p class="p-body p-gap-t">No credits at the moment.</p>')
           + '</section>'
+          + makeupBookCard(r)
           + policyCard(r.policy) + '</div>');
       })
       .catch(function (err) {
         paint(h1('Make-up lessons')
           + empty('triangle-exclamation', esc(P.errText ? P.errText(err, 'Could not load credits.') : 'Could not load credits.')));
       });
+  }
+
+  /* Book a make-up yourself: a class on the same course in another group, with
+     a free seat. The server re-checks every rule when the button is pressed. */
+  function makeupBookCard(r) {
+    var booked = r.booked || [], opts = r.options || [];
+    var h = '';
+    if (booked.length) {
+      h += '<section class="p-card"><h2 class="p-title">Booked</h2>'
+        + booked.map(function (b) {
+            return '<div class="p-line"><span>' + esc(b.title || b.cohort_title) + '</span>'
+              + '<span class="p-caption">' + esc(fmtDateTime(b.scheduled_at)) + '</span></div>';
+          }).join('') + '</section>';
+    }
+    if (!r.available) return h;
+    h += '<section class="p-card"><h2 class="p-title">Book a make-up</h2>'
+      + '<p class="p-caption">Classes on the same course in another group, with a seat free. Booking uses one credit, and the teacher is told.</p>';
+    h += opts.length
+      ? opts.map(function (o) {
+          return '<div class="p-line p-gap-t"><span><span class="p-body">' + esc(o.title) + '</span><br><span class="p-caption">'
+            + esc(fmtDateTime(o.scheduled_at) + (o.teacher ? ' · ' + o.teacher : '')) + '</span></span>'
+            + '<button type="button" class="p-action p-outline" data-makeup-book="' + esc(o.session_id) + '">Book</button></div>';
+        }).join('')
+      : '<p class="p-body p-gap-t">No class has a seat free in the next few weeks. Ask the office and they will find one.</p>';
+    return h + '</section>';
   }
 
   function policyCard(pol) {
@@ -1518,7 +1560,7 @@
       + '[data-thread],[data-reply],[data-consent],[data-channel],[data-plan],[data-pay],'
       + '[data-appeal],[data-ask],[data-bursary],[data-new-thread],[data-compose-cancel],[data-print],[data-transfer-open],[data-transfer-send],'
       + '[data-text-size],[data-theme-set],[data-toggle],[data-qsend],[data-qcode],[data-qrespond],[data-child-reset],'
-      + '[data-fees-jump],[data-retry],[data-offer],#signOut');
+      + '[data-fees-jump],[data-retry],[data-offer],[data-makeup-book],#signOut');
     if (!t) return;
 
     /* Answer an offer (POST /api/parent/offers). A decline is asked twice. */
@@ -1628,6 +1670,18 @@
       if (!body) { toast('Write something first.', 'bad'); return; }
       write(t, API.request('parent/thread-post', { method: 'POST', body: { thread_id: Number(t.getAttribute('data-reply')), body: body } }),
         function () { toast('Sent.', 'good'); renderThread(t.getAttribute('data-reply')); });
+      return;
+    }
+
+    if (t.hasAttribute('data-makeup-book')) {
+      e.preventDefault();
+      var cm = selectedChild();
+      if (!cm) return;
+      write(t, API.request('parent/makeup', { method: 'POST',
+        body: { student_id: cm.student_id, session_id: Number(t.getAttribute('data-makeup-book')) } }), function () {
+        toast('Booked. The teacher knows ' + cm.student_name + ' is coming.', 'good');
+        renderMakeup();
+      }).catch(function () { /* write() has already said what went wrong */ });
       return;
     }
 

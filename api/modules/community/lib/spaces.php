@@ -831,6 +831,7 @@ function mam_space_post_view(array $p, string $role, int $uid, array $kids): arr
         if ($c['status'] === 'held' && !mam_space_is_staff($role) && !$ownC) continue;
         $comments[] = ['id' => (int) $c['id'], 'body' => (string) $c['body'], 'at_sec' => $c['at_sec'] !== null ? (float) $c['at_sec'] : null,
             'author' => (string) ($c['author_name'] ?? 'Somebody'), 'author_is_staff' => in_array($c['author_role'], ['instructor', 'admin'], true),
+            'author_is_family' => $c['author_role'] === 'parent',
             'mine' => $ownC, 'status' => (string) $c['status'], 'hold_reason' => mam_space_is_staff($role) || $ownC ? $c['hold_reason'] : null,
             'parent_id' => !empty($c['parent_id']) ? (int) $c['parent_id'] : null, 'edited_at' => $c['edited_at'] ?? null,
             'created_at' => (string) $c['created_at']];
@@ -848,6 +849,9 @@ function mam_space_post_view(array $p, string $role, int $uid, array $kids): arr
         'score' => $mayMark && $p['score'] !== null ? (int) $p['score'] : null,
         'max_score' => $mayMark && $p['max_score'] !== null ? (int) $p['max_score'] : null,
         'feedback' => $mayMark ? $p['feedback'] : null,
+        // The spoken reply travels exactly where the written one does.
+        'feedback_voice' => $mayMark && !empty($p['feedback_media_id'])
+            ? mam_media_public_view(mam_db_row("SELECT * FROM media_objects WHERE id = ?", [(int) $p['feedback_media_id']])) : null,
         'created_at' => (string) $p['created_at'], 'edited_at' => $p['edited_at']];
 }
 
@@ -855,7 +859,18 @@ function mam_space_post_view(array $p, string $role, int $uid, array $kids): arr
 function mam_space_post_can_view_media(int $mediaId, array $user): bool {
     $p = mam_db_row("SELECT p.* FROM space_post_media pm JOIN space_posts p ON p.id = pm.post_id WHERE pm.media_id = ? ORDER BY p.id DESC", [$mediaId])
       ?: mam_db_row("SELECT * FROM space_posts WHERE media_id = ? ORDER BY id DESC", [$mediaId]);
-    if (!$p) return false;
+    if (!$p) {
+        // A teacher's spoken reply is heard by whoever may read the mark: staff, the author, their guardians.
+        $p = mam_db_row("SELECT * FROM space_posts WHERE feedback_media_id = ? ORDER BY id DESC", [$mediaId]);
+        if (!$p) return false;
+        $s = mam_space_get((int) $p['space_id']);
+        $role = $s ? mam_space_role($s, $user) : null;
+        if (!$role) return false;
+        if (mam_space_is_staff($role)) return true;
+        $kids = $role === 'guardian' ? mam_space_guardian_children($s, (int) $user['id']) : [];
+        $author = (int) $p['author_id'];
+        return $author === (int) $user['id'] || in_array($author, $kids, true);
+    }
     $s = mam_space_get((int) $p['space_id']);
     $role = $s ? mam_space_role($s, $user) : null;
     if (!$role) return false;
@@ -915,6 +930,37 @@ function mam_space_comment(int $postId, array $user, string $body, ?float $atSec
     }
     mam_space_mentions_record($s, $user, $postId, $id, $mentions, $status === 'visible' && $p['audience'] === 'class');
     return ['id' => $id, 'status' => $status, 'note' => $scr['safeguarding'] ? mam_sg_help_text(true) : ($status === 'held' ? 'It is waiting for a teacher. ' . $scr['hold'] : '')];
+}
+
+/**
+ * A family writes on their own child's handed-in work. ALWAYS held: a teacher
+ * reads it before anybody else — the child, classmates, other families — does.
+ * A family sees the work; they did not join the class, and words from home
+ * about one child are the teacher's to pass on. Screened like any other words;
+ * harm goes to the officer. Only on a SUBMISSION by a child this guardian
+ * follows, under the class_space grant.
+ */
+function mam_space_family_comment(int $postId, array $user, string $body): array {
+    $p = mam_db_row("SELECT * FROM space_posts WHERE id = ?", [$postId]);
+    $s = $p ? mam_space_get((int) $p['space_id']) : null;
+    if (!$p || !$s) throw new RuntimeException('not_found');
+    if (mam_space_role($s, $user) !== 'guardian') throw new RuntimeException('forbidden');
+    $uid = (int) $user['id'];
+    $kids = mam_space_guardian_children($s, $uid);
+    if (!in_array((int) $p['author_id'], $kids, true)) throw new RuntimeException('not_found');
+    if ($p['kind'] !== 'submission' || $p['status'] === 'removed') throw new InvalidArgumentException('Families comment on their own child\'s handed-in work.');
+    $body = trim($body);
+    if ($body === '') throw new InvalidArgumentException('Write a comment.');
+    if (mb_strlen($body) > MAM_SPACE_COMMENT_MAX) throw new InvalidArgumentException('Keep a comment under ' . MAM_SPACE_COMMENT_MAX . ' characters.');
+    $scr = mam_space_screen($body);
+    $reason = $scr['hold'] ?? 'From a family. The teacher reads it first.';
+    $id = (int) mam_db_insert('space_comments', ['post_id' => $postId, 'author_id' => $uid, 'body' => $body,
+        'status' => 'held', 'hold_reason' => mb_substr($reason, 0, 200), 'created_at' => gmdate('Y-m-d H:i:s')]);
+    if ($scr['safeguarding']) mam_sg_auto($uid, 'comment', $id, 'wellbeing', 'Words in a family comment were held for you to read.');
+    mam_space_notify_teachers($s, 'A family commented on handed-in work', mb_substr($body, 0, 140), $postId);
+    mam_audit('space_family_comment', 'space_comment', $id, ['post' => $postId, 'space' => (int) $s['id']]);
+    return ['id' => $id, 'status' => 'held',
+        'note' => $scr['safeguarding'] ? mam_sg_help_text(true) : 'Sent to the teacher. They read it before anyone else sees it.'];
 }
 
 function mam_space_react(int $postId, array $user, string $kind, bool $on): void {
@@ -1019,11 +1065,17 @@ function mam_space_comment_edit(int $commentId, array $user, string $body): arra
     $scr = mam_space_screen($body);
     $upd = ['body' => $body, 'edited_at' => gmdate('Y-m-d H:i:s')];
     if ($scr['hold'] !== null) { $upd['status'] = 'held'; $upd['hold_reason'] = $scr['hold']; }
+    // A family's note goes back to the teacher whenever its words change: a note
+    // the teacher let through must not become different words nobody read.
+    $family = mam_space_role($s, $user) === 'guardian';
+    if ($family && $scr['hold'] === null) { $upd['status'] = 'held'; $upd['hold_reason'] = 'From a family. The teacher reads it first.'; }
     mam_db_update('space_comments', $upd, ['id' => $commentId]);
+    if ($family) mam_space_notify_teachers($s, 'A family changed a note on handed-in work', mb_substr($body, 0, 140), (int) $p['id']);
     if ($scr['safeguarding']) mam_sg_auto($uid, 'comment', $commentId, 'wellbeing', 'Words in an edited class comment were held for you to read.');
     mam_audit('space_comment_edited', 'space_comment', $commentId, ['held' => $scr['hold'] !== null]);
     return ['id' => $commentId, 'status' => $upd['status'] ?? (string) $c['status'],
-            'note' => $scr['safeguarding'] ? mam_sg_help_text(true) : ($scr['hold'] !== null ? 'It is waiting for a teacher. ' . $scr['hold'] : 'Saved.')];
+            'note' => $scr['safeguarding'] ? mam_sg_help_text(true) : ($scr['hold'] !== null ? 'It is waiting for a teacher. ' . $scr['hold']
+                : ($family ? 'Saved. The teacher reads it again before anyone else sees it.' : 'Saved.'))];
 }
 
 /** The author deletes their own comment, or staff take one down. It stays, hidden, for the record. */
@@ -1039,7 +1091,7 @@ function mam_space_comment_remove(int $commentId, array $user, string $note = ''
 }
 
 /** Mark a submission: a score out of the task's points, and words. Teachers of the space only. */
-function mam_space_review(int $postId, array $user, int $score, string $feedback): void {
+function mam_space_review(int $postId, array $user, int $score, string $feedback, int $voiceMediaId = 0): void {
     $p = mam_db_row("SELECT * FROM space_posts WHERE id = ?", [$postId]);
     $s = $p ? mam_space_get((int) $p['space_id']) : null;
     if (!$p || !$s) throw new RuntimeException('not_found');
@@ -1050,12 +1102,28 @@ function mam_space_review(int $postId, array $user, int $score, string $feedback
     if ($score < 0 || $score > $max) throw new InvalidArgumentException('Give a mark from 0 to ' . $max . '.');
     $feedback = trim($feedback);
     if (mb_strlen($feedback) < 3) throw new InvalidArgumentException('Say something about the work — a mark alone teaches nothing.');
-    mam_db_update('space_posts', ['score' => $score, 'feedback' => mb_substr($feedback, 0, 3000), 'reviewed_by' => (int) $user['id'],
-        'reviewed_at' => gmdate('Y-m-d H:i:s')], ['id' => $postId]);
-    if ($p['author_id']) {
-        try { mam_notify((int) $p['author_id'], 'space', 'Your work was marked', $score . ' out of ' . $max . '. Open it to read what your teacher said.', null); } catch (Throwable $e) {}
+    /* A spoken reply (v127): the teacher's OWN finished audio upload, not used
+       anywhere else. Written words stay required — a recording is not
+       searchable and not every family can play it on the bus. */
+    $voice = null;
+    if ($voiceMediaId > 0) {
+        $voice = mam_db_row("SELECT * FROM media_objects WHERE id = ? AND owner_id = ? AND status = 'uploaded' AND purpose = 'community'",
+            [$voiceMediaId, (int) $user['id']]);
+        if (!$voice || $voice['kind'] !== 'audio') throw new InvalidArgumentException('That recording has not finished uploading.');
+        if ($voice['scope_type'] && !($voice['scope_type'] === 'space' && (int) $voice['scope_id'] === (int) $s['id'])) {
+            throw new InvalidArgumentException('That recording is already used somewhere else.');
+        }
     }
-    mam_audit('space_reviewed', 'space_post', $postId, ['score' => $score, 'max' => $max, 'by' => (int) $user['id']]);
+    $upd = ['score' => $score, 'feedback' => mb_substr($feedback, 0, 3000), 'reviewed_by' => (int) $user['id'],
+        'reviewed_at' => gmdate('Y-m-d H:i:s')];
+    if ($voice) $upd['feedback_media_id'] = (int) $voice['id'];
+    mam_db_update('space_posts', $upd, ['id' => $postId]);
+    if ($voice) mam_media_attach((int) $voice['id'], (int) $user['id'], 'space', (int) $s['id']);
+    if ($p['author_id']) {
+        try { mam_notify((int) $p['author_id'], 'space', 'Your work was marked', $score . ' out of ' . $max . '. Open it to '
+            . ($voice ? 'hear and read' : 'read') . ' what your teacher said.', null); } catch (Throwable $e) {}
+    }
+    mam_audit('space_reviewed', 'space_post', $postId, ['score' => $score, 'max' => $max, 'by' => (int) $user['id'], 'voice' => $voice ? (int) $voice['id'] : null]);
 }
 
 /** What a teacher must decide now, across every space they teach (or all, for an admin). */

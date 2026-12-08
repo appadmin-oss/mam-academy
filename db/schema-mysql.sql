@@ -4781,3 +4781,24 @@ CREATE TABLE IF NOT EXISTS recital_guests (
   CONSTRAINT fk_rguest_student FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO schema_version (version) VALUES (126) ON DUPLICATE KEY UPDATE version = version;
+
+-- v127 — quiet hours, the teacher's private lesson note, spoken replies to
+-- marked work, and the consent history (see the SQLite migration for why).
+ALTER TABLE notifications  ADD COLUMN deliver_after DATETIME NULL;
+ALTER TABLE class_sessions ADD COLUMN private_notes TEXT NULL;
+ALTER TABLE space_posts    ADD COLUMN feedback_media_id INT NULL;
+ALTER TABLE space_posts    ADD CONSTRAINT fk_sp_fbmedia FOREIGN KEY (feedback_media_id) REFERENCES media_objects(id) ON DELETE SET NULL;
+CREATE TABLE IF NOT EXISTS consent_events (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  student_id INT NOT NULL,
+  purpose    VARCHAR(8) NOT NULL,
+  granted    TINYINT(1) NOT NULL,
+  by_user_id INT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_consent_events (student_id, id),
+  CONSTRAINT chk_consent_ev_purpose CHECK (purpose IN ('media','photo','data')),
+  CONSTRAINT chk_consent_ev_granted CHECK (granted IN (0,1)),
+  CONSTRAINT fk_consent_ev_student FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_consent_ev_by FOREIGN KEY (by_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_version (version) VALUES (127) ON DUPLICATE KEY UPDATE version = version;

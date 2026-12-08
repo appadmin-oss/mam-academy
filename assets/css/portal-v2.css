@@ -1025,6 +1025,20 @@
 [data-portal="v2"][data-ease="1"] .p-h1,
 [data-portal="v2"][data-ease="1"] .p-h2 { font-family: 'Atkinson Hyperlegible', 'Verdana', var(--font-ui); }
 
+/* Bigger buttons — for small hands (research: NN/g measures 2cm targets for
+   young children; Smashing gives 75px and 18–19px body text). The screen is
+   ZOOMED rather than re-sized rule by rule: most of this file's type is in px
+   literals, so a root multiplier grows some lines and leaves their neighbours,
+   which reads as broken. Zoom 1.25 takes 14px body copy to 17.5px and a 58px
+   control floor to 72px on the glass, uniformly. The bar grows to match. */
+[data-portal="v2"][data-big="1"] { --bar-h: 88px; }
+[data-portal="v2"][data-big="1"] #main { zoom: 1.25; }
+[data-portal="v2"][data-big="1"] #main :where(button, a.p-row, .p-row[role="button"], .p-action, .p-primary, .p-outline, .p-ghost, input, select) { min-height: 58px; }
+[data-portal="v2"][data-big="1"] .p-nav button { min-height: 72px; font-size: 15px; }
+[data-portal="v2"][data-big="1"] .p-nav button i { font-size: 26px; }
+/* Read aloud: words a tap will speak show the hand, so a child sees they can. */
+[data-portal="v2"][data-speak="1"] #main :where(h1, h2, h3, p, li, .p-title, .p-caption, .p-chip) { cursor: pointer; }
+
 /* Less data: no web fonts, no shadows, no decorative images. On a metered
    connection the fonts are the largest thing this page downloads. */
 [data-portal="v2"][data-lowdata="1"] * {

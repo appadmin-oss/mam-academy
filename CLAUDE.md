@@ -2673,6 +2673,60 @@ Rules easy to "simplify":
 - **The guardian class view** draws `space_marks` from the child detail
   (`MAM_SPACES.mount(…, { listExtra })`), under the same `reports` grant.
 
+## The research batch (2026-12-08 — schema v127, `test_research_features.php`)
+
+From `docs/design/2026-12-prototype/README.md`. The rules easy to "simplify":
+
+- **Quiet hours live in `mam_notify()`** (`notifications.php`): 21:00–07:00 Lagos,
+  a notice to a student or instructor is stored at once with `deliver_after` =
+  the next 07:00 (UTC), and every reader (`mam_notifications`, the unread count,
+  mark-all-read) filters on `mam_notify_delivered_sql()`. Safeguarding and
+  incidents are exempt (`MAM_QUIET_EXEMPT`); guardians are not held (their
+  channel settings decide). A new notification reader must use the same filter.
+- **Consent has a history** (`consent_events`): `mam_consent_set()` writes a row
+  per purpose that CHANGED, never for a re-sent answer. `GET /api/parent/consent`
+  returns `mam_consent_view()` under the `consents` grant.
+- **`class_sessions.lesson_notes` is what every family in the class reads;
+  `private_notes` is staff-only.** No family or student reader may select it
+  (the test greps the readers). The save answers with `names` — children of the
+  class named in the family-facing words — as a WARNING, never a refusal
+  ("Grace notes").
+- **A family books a make-up** (`mam_makeup_book_for_guardian`, `POST /api/parent/makeup`):
+  same course, another group, ≥ `MAM_MAKEUP_BOOK_LEAD_HOURS` ahead, a seat free
+  counting guests, once per class. The spent credit IS the booking
+  (`spent_session_id`); `mam_makeup_guests()` is what the teacher sees.
+- **A family's note on their child's hand-in is ALWAYS held**
+  (`mam_space_family_comment`) and goes to the teacher's queue.
+- **A spoken reply** (`space_posts.feedback_media_id`) must be the marker's own
+  finished audio; written feedback is still required; it is heard by exactly
+  who may read the mark (`mam_space_post_can_view_media`).
+- **The weekly family summary** (`portals/lib/family-summary.php`, automation
+  `family_weekly_summary`, ships OFF): Sunday from 18:00 Lagos, never in quiet
+  hours, once per guardian per ISO week (events), built only from the
+  guardian's scope, practice as DAYS only.
+- **Make-up guests are on that ONE session's register** (`mam_lms_makeup_guests()`
+  in lms.php reads `makeup_credits.spent_session_id`): the mark sheet, the v2
+  register and `mam_lms_mark_attendance()`'s roster gate include them, and
+  `mam_student_upcoming_sessions()` lists the class for the child. Nothing else
+  makes them a member of that group.
+- **Session times sent to a portal carry `+01:00`** — `MAM_SESSION_TIME_KEYS` now
+  covers the check-in window's `opens_at` / `ready_by` too ("Check-in opens"
+  read an hour late). A route returning session times wraps its payload in
+  `mam_session_iso_payload()`.
+- **Read aloud and bigger buttons** are Display & access switches in
+  `portal.js` (`data-speak`, `data-big`, the shared `mam-guardian-a11y` key,
+  restored pre-paint in all three pages). Tap words to hear them; hold a button
+  to hear it without pressing it. The browser's own speech: nothing leaves the
+  device. A student under `MAM_SPORTAL_YOUNG_AGE` (9) starts with both on
+  (`mam_sportal_is_young`, `me.young`) unless the device holds a choice;
+  unknown age is NOT young. Big mode ZOOMS `#main` (1.25) because most type
+  here is px literals — a root multiplier grew some lines and not others.
+- **Taught this month** (`mam_iportal_taught()`, instructor Earnings): held
+  sessions the teacher teaches, minutes from clock-in/out else the timetable.
+  It carries NO money; the office still records pay.
+- Not built, owner's call: lesson-log sign-off, a guardian ID check, and
+  replacing the personal streak with days only (the owner kept the streak).
+
 ## The admin console (`admin/console.php`) — the 2026-08 redesign
 
 Thirty-one screens, built 2026-08-20 and **re-navigated 2026-09-17** when the

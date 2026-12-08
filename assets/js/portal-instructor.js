@@ -362,6 +362,7 @@
       : (st === 'late' && r.checked_in_at) ? 'Arrived ' + fmtTime(r.checked_in_at)
       : r.notes ? r.notes
       : r.marked ? 'Marked' : 'Not marked';
+    if (r.guest) note = 'Make-up from another group · ' + note;
     return '<div class="i-roster-row" data-student="' + esc(r.student_id) + '">'
       + '<div class="i-roster-head"><div class="p-row-main">'
       + '<div class="p-name">' + esc(r.name) + '</div>'
@@ -942,6 +943,22 @@
       }
       html += '</div></section>';
 
+      /* What was taught this month, from the timetable — the record the
+         statement above is checked against (instructor-portal.php). */
+      var tg = d.taught;
+      if (tg) {
+        var hrs = Math.floor(tg.minutes / 60), mm = tg.minutes % 60;
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Taught this month</span>'
+          + '<span class="p-caption p-num">' + esc(tg.count + ' ' + plural(tg.count, 'class', 'classes') + ' · ' + hrs + 'h' + (mm ? ' ' + mm + 'm' : '')) + '</span></div>'
+          + '<div class="p-rows">'
+          + (tg.sessions.length ? tg.sessions.map(function (x) {
+              return '<div class="p-row"><span class="p-row-main"><span class="p-title">' + esc(x.title) + '</span>'
+                + '<span class="p-caption">' + esc([x.cohort_title, fmtDate(x.scheduled_at), x.source === 'clock' ? 'from your clock-in' : 'timetabled length'].join(' · ')) + '</span></span>'
+                + '<span class="p-num">' + esc(x.minutes + ' min') + '</span></div>';
+            }).join('') : '<div class="p-row"><span class="p-row-main"><span class="p-caption">No classes held yet this month.</span></span></div>')
+          + '</div><div class="p-card-foot"><p class="p-caption">' + esc(tg.notice) + '</p></div></section>';
+      }
+
       if (items.length) {
         html += '<section class="p-card is-flush"><div class="p-rows">' + items.map(function (v) {
           var ok = String(v.state || v.status || '') === 'valid' || v.valid === true;
@@ -1271,6 +1288,8 @@
         + '<div class="p-stack">';
       if (s.status !== 'scheduled') html += notice(s.status === 'cancelled' ? 'Cancelled' + (s.cancellation_reason ? ': ' + s.cancellation_reason : '.') : 'Held.', s.status === 'cancelled' ? 'warn' : 'good', s.status === 'cancelled' ? 'ban' : 'circle-check');
       if (d.role === 'cover') html += notice('You are covering this session. Its class\'s timetable stays with its teachers.', '', 'user-clock');
+      var guests = d.makeup_guests || [];
+      if (guests.length) html += notice('Make-up ' + (guests.length === 1 ? 'guest' : 'guests') + ' from another group: ' + guests.join(', ') + '.', '', 'user-plus');
 
       if (can.register) {
         html += '<section class="p-card"><div class="p-line"><span class="p-title">Register</span><span class="p-caption p-num">' + esc(rg.marked + ' of ' + rg.total + ' marked') + '</span></div>'
@@ -1309,10 +1328,14 @@
       }
       html += '<form class="p-card" data-form="lesson-record" data-err-host novalidate><h2 class="p-title">Lesson record</h2>'
         + fld('lrTopics', 'Topics covered', '<input id="lrTopics" name="topics" maxlength="2000" value="' + esc(s.topics || '') + '" placeholder="C major scale, inversions">')
-        + fld('lrNotes', 'What was taught and how it went', '<textarea id="lrNotes" name="notes" maxlength="8000">' + esc(s.lesson_notes || '') + '</textarea>')
+        + fld('lrNotes', 'For families: what was taught and how it went', '<textarea id="lrNotes" name="notes" maxlength="8000">' + esc(s.lesson_notes || '') + '</textarea>',
+              'Every family in the class reads this. Leave out anything about one child.')
         + fld('lrOut', 'What the class can now do', '<textarea id="lrOut" name="outcomes" maxlength="2000">' + esc(s.learning_outcomes || '') + '</textarea>')
         + fld('lrPrac', 'Set to practise', '<textarea id="lrPrac" name="practice" maxlength="2000">' + esc(s.practice_set || '') + '</textarea>',
               'Families see this and the topics in their class summary. Due within two hours of the class.')
+        + fld('lrPriv', 'Private note (staff only)', '<textarea id="lrPriv" name="private" maxlength="8000">' + esc(s.private_notes || '') + '</textarea>',
+              'For you and the office. No family or student sees it.')
+        + '<div data-lr-names hidden></div>'
         + errSlot() + '<button type="submit" class="p-action p-outline">Save the record</button></form>';
 
       var rp = d.reports;
@@ -1780,7 +1803,16 @@
     },
     'lesson-record': function (f, btn) {
       write(btn, API.request('instructor/lesson-record', { method: 'POST', body: { session_id: S.sessionView,
-        topics: fval(f, 'topics'), lesson_notes: fval(f, 'notes'), learning_outcomes: fval(f, 'outcomes'), practice_set: fval(f, 'practice') } }), null, 'Lesson record saved.');
+        topics: fval(f, 'topics'), lesson_notes: fval(f, 'notes'), learning_outcomes: fval(f, 'outcomes'), practice_set: fval(f, 'practice'),
+        private_notes: fval(f, 'private') } }), function (r) {
+        /* The server names any child of this class that the family-facing words
+           mention. Saved either way — it is a check, not a refusal. */
+        var box = f.querySelector('[data-lr-names]'), names = (r && r.names) || [];
+        if (!box) return;
+        box.innerHTML = names.length ? notice('Every family in the class reads this note, and it names ' + names.join(', ')
+          + '. If that is about one child, move it to your private note.', 'warn', 'triangle-exclamation') : '';
+        box.hidden = !names.length;
+      }, 'Lesson record saved.');
     },
     'progress': function (f, btn) {
       var answers = {}, missing = null;

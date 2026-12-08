@@ -22,7 +22,7 @@
      complete design system in its own right; main.css and portal.css are the
      warm dark set the student and instructor portals still use, and loading both
      palettes on one page is the theme-on-theme bug this rebuild removes. -->
-<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261202lv">
+<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261208a">
 <script>
 /* Pre-paint, so a guardian who has chosen larger text or dark never sees one
    frame of the other. Attributes on the root; portal-v2.css does the rest. */
@@ -33,6 +33,8 @@
     if (a.text === 'lg' || a.text === 'xl') r.setAttribute('data-text', a.text);
     if (a.ease)    r.setAttribute('data-ease', '1');
     if (a.lowdata) r.setAttribute('data-lowdata', '1');
+    if (a.speak)   r.setAttribute('data-speak', '1');
+    if (a.big)     r.setAttribute('data-big', '1');
     if (a.theme === 'dark' || a.theme === 'light') r.setAttribute('data-theme', a.theme);
     else if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) r.setAttribute('data-theme', 'dark');
   } catch (e) { /* a broken preference must never stop the page rendering */ }
@@ -180,10 +182,10 @@
 </div>
 
 <script src="/assets/js/config.js?v=20261128v"></script>
-<script src="/assets/js/portal.js?v=20261128u"></script>
-<script src="/assets/js/portal-spaces.js?v=20261202a"></script>
+<script src="/assets/js/portal.js?v=20261208a"></script>
+<script src="/assets/js/portal-spaces.js?v=20261208b"></script>
 <script src="/assets/js/portal-growth.js?v=20261202c"></script>
-<script src="/assets/js/portal-guardian.js?v=20261203a"></script>
+<script src="/assets/js/portal-guardian.js?v=20261208a"></script>
 <script src="/assets/js/calendar-subscribe.js?v=20261123a"></script>
 </body>
 </html>

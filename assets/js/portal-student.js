@@ -3005,6 +3005,7 @@
 
   function applyIdentity(d) {
     var me = d.me || {};
+    if (me.young && P.youngDefaults) P.youngDefaults();
     P.identity(me.name || 'Student', 'Student');
     $('#railName').textContent = me.name || 'Student';
     $('#railInitials').textContent = initials(me.name);

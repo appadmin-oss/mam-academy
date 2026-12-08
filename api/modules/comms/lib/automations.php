@@ -95,6 +95,17 @@ function mam_automations_registry(): array {
             'default' => true,
             'live'    => true,
         ],
+        /* Off by default: the academy turns it on once the wording has been
+           read. One email a week per guardian, never in quiet hours, built
+           only from what that guardian's scope already shows them. */
+        'family_weekly_summary' => [
+            'group' => 'Academic',
+            'trigger' => 'Sunday from 18:00, Lagos time',
+            'action'  => 'Email each guardian one summary of the week ahead for every child they follow',
+            'icon'    => 'envelope-open-text',
+            'default' => false,
+            'live'    => true,
+        ],
         'payment_retry' => [
             'group' => 'Admissions & payments',
             'trigger' => 'A payment fails',

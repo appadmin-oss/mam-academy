@@ -324,6 +324,12 @@ function mam_iportal_register(int $instructorId, int $sessionId): array {
            LEFT JOIN session_attendance sa ON sa.session_id = ? AND sa.student_id = u.id
           WHERE ce.cohort_id = ? AND ce.status IN ('active','completed')
           ORDER BY u.name", [$sessionId, (int) $session['cohort_id']]);
+    // Make-up guests from another group: on THIS register only, said so on the row.
+    foreach (mam_lms_makeup_guests($sessionId) as $g) {
+        $a = mam_db_row('SELECT status, minutes_late, notes, checked_in_at FROM session_attendance WHERE session_id = ? AND student_id = ?',
+            [$sessionId, (int) $g['student_id']]) ?: ['status' => null, 'minutes_late' => null, 'notes' => null, 'checked_in_at' => null];
+        $rows[] = ['student_id' => (int) $g['student_id'], 'name' => $g['student_name'], 'guest' => true] + $a;
+    }
 
     $marked = 0;
     foreach ($rows as &$r) {
@@ -524,7 +530,48 @@ function mam_iportal_earnings(int $instructorId): array {
         ],
         'clearance'     => mam_iportal_try(fn() => mam_vetting_for($instructorId), []),
         'statement_notice' => 'A statement recorded by the academy. Read-only — no top-up or withdrawal here.',
+        'taught'        => mam_iportal_try(fn() => mam_iportal_taught($instructorId), null),
     ];
+}
+
+/**
+ * What this teacher taught this month, read from the timetable and the clock —
+ * research (Teachworks): "teachers check, not enter". The office still records
+ * pay (wallet.php); this is the record both sides check it against, so it
+ * carries no money: a rate is the academy's decision, not a figure to invent.
+ *
+ * A session counts once it is HELD and in a class this teacher teaches (or the
+ * one session they covered). Minutes are the clock's when they clocked in AND
+ * out, else the timetabled length, and the row says which.
+ */
+function mam_iportal_taught(int $instructorId, ?string $month = null): array {
+    $month = $month && preg_match('/^\d{4}-\d{2}$/', $month) ? $month : substr(mam_session_today(), 0, 7);
+    $from = $month . '-01 00:00:00';
+    $to   = (new DateTimeImmutable($month . '-01'))->modify('+1 month')->format('Y-m-d') . ' 00:00:00';
+    [$where, $args] = mam_teaching_session_sql('cs', $instructorId);
+    $rows = mam_db_all(
+        "SELECT cs.id, cs.title, cs.scheduled_at, cs.duration_min, co.title AS cohort_title,
+                ic.clock_in_at, ic.clock_out_at
+           FROM class_sessions cs
+           JOIN cohorts co ON co.id = cs.cohort_id
+      LEFT JOIN instructor_clockins ic ON ic.session_id = cs.id AND ic.instructor_id = ?
+          WHERE cs.status = 'held' AND cs.scheduled_at >= ? AND cs.scheduled_at < ? AND $where
+          ORDER BY cs.scheduled_at",
+        array_merge([$instructorId, $from, $to], $args));
+    $out = []; $mins = 0; $clocked = 0;
+    foreach ($rows as $r) {
+        $m = (int) ($r['duration_min'] ?: 60); $src = 'timetable';
+        if ($r['clock_in_at'] && $r['clock_out_at']) {
+            $d = (int) round((strtotime((string) $r['clock_out_at']) - strtotime((string) $r['clock_in_at'])) / 60);
+            if ($d > 0) { $m = $d; $src = 'clock'; $clocked++; }
+        }
+        $mins += $m;
+        $out[] = ['session_id' => (int) $r['id'], 'title' => (string) ($r['title'] ?: $r['cohort_title']),
+                  'cohort_title' => (string) $r['cohort_title'], 'scheduled_at' => (string) $r['scheduled_at'],
+                  'minutes' => $m, 'source' => $src];
+    }
+    return ['month' => $month, 'sessions' => $out, 'count' => count($out), 'minutes' => $mins, 'clocked' => $clocked,
+            'notice' => 'Read from the timetable and your clock-ins. The office records pay against it; tell them if a class is missing.'];
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -916,10 +963,13 @@ function mam_iportal_session(int $me, int $sessionId): array {
             'duration_min' => (int) ($s['duration_min'] ?? 60), 'room' => $s['room'] ?? null, 'kind' => $s['kind'] ?? 'class',
             'status' => (string) $s['status'], 'mode' => $mode, 'mode_label' => mam_iportal_mode_label($mode),
             'meeting_link' => mam_sportal_safe_link($s['meeting_link'] ?? null),
-            'topics' => $s['topics'] ?? '', 'lesson_notes' => $s['lesson_notes'] ?? '', 'practice_set' => $s['practice_set'] ?? '', 'learning_outcomes' => $s['learning_outcomes'] ?? '',
+            'topics' => $s['topics'] ?? '', 'lesson_notes' => $s['lesson_notes'] ?? '', 'private_notes' => $s['private_notes'] ?? '', 'practice_set' => $s['practice_set'] ?? '', 'learning_outcomes' => $s['learning_outcomes'] ?? '',
             'cancellation_reason' => $s['cancellation_reason'] ?? null,
         ],
-        'register' => ['marked' => $marked, 'total' => $roster],
+        'register' => ['marked' => $marked, 'total' => $roster + count(mam_lms_makeup_guests($sessionId))],
+        // Families who booked a make-up into this class (guardian-comms.php).
+        'makeup_guests' => array_map(static fn($g) => (string) $g['name'],
+            mam_iportal_try(fn() => function_exists('mam_makeup_guests') ? mam_makeup_guests($sessionId) : [], [])),
         'clock'    => $clock ?: null,
         'reports'  => $reports,
         'can' => [

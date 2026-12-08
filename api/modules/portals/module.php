@@ -17,5 +17,6 @@ return [
     'libs'    => [
         'instructor-portal',
         'student-portal',
+        'family-summary',
     ],
 ];

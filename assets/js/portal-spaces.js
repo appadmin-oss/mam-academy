@@ -396,7 +396,7 @@
   function drawComment(c, p, role) {
     var isStaff = staff(role), canTalk = role !== 'guardian' && p.status === 'visible';
     return '<div class="sp-comment' + (c.parent_id ? ' sp-reply' : '') + (c.status !== 'visible' ? ' is-held' : '') + '" data-comment="' + c.id + '">'
-      + '<span class="p-title">' + esc(c.author) + (c.author_is_staff ? ' <span class="p-chip">Staff</span>' : '') + '</span> '
+      + '<span class="p-title">' + esc(c.author) + (c.author_is_staff ? ' <span class="p-chip">Staff</span>' : c.author_is_family ? ' <span class="p-chip">Family</span>' : '') + '</span> '
       + (c.at_sec !== null && c.at_sec !== undefined ? '<button type="button" class="p-link" data-sp="seek" data-at="' + c.at_sec + '">at ' + clock(c.at_sec) + '</button> ' : '')
       + '<span class="p-body sp-cbody">' + esc(c.body) + '</span>'
       + (c.edited_at ? ' <span class="p-caption">(edited)</span>' : '')
@@ -431,6 +431,8 @@
     if (files.length) { html += '<div class="sp-attach' + (files.length > 1 ? ' is-many' : '') + '">'; files.forEach(function (m) { html += drawMedia(m, p.id); }); html += '</div>'; }
     if (p.score !== null && p.score !== undefined) {
       html += '<div class="p-notice is-good sp-mark"><span><strong>' + p.score + ' / ' + p.max_score + '</strong>' + (p.feedback ? ' — ' + esc(p.feedback) : '') + '</span></div>';
+      // The teacher's spoken reply travels with the written one, to the same people.
+      if (p.feedback_voice) html += '<p class="p-caption">' + (staff(role) ? 'Spoken reply' : 'Your teacher\'s spoken reply') + '</p>' + drawMedia(p.feedback_voice, p.id);
     } else if (p.reviewed) {
       html += '<p class="p-caption">Reviewed by the teacher.</p>';
     }
@@ -450,6 +452,14 @@
       html += drawComment(c, p, role);
       cs.filter(function (r) { return r.parent_id === c.id; }).forEach(function (r) { html += drawComment(r, p, role); });
     });
+    /* A family writes on their own child's handed-in work. It always goes to
+       the teacher first (spaces.php, mam_space_family_comment). */
+    if (role === 'guardian' && p.kind === 'submission' && p.status !== 'removed') {
+      html += '<form class="sp-commentform" data-sp-form="family-comment"><label class="p-sr" for="fc' + p.id + '">A note for the teacher</label>'
+        + '<input id="fc' + p.id + '" name="body" maxlength="800" placeholder="A note for the teacher about this piece" autocomplete="off">'
+        + '<button class="p-ghost" type="submit">Send</button></form>'
+        + '<p class="p-caption">The teacher reads it before anyone else does.</p>';
+    }
     if (p.status === 'visible' && role !== 'guardian') {
       html += '<form class="sp-commentform" data-sp-form="comment"><label class="p-sr" for="c' + p.id + '">Comment</label>'
         + '<input id="c' + p.id + '" name="body" maxlength="800" placeholder="Say something kind and useful" data-mention autocomplete="off">'
@@ -466,6 +476,8 @@
         + '<form class="p-form" data-sp-form="review"><div class="p-grid2"><label class="p-field"><span class="p-label">Mark out of ' + (p.max_score || 10) + '</span>'
         + '<input name="score" type="number" min="0" max="' + (p.max_score || 10) + '" required value="' + (p.score != null ? p.score : '') + '"></label></div>'
         + '<label class="p-field"><span class="p-label">What to keep and what to work on</span><textarea name="feedback" rows="3" required>' + esc(p.feedback || '') + '</textarea></label>'
+        + '<label class="p-field"><span class="p-label">Say it instead (optional)</span><input name="voice" type="file" accept="audio/*" capture></label>'
+        + '<p class="p-caption">A short recording goes with your words, to the same people. Written words are still needed.</p>'
         + '<p class="p-caption">Only the student, their family and teachers see the mark. The class sees that it was reviewed. To comment on one moment, pause the video there and tick "At this moment" below.</p>'
         + '<button class="p-primary" type="submit">Save the mark</button></form></details>';
     }
@@ -839,7 +851,18 @@
         showSpace(st, st.space);
       });
     }
-    if (kind === 'review') return act(st, btn, { action: 'review', post_id: postIdOf(form), score: +val('score'), feedback: val('feedback') }, 'Marked. The student has been told.');
+    if (kind === 'review') {
+      var body = { action: 'review', post_id: postIdOf(form), score: +val('score'), feedback: val('feedback') };
+      var vf = form.elements.voice && form.elements.voice.files && form.elements.voice.files[0];
+      if (!vf || !window.MAM_MEDIA) return act(st, btn, body, 'Marked. The student has been told.');
+      busy(btn, true, 'Sending the recording…');
+      return MAM_MEDIA.upload(vf, { purpose: 'community' }).then(function (m) {
+        busy(btn, false);
+        body.voice_media_id = m.id;
+        return act(st, btn, body, 'Marked, with your spoken reply. The student has been told.');
+      }, function (e) { busy(btn, false); st.toast((e && e.message) || 'The recording did not send. Nothing was saved.', 'bad'); });
+    }
+    if (kind === 'family-comment') return act(st, btn, { action: 'family_comment', post_id: postIdOf(form), body: val('body') });
     if (kind === 'edit') return act(st, btn, { action: 'edit', post_id: postIdOf(form), body: val('body') });
     if (kind === 'c-edit') return act(st, btn, { action: 'comment_edit', comment_id: +form.dataset.id, body: val('body') });
     if (kind === 'comment') {

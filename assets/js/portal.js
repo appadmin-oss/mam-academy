@@ -222,6 +222,8 @@
       text: r.getAttribute('data-text') || 'md',
       ease: r.getAttribute('data-ease') === '1',
       lowdata: r.getAttribute('data-lowdata') === '1',
+      speak: r.getAttribute('data-speak') === '1',
+      big: r.getAttribute('data-big') === '1',
       theme: r.getAttribute('data-theme') || 'system'
     };
 
@@ -248,8 +250,71 @@
       + '" data-toggle="lowdata"><span>Use less data</span><span class="p-track" aria-hidden="true"></span></button>'
       + '<p class="p-caption">Skips the web fonts and the photographs. On a metered connection the fonts '
       + 'are the largest thing this page downloads.</p>'
+      + (speechOk() ? '<button type="button" class="p-switch" role="switch" aria-checked="' + (cur.speak ? 'true' : 'false')
+      + '" data-toggle="speak"><span>Read aloud when I tap</span><span class="p-track" aria-hidden="true"></span></button>'
+      + '<p class="p-caption">Tap any words to hear them. Press and hold a button to hear what it does.</p>' : '')
+      + '<button type="button" class="p-switch" role="switch" aria-checked="' + (cur.big ? 'true' : 'false')
+      + '" data-toggle="big"><span>Bigger buttons</span><span class="p-track" aria-hidden="true"></span></button>'
+      + '<p class="p-caption">Larger words and buttons that are easier for small hands to press.</p>'
       + '</section></div>';
   }
+  /* ── Read aloud (research: Khan Academy Kids reads every line on tap) ──────
+     Children of 5–8 are still learning to read, so on a portal with
+     data-speak="1" a tap on words speaks them, and pressing and holding a
+     button speaks its name WITHOUT pressing it. The browser's own speech is
+     used: nothing is sent anywhere, and a device without it simply has no
+     switch. Off unless chosen, or set for a young student by the portal. */
+  function speechOk() { return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function'; }
+  function speak(text) {
+    if (!speechOk()) return;
+    text = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text.slice(0, 600));
+      var vs = speechSynthesis.getVoices() || [];
+      var v = vs.filter(function (x) { return /^en-NG/i.test(x.lang); })[0] || vs.filter(function (x) { return /^en-GB/i.test(x.lang); })[0]
+        || vs.filter(function (x) { return /^en/i.test(x.lang); })[0];
+      if (v) u.voice = v;
+      u.lang = v ? v.lang : 'en-GB';
+      u.rate = 0.92;
+      speechSynthesis.speak(u);
+    } catch (e) { /* speech is a help, never a requirement */ }
+  }
+  var SPEAK_ACTIVE = 'button, a, input, select, textarea, label, [role="button"], [role="switch"], [contenteditable]';
+  var SPEAK_TEXT = 'h1, h2, h3, p, li, .p-title, .p-name, .p-caption, .p-meta, .p-body, .p-label, .p-chip, td, th, dt, dd';
+  function speakOn() { return document.documentElement.getAttribute('data-speak') === '1'; }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', function (e) {
+      if (!speakOn() || !e.target.closest) return;
+      if (e.target.closest(SPEAK_ACTIVE)) return;          // a control does its job; hold it to hear it
+      var el = e.target.closest(SPEAK_TEXT);
+      if (el) speak(el.innerText || el.textContent);
+    });
+    var holdTimer = null, held = null;
+    document.addEventListener('pointerdown', function (e) {
+      if (!speakOn() || !e.target.closest) return;
+      var c = e.target.closest('button, a, [role="button"], [role="switch"]');
+      if (!c) return;
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(function () {
+        held = c;
+        speak(c.getAttribute('aria-label') || c.innerText || c.textContent);
+      }, 550);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+      document.addEventListener(ev, function () { clearTimeout(holdTimer); }, true);
+    });
+    // A press long enough to be read out is a question, not a press: the click it ends in does nothing.
+    document.addEventListener('click', function (e) {
+      if (held && e.target.closest && e.target.closest('button, a, [role="button"], [role="switch"]') === held) {
+        e.preventDefault(); e.stopImmediatePropagation();
+      }
+      held = null;
+    }, true);
+    document.addEventListener('contextmenu', function (e) { if (speakOn() && held) e.preventDefault(); });
+  }
+
   /* Handles a click on one of the controls above; true when it did. */
   function a11yHandle(t) {
     if (!(t && t.hasAttribute && (t.hasAttribute('data-text-size') || t.hasAttribute('data-theme-set') || t.hasAttribute('data-toggle')))) return false;
@@ -269,16 +334,27 @@
     }
     if (t.hasAttribute('data-toggle')) {
       var tk = t.getAttribute('data-toggle');
-      prefs[tk] = !prefs[tk];
-      var attr = tk === 'ease' ? 'data-ease' : 'data-lowdata';
+      var cur = root.getAttribute('data-' + (tk === 'lowdata' ? 'lowdata' : tk)) === '1';
+      prefs[tk] = !cur;
+      var attr = { ease: 'data-ease', lowdata: 'data-lowdata', speak: 'data-speak', big: 'data-big' }[tk] || 'data-lowdata';
       if (prefs[tk]) root.setAttribute(attr, '1'); else root.removeAttribute(attr);
+      if (tk === 'speak' && prefs[tk]) speak('Read aloud is on. Tap any words to hear them.');
     }
     try { localStorage.setItem(A11Y_KEY, JSON.stringify(prefs)); } catch (er) {}
     return true;
   }
 
   window.MAM_PORTAL = {
-    a11yHtml: a11yHtml, a11yHandle: a11yHandle,
+    a11yHtml: a11yHtml, a11yHandle: a11yHandle, speak: speak,
+    /* A portal that knows its student is young turns read-aloud and bigger
+       buttons on — unless this device already holds a choice either way. */
+    youngDefaults: function () {
+      var prefs = {};
+      try { prefs = JSON.parse(localStorage.getItem(A11Y_KEY) || '{}'); } catch (er) { prefs = {}; }
+      var r = document.documentElement;
+      if (!('speak' in prefs) && speechOk()) r.setAttribute('data-speak', '1');
+      if (!('big' in prefs)) r.setAttribute('data-big', '1');
+    },
     identity: identity, topTitle: topTitle,
     fmtDate: fmtDate, fmtDateTime: fmtDateTime, fmtMoney: fmtMoney, fmtUsd: fmtUsd, today: today,
     timeLagos: timeLagos, dateLagos: dateLagos, dateTimeLagos: dateTimeLagos, dayKeyLagos: dayKeyLagos, termName: termName,

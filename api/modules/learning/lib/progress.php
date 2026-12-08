@@ -398,7 +398,7 @@ function mam_progress_report_data(int $studentId): array {
  * Save lesson notes for a class session. Instructor-only — cohort membership
  * enforced by the caller.
  */
-function mam_lesson_record_save(int $sessionId, string $lessonNotes, string $topics, string $learningOutcomes, ?string $practiceSet = null): void {
+function mam_lesson_record_save(int $sessionId, string $lessonNotes, string $topics, string $learningOutcomes, ?string $practiceSet = null, ?string $privateNotes = null): array {
     $row = [
         'lesson_notes'      => mb_substr(trim($lessonNotes), 0, 8000) ?: null,
         'topics'            => mb_substr(trim($topics), 0, 2000) ?: null,
@@ -407,5 +407,35 @@ function mam_lesson_record_save(int $sessionId, string $lessonNotes, string $top
     // v122: what the class was set to practise — the post-class note's second half,
     // and what a family's class summary shows (live-record.php). Null leaves it as it was.
     if ($practiceSet !== null) $row['practice_set'] = mb_substr(trim($practiceSet), 0, 2000) ?: null;
+    // v127: the teacher's own note. Staff only — no family or student reader
+    // selects this column. Null leaves it as it was.
+    if ($privateNotes !== null) $row['private_notes'] = mb_substr(trim($privateNotes), 0, 8000) ?: null;
     mam_db_update('class_sessions', $row, ['id' => $sessionId]);
+    return ['names' => mam_lesson_note_names($sessionId, implode("\n", [$lessonNotes, $topics, $learningOutcomes, (string) $practiceSet]))];
+}
+
+/**
+ * The children in this class whose names appear in what every family reads.
+ * One lesson record goes to the whole class's families, so "Tobi struggled
+ * with the bow" tells every other parent about Tobi. A WARNING, not a refusal:
+ * plenty of names are also words ("Grace notes"), and a teacher reads the list.
+ */
+function mam_lesson_note_names(int $sessionId, string $text): array {
+    if (trim($text) === '') return [];
+    try {
+        $names = mam_db_all(
+            "SELECT DISTINCT u.name FROM class_sessions cs
+               JOIN course_enrollments ce ON ce.cohort_id = cs.cohort_id AND ce.status IN ('active','completed')
+               JOIN users u ON u.id = ce.student_id
+              WHERE cs.id = ?",
+            [$sessionId]
+        );
+    } catch (\Throwable $e) { return []; }
+    $hit = [];
+    foreach ($names as $n) {
+        $first = trim(explode(' ', (string) $n['name'])[0]);
+        if (mb_strlen($first) < 2) continue;
+        if (preg_match('/(?<![\p{L}])' . preg_quote($first, '/') . '(?![\p{L}])/u', $text)) $hit[] = $first;
+    }
+    return array_values(array_unique($hit));
 }

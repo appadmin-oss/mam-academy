@@ -203,6 +203,31 @@ function mam_sportal_working_on(int $studentId): array {
     return ['pieces' => $pieces, 'goals' => $goals];
 }
 
+/** Below this age a child is still learning to read (research: ages 5–8 think in symbols). */
+const MAM_SPORTAL_YOUNG_AGE = 9;
+
+/**
+ * Is this student a young child? From the birth date on the identity record
+ * (people.dob), else the applicant's (customers.dob). Unknown is NOT young:
+ * the defaults are a help, and an older student who meets them unasked would
+ * read the portal as talking down to them — they can switch them on themselves.
+ */
+function mam_sportal_is_young(int $studentId): bool {
+    $dob = null;
+    try {
+        $r = mam_db_row("SELECT p.dob FROM accounts a JOIN people p ON p.id = a.person_id WHERE a.user_id = ? AND p.dob IS NOT NULL", [$studentId]);
+        $dob = $r['dob'] ?? null;
+    } catch (Throwable $e) {}
+    if (!$dob) {
+        try {
+            $r = mam_db_row("SELECT c.dob FROM users u JOIN customers c ON c.id = u.customer_id WHERE u.id = ?", [$studentId]);
+            $dob = $r['dob'] ?? null;
+        } catch (Throwable $e) {}
+    }
+    $age = $dob ? mam_age_from_dob((string) $dob) : null;
+    return $age !== null && $age < MAM_SPORTAL_YOUNG_AGE;
+}
+
 function mam_sportal_home(int $studentId): array {
     $u = mam_db_row('SELECT name, avatar_url FROM users WHERE id = ?', [$studentId]) ?: [];
 
@@ -227,6 +252,9 @@ function mam_sportal_home(int $studentId): array {
             'name'     => (string) ($u['name'] ?? 'Student'),
             'first'    => trim(explode(' ', (string) ($u['name'] ?? ''))[0] ?? ''),
             'avatar'   => $u['avatar_url'] ?: null,
+            // Under MAM_SPORTAL_YOUNG_AGE: the portal starts with read-aloud and
+            // bigger buttons on (portal.js youngDefaults; the device's own choice wins).
+            'young'    => mam_sportal_is_young($studentId),
         ],
         'next'      => $next,
         'next_step' => mam_sportal_next_step($studentId, $next),

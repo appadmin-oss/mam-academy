@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 126;
+const MAM_SCHEMA_TARGET = 127;
 
 /**
  * Open (and cache) the PDO connection.
@@ -5155,6 +5155,28 @@ function mam_db_migrate(PDO $db): void {
               updated_at TEXT,
               UNIQUE (recital_id, user_id)
             );
+        ",
+        /* v127 — the research batch (docs/design/2026-12-prototype/README.md).
+           • notifications.deliver_after: a notice to a student or instructor
+             written in quiet hours (21:00–07:00 Lagos) waits until 07:00.
+           • class_sessions.private_notes: the teacher's own note on a lesson.
+             lesson_notes is what families read; this never leaves staff.
+           • space_posts.feedback_media_id: a teacher's spoken reply to marked work.
+           • consent_events: one row per consent changed, so a family can see
+             what they agreed to and when, and withdraw it (NDPA s.26, s.31). */
+        127 => "
+            ALTER TABLE notifications ADD COLUMN deliver_after TEXT;
+            ALTER TABLE class_sessions ADD COLUMN private_notes TEXT;
+            ALTER TABLE space_posts ADD COLUMN feedback_media_id INTEGER REFERENCES media_objects(id) ON DELETE SET NULL;
+            CREATE TABLE IF NOT EXISTS consent_events (
+              id          INTEGER PRIMARY KEY AUTOINCREMENT,
+              student_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              purpose     TEXT NOT NULL CHECK (purpose IN ('media','photo','data')),
+              granted     INTEGER NOT NULL CHECK (granted IN (0,1)),
+              by_user_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_consent_events ON consent_events(student_id, id);
         ",
     ];
 

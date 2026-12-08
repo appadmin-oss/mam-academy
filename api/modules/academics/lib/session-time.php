@@ -81,7 +81,9 @@ function mam_session_iso(?string $wall): ?string {
 }
 
 /** The session-time keys a portal payload carries. Everything else stays UTC. */
-const MAM_SESSION_TIME_KEYS = ['scheduled_at', 'session_at'];
+// opens_at / ready_by are the check-in window's (mam_checkin_window), stored in
+// the same wall-clock form: without the offset "Check-in opens" read an hour late.
+const MAM_SESSION_TIME_KEYS = ['scheduled_at', 'session_at', 'opens_at', 'ready_by'];
 
 /** Walk a portal payload and give every session time its +01:00 offset (UX quick win 9). */
 function mam_session_iso_payload(array $p): array {
