@@ -530,7 +530,48 @@ function mam_iportal_earnings(int $instructorId): array {
         ],
         'clearance'     => mam_iportal_try(fn() => mam_vetting_for($instructorId), []),
         'statement_notice' => 'A statement recorded by the academy. Read-only — no top-up or withdrawal here.',
+        'taught'        => mam_iportal_try(fn() => mam_iportal_taught($instructorId), null),
     ];
+}
+
+/**
+ * What this teacher taught this month, read from the timetable and the clock —
+ * research (Teachworks): "teachers check, not enter". The office still records
+ * pay (wallet.php); this is the record both sides check it against, so it
+ * carries no money: a rate is the academy's decision, not a figure to invent.
+ *
+ * A session counts once it is HELD and in a class this teacher teaches (or the
+ * one session they covered). Minutes are the clock's when they clocked in AND
+ * out, else the timetabled length, and the row says which.
+ */
+function mam_iportal_taught(int $instructorId, ?string $month = null): array {
+    $month = $month && preg_match('/^\d{4}-\d{2}$/', $month) ? $month : substr(mam_session_today(), 0, 7);
+    $from = $month . '-01 00:00:00';
+    $to   = (new DateTimeImmutable($month . '-01'))->modify('+1 month')->format('Y-m-d') . ' 00:00:00';
+    [$where, $args] = mam_teaching_session_sql('cs', $instructorId);
+    $rows = mam_db_all(
+        "SELECT cs.id, cs.title, cs.scheduled_at, cs.duration_min, co.title AS cohort_title,
+                ic.clock_in_at, ic.clock_out_at
+           FROM class_sessions cs
+           JOIN cohorts co ON co.id = cs.cohort_id
+      LEFT JOIN instructor_clockins ic ON ic.session_id = cs.id AND ic.instructor_id = ?
+          WHERE cs.status = 'held' AND cs.scheduled_at >= ? AND cs.scheduled_at < ? AND $where
+          ORDER BY cs.scheduled_at",
+        array_merge([$instructorId, $from, $to], $args));
+    $out = []; $mins = 0; $clocked = 0;
+    foreach ($rows as $r) {
+        $m = (int) ($r['duration_min'] ?: 60); $src = 'timetable';
+        if ($r['clock_in_at'] && $r['clock_out_at']) {
+            $d = (int) round((strtotime((string) $r['clock_out_at']) - strtotime((string) $r['clock_in_at'])) / 60);
+            if ($d > 0) { $m = $d; $src = 'clock'; $clocked++; }
+        }
+        $mins += $m;
+        $out[] = ['session_id' => (int) $r['id'], 'title' => (string) ($r['title'] ?: $r['cohort_title']),
+                  'cohort_title' => (string) $r['cohort_title'], 'scheduled_at' => (string) $r['scheduled_at'],
+                  'minutes' => $m, 'source' => $src];
+    }
+    return ['month' => $month, 'sessions' => $out, 'count' => count($out), 'minutes' => $mins, 'clocked' => $clocked,
+            'notice' => 'Read from the timetable and your clock-ins. The office records pay against it; tell them if a class is missing.'];
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────

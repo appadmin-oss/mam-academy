@@ -2704,8 +2704,28 @@ From `docs/design/2026-12-prototype/README.md`. The rules easy to "simplify":
   `family_weekly_summary`, ships OFF): Sunday from 18:00 Lagos, never in quiet
   hours, once per guardian per ISO week (events), built only from the
   guardian's scope, practice as DAYS only.
-- Not built: the children's portal's tap-to-hear and large targets — the real
-  app has no children's portal yet (it is a prototype design).
+- **Make-up guests are on that ONE session's register** (`mam_lms_makeup_guests()`
+  in lms.php reads `makeup_credits.spent_session_id`): the mark sheet, the v2
+  register and `mam_lms_mark_attendance()`'s roster gate include them, and
+  `mam_student_upcoming_sessions()` lists the class for the child. Nothing else
+  makes them a member of that group.
+- **Session times sent to a portal carry `+01:00`** — `MAM_SESSION_TIME_KEYS` now
+  covers the check-in window's `opens_at` / `ready_by` too ("Check-in opens"
+  read an hour late). A route returning session times wraps its payload in
+  `mam_session_iso_payload()`.
+- **Read aloud and bigger buttons** are Display & access switches in
+  `portal.js` (`data-speak`, `data-big`, the shared `mam-guardian-a11y` key,
+  restored pre-paint in all three pages). Tap words to hear them; hold a button
+  to hear it without pressing it. The browser's own speech: nothing leaves the
+  device. A student under `MAM_SPORTAL_YOUNG_AGE` (9) starts with both on
+  (`mam_sportal_is_young`, `me.young`) unless the device holds a choice;
+  unknown age is NOT young. Big mode ZOOMS `#main` (1.25) because most type
+  here is px literals — a root multiplier grew some lines and not others.
+- **Taught this month** (`mam_iportal_taught()`, instructor Earnings): held
+  sessions the teacher teaches, minutes from clock-in/out else the timetable.
+  It carries NO money; the office still records pay.
+- Not built, owner's call: lesson-log sign-off, a guardian ID check, and
+  replacing the personal streak with days only (the owner kept the streak).
 
 ## The admin console (`admin/console.php`) — the 2026-08 redesign
 

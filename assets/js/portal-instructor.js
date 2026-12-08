@@ -943,6 +943,22 @@
       }
       html += '</div></section>';
 
+      /* What was taught this month, from the timetable — the record the
+         statement above is checked against (instructor-portal.php). */
+      var tg = d.taught;
+      if (tg) {
+        var hrs = Math.floor(tg.minutes / 60), mm = tg.minutes % 60;
+        html += '<section class="p-card is-flush"><div class="p-card-head"><span class="p-label">Taught this month</span>'
+          + '<span class="p-caption p-num">' + esc(tg.count + ' ' + plural(tg.count, 'class', 'classes') + ' · ' + hrs + 'h' + (mm ? ' ' + mm + 'm' : '')) + '</span></div>'
+          + '<div class="p-rows">'
+          + (tg.sessions.length ? tg.sessions.map(function (x) {
+              return '<div class="p-row"><span class="p-row-main"><span class="p-title">' + esc(x.title) + '</span>'
+                + '<span class="p-caption">' + esc([x.cohort_title, fmtDate(x.scheduled_at), x.source === 'clock' ? 'from your clock-in' : 'timetabled length'].join(' · ')) + '</span></span>'
+                + '<span class="p-num">' + esc(x.minutes + ' min') + '</span></div>';
+            }).join('') : '<div class="p-row"><span class="p-row-main"><span class="p-caption">No classes held yet this month.</span></span></div>')
+          + '</div><div class="p-card-foot"><p class="p-caption">' + esc(tg.notice) + '</p></div></section>';
+      }
+
       if (items.length) {
         html += '<section class="p-card is-flush"><div class="p-rows">' + items.map(function (v) {
           var ok = String(v.state || v.status || '') === 'valid' || v.valid === true;

@@ -195,3 +195,32 @@ mam_space_moderate($RF_user($RF_ins), 'comment', $RF_fc['id'], 'approve');
 t_eq(mam_db_row('SELECT status FROM space_comments WHERE id = ?', [$RF_fc['id']])['status'], 'visible', 'the teacher lets the note through');
 $RF_ed = mam_space_comment_edit($RF_fc['id'], $RF_user($RF_par), 'She practised every evening, and twice on Sunday.');
 t_eq($RF_ed['status'], 'held', 'a family\'s edited note is held again until the teacher reads the new words');
+
+t_group('children: read-aloud and bigger buttons');
+
+$RF_js = (string) file_get_contents(dirname(__DIR__, 2) . '/assets/js/portal.js');
+t_ok(str_contains($RF_js, 'data-toggle="speak"') && str_contains($RF_js, 'data-toggle="big"'), 'Display & access offers read-aloud and bigger buttons, in all three portals');
+t_ok(str_contains($RF_js, 'stopImmediatePropagation'), 'holding a button to hear it does not also press it');
+t_ok(!preg_match('/fetch\(|XMLHttpRequest/', substr($RF_js, (int) strpos($RF_js, 'function speak('), 1500)), 'speech is the browser\'s own: nothing is sent anywhere');
+foreach (['student', 'parent', 'instructor'] as $RF_p) {
+    $RF_h = (string) file_get_contents(dirname(__DIR__, 2) . "/portal/$RF_p/index.html");
+    t_ok(str_contains($RF_h, "setAttribute('data-speak'") && str_contains($RF_h, "setAttribute('data-big'"), "the $RF_p portal restores both before the first paint");
+}
+$RF_kid = $RF_u('kid', 'student');
+$RF_cust = (int) mam_db_insert('customers', ['email' => "rf.kidc.$RF_now@test.local", 'first_name' => 'Kid', 'last_name' => 'R',
+    'dob' => (new DateTimeImmutable('today'))->modify('-7 years')->format('Y-m-d')]);
+mam_db_update('users', ['customer_id' => $RF_cust], ['id' => $RF_kid]);
+t_ok(mam_sportal_is_young($RF_kid), 'a seven-year-old starts with them on');
+t_ok(!mam_sportal_is_young($RF_stu), 'a student of unknown age does not — the defaults must not talk down to an older child');
+t_eq(mam_sportal_home($RF_kid)['me']['young'], true, 'the home payload tells the portal');
+
+t_group('instructors: what they taught, read from the timetable');
+
+mam_db_insert('instructor_clockins', ['session_id' => $RF_sess, 'instructor_id' => $RF_ins,
+    'clock_in_at' => gmdate('Y-m-d H:i:s', time() - 86400 - 3000), 'clock_out_at' => gmdate('Y-m-d H:i:s', time() - 86400)]);
+$RF_t = mam_iportal_taught($RF_ins, substr(mam_session_wall(time() - 86400), 0, 7));
+$RF_row = array_values(array_filter($RF_t['sessions'], fn($x) => $x['session_id'] === $RF_sess))[0] ?? null;
+t_ok($RF_row !== null, 'a held class the teacher teaches is listed');
+t_eq([$RF_row['minutes'] ?? null, $RF_row['source'] ?? null], [50, 'clock'], 'its minutes are the clock\'s when they clocked in and out');
+t_ok(!array_filter(array_keys($RF_t), fn($k) => preg_match('/cents|amount|pay|rate/', $k)), 'it carries no money — a rate is the academy\'s decision');
+t_ok(!in_array($RF_ok, array_column($RF_t['sessions'], 'session_id'), true), 'a class not yet held does not count');

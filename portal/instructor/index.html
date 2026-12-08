@@ -15,7 +15,7 @@
      [data-portal="v2"] and is a complete design system; main.css and portal.css
      are the warm dark set, and loading both palettes on one page is the
      theme-on-theme bug this rebuild removes. -->
-<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261202lv">
+<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261208a">
 <script>
 /* Pre-paint, so an instructor who has chosen larger text or dark never sees one
    frame of the other. Attributes on the root; portal-v2.css does the rest.
@@ -28,6 +28,8 @@
     if (a.text === 'lg' || a.text === 'xl') r.setAttribute('data-text', a.text);
     if (a.ease)    r.setAttribute('data-ease', '1');
     if (a.lowdata) r.setAttribute('data-lowdata', '1');
+    if (a.speak)   r.setAttribute('data-speak', '1');
+    if (a.big)     r.setAttribute('data-big', '1');
     if (a.theme === 'dark' || a.theme === 'light') r.setAttribute('data-theme', a.theme);
     else if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) r.setAttribute('data-theme', 'dark');
   } catch (e) { /* a broken preference must never stop the page rendering */ }
@@ -273,13 +275,13 @@
 </template>
 
 <script src="/assets/js/config.js?v=20261128v"></script>
-<script src="/assets/js/portal.js?v=20261128u"></script>
+<script src="/assets/js/portal.js?v=20261208a"></script>
 <script src="/assets/js/media-upload.js?v=20261120a"></script>
 <script src="/assets/js/portal-spaces.js?v=20261208b"></script>
 <script src="/assets/js/portal-growth.js?v=20261202c"></script>
 <!-- Self-hosted QR generator (MIT, qrcodejs) for the session check-in code. -->
 <script src="/assets/js/vendor/qrcode.min.js?v=20260705a" defer></script>
-<script src="/assets/js/portal-instructor.js?v=20261208b"></script>
+<script src="/assets/js/portal-instructor.js?v=20261208c"></script>
 <script src="/assets/js/calendar-subscribe.js?v=20261123a"></script>
 </body>
 </html>
