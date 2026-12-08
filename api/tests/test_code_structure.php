@@ -94,3 +94,30 @@ foreach (['student', 'instructor', 'guardian'] as $CS_p) {
          && !str_contains($src, "localStorage.getItem('mam-guardian-a11y')"),
         "the $CS_p portal uses the kit's screen and keeps no copy of its own");
 }
+
+t_group('code structure — no `||` string join in SQL without an engine check');
+/* `||` joins text in SQLite and means OR in MySQL. A query using it passes
+   every SQLite test and returns wrong rows in production: the worklist's
+   deadline lookup matched every job, and the v2 read model's "came from"
+   read "1". Each use must sit beside a check of the engine (mam_db_driver(),
+   a $mysql flag, or mam_v2_rm_concat()). */
+$CS_bad = [];
+$CS_it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__) . '/modules', FilesystemIterator::SKIP_DOTS));
+foreach ($CS_it as $CS_f) {
+    if ($CS_f->getExtension() !== 'php') continue;
+    $CS_src = file_get_contents((string) $CS_f);
+    $CS_lines = explode("\n", $CS_src);
+    // Only `||` INSIDE a string literal: PHP's own `||` operator is not SQL.
+    foreach (token_get_all($CS_src) as $CS_t) {
+        if (!is_array($CS_t) || !in_array($CS_t[0], [T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE], true)) continue;
+        if (!str_contains($CS_t[1], '||')) continue;
+        $CS_n = $CS_t[2] - 1;
+        $CS_ctx = implode("\n", array_slice($CS_lines, max(0, $CS_n - 8), 9 + substr_count($CS_t[1], "\n")));
+        if (preg_match('/mam_db_driver\(\)|\$mysql\b|mam_v2_rm_concat/', $CS_ctx)) continue;
+        $CS_bad[] = basename((string) $CS_f) . ':' . $CS_t[2];
+    }
+}
+// Not SQL that MySQL runs: db.php's $migrations array is SQLite's alone (MySQL
+// applies db/schema-mysql.sql), and plan.php's is prose about a hash chain.
+$CS_bad = array_values(array_filter($CS_bad, static fn ($x) => !preg_match('/^(db\.php|plan\.php):/', $x)));
+t_eq($CS_bad, [], 'every SQL `||` join sits beside an engine check');

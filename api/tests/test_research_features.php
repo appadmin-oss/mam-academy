@@ -23,6 +23,10 @@ t_ok(!mam_quiet_hours_now($RF_at('2026-12-08 20:59')), 'nor 20:59');
 t_eq(mam_quiet_hours_end($RF_at('2026-12-07 22:30')), '2026-12-08 06:00:00', 'a notice at 22:30 waits until 07:00 Lagos the next morning (06:00 UTC)');
 t_eq(mam_quiet_hours_end($RF_at('2026-12-08 03:00')), '2026-12-08 06:00:00', 'one at 03:00 waits until 07:00 the same morning');
 t_eq(mam_quiet_hours_end($RF_at('2026-12-08 12:00')), null, 'and in the day nothing waits');
+t_ok(isset($GLOBALS['__mam_quiet_now']) && !mam_quiet_hours_now(), 'the harness pins "now" for quiet hours to daytime, so a night-time run reads back the notices it raises');
+$__qn = $GLOBALS['__mam_quiet_now']; unset($GLOBALS['__mam_quiet_now']);
+t_eq(mam_quiet_now() >= time() - 5, true, 'without the pin, production reads the real clock');
+$GLOBALS['__mam_quiet_now'] = $__qn;
 
 $RF_stu = $RF_u('ada', 'student'); $RF_ins = $RF_u('teacher', 'instructor'); $RF_par = $RF_u('mum', 'parent');
 $RF_night = $RF_at('2026-12-07 22:30');

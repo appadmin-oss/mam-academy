@@ -482,3 +482,20 @@ t_eq($AM_any, 0, 'every intake_term_id names a real authored term');
 mam_db()->exec('UPDATE admission_applications SET intake_term_id = NULL WHERE intake_term_id IN (' . implode(',', array_map('intval', array_merge(array_values($AM_terms), [$AM_t92]))) . ')');
 mam_db()->exec('DELETE FROM term_refund_schedule WHERE term_id IN (' . implode(',', array_map('intval', array_merge(array_values($AM_terms), [$AM_t92]))) . ')');
 mam_db()->exec('DELETE FROM academic_terms WHERE id IN (' . implode(',', array_map('intval', array_merge(array_values($AM_terms), [$AM_t92]))) . ')');
+
+t_group('admission_events.what fits the MySQL column (v129)');
+/* SQLite never checks a VARCHAR length; MySQL strict mode refuses an overlong
+   value (error 1406). The column was VARCHAR(16) while four values the code
+   writes were longer, so on MySQL releasing an identity hold, scheduling a
+   release and recording an unissued letter all failed — with a green suite. */
+$AM_sql = file_get_contents(dirname(__DIR__, 2) . '/db/schema-mysql.sql');
+preg_match_all('/admission_events MODIFY what VARCHAR\((\d+)\)|^\s+what\s+VARCHAR\((\d+)\)/m', $AM_sql, $AM_w, PREG_SET_ORDER);
+$AM_width = 0;
+foreach ($AM_w as $AM_m) $AM_width = (int) ($AM_m[1] !== '' ? $AM_m[1] : $AM_m[2]);
+t_ok($AM_width >= 32, 'the MySQL column ends at least 32 wide');
+$AM_long = [];
+foreach (glob(dirname(__DIR__) . '/modules/admissions/lib/*.php') as $AM_f) {
+    preg_match_all("/'what'\s*=>\s*'([a-z_]+)'/", file_get_contents($AM_f), $AM_v);
+    foreach ($AM_v[1] as $AM_s) if (strlen($AM_s) > $AM_width) $AM_long[] = $AM_s;
+}
+t_eq($AM_long, [], 'every value the admissions code writes into it fits');

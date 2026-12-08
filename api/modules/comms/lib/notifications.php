@@ -25,9 +25,17 @@ const MAM_QUIET_ROLES = ['student', 'instructor'];
 /** Notice types that are never held. */
 const MAM_QUIET_EXEMPT = ['safeguarding', 'incident'];
 
+/** "Now" for quiet hours. Production reads the clock; the test harness pins it
+    to midday Lagos ($GLOBALS['__mam_quiet_now']), because otherwise every test
+    that raises a notice and reads it back fails between 21:00 and 07:00 —
+    the notice is correctly held. Tests of the window itself pass $ts. */
+function mam_quiet_now(): int {
+    return (int) ($GLOBALS['__mam_quiet_now'] ?? time());
+}
+
 /** The Lagos wall-clock moment for a timestamp. */
 function mam_quiet_lagos(?int $ts = null): DateTimeImmutable {
-    return (new DateTimeImmutable('@' . ($ts ?? time())))->setTimezone(mam_session_tz());
+    return (new DateTimeImmutable('@' . ($ts ?? mam_quiet_now())))->setTimezone(mam_session_tz());
 }
 
 /** True inside quiet hours. The window wraps midnight, so it is two tests, not one range. */

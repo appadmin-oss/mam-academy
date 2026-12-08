@@ -95,6 +95,23 @@ t_ok($iwLate['overdue'] === true, 'and reads as overdue with no cron run — der
 t_ok($iwLate['hours_left'] < 0, 'with the time past the deadline expressed as negative [' . $iwLate['hours_left'] . ']');
 t_ok($iw3['reports_overdue'] >= 1, 'and the overdue count reflects it');
 
+t_group('instructor worklist — a deadline belongs to ITS session only');
+/* The match is on the job's payload text. On MySQL `||` is OR, so the match
+   used to accept every job and each held session showed the last-queued
+   deadline; and "session_id":N also matched N0, N1… — session 84 read 840's. */
+$iwOther = mam_db_insert('class_sessions', [
+    'cohort_id' => $iwCohort, 'title' => 'Prefix twin', 'status' => 'held',
+    'scheduled_at' => mam_session_wall(strtotime('-4 hours')), 'created_at' => date('Y-m-d H:i:s'),
+]);
+mam_job_enqueue('progress_report_deadline', ['session_id' => (int) ($iwOther . '7')], date('Y-m-d H:i:s', strtotime('-5 days')));
+mam_job_enqueue('progress_report_deadline', ['session_id' => 999999], date('Y-m-d H:i:s', strtotime('-6 days')));
+$iwT = null;
+foreach (mam_lms2_instructor_worklist($iwIns)['reports_due'] as $r) if ($r['session_id'] === $iwOther) $iwT = $r;
+t_ok($iwT !== null && $iwT['deadline_at'] === null, 'a session with no job of its own shows no deadline — not another session\'s, nor one whose id starts with its own');
+t_ok($iwT !== null && $iwT['overdue'] === false, 'and is not called overdue on another session\'s clock');
+mam_db()->prepare("DELETE FROM jobs WHERE kind = 'progress_report_deadline' AND payload IN (?, ?)")
+    ->execute([json_encode(['session_id' => (int) ($iwOther . '7')]), json_encode(['session_id' => 999999])]);
+
 t_group('instructor worklist — a written report stops being outstanding');
 
 mam_db_insert('progress_reports', [

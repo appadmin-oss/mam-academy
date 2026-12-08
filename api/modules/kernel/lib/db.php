@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 128;
+const MAM_SCHEMA_TARGET = 129;
 
 /**
  * Open (and cache) the PDO connection.
@@ -5218,6 +5218,10 @@ function mam_db_migrate(PDO $db): void {
             );
             CREATE INDEX IF NOT EXISTS idx_training_bk_instr ON training_bookings(instructor_id);
         ",
+        // v129 is MySQL's: admission_events.what widened from VARCHAR(16) to 32
+        // (four values the code writes are longer). SQLite stores TEXT of any
+        // length, so there is nothing to change here.
+        129 => "SELECT 1;",
     ];
 
     foreach ($migrations as $version => $sql) {

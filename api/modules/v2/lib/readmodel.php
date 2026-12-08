@@ -103,6 +103,18 @@ function mam_v2_rm_db(): ?PDO
  * never re-points itself — and useless in a test that needs to exercise
  * configured, misconfigured and unconfigured in one process.
  */
+/**
+ * Join text in SQL for the engine the read model is pointed at. `||` is
+ * concatenation in SQLite and OR in MySQL, so on a MySQL read model a
+ * `||` join turned "came from customers:12" into "1".
+ */
+function mam_v2_rm_concat(string ...$parts): string
+{
+    $db = mam_v2_rm_db();
+    $mysql = $db !== null && $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+    return $mysql ? 'CONCAT(' . implode(', ', $parts) . ')' : implode(' || ', $parts);
+}
+
 function mam_v2_rm_reset_for_test(): void
 {
     static $warned = false;
@@ -228,7 +240,7 @@ function mam_v2_rm_people(int $limit = 200): array
     return mam_v2_rm_all(
         "SELECT u.id, u.email, u.full_name, u.status, m.stage, m.reference,
                 (SELECT COUNT(*) FROM user_credentials c WHERE c.user_id = u.id) AS has_login,
-                (SELECT GROUP_CONCAT(l.legacy_table || ':' || l.legacy_id)
+                (SELECT GROUP_CONCAT(" . mam_v2_rm_concat('l.legacy_table', "':'", 'l.legacy_id') . ")
                    FROM legacy_reference_map l
                   WHERE l.tenant_id = m.tenant_id AND l.v2_table = 'users' AND l.v2_id = u.id) AS came_from
            FROM users u JOIN memberships m ON m.user_id = u.id
@@ -266,7 +278,7 @@ function mam_v2_rm_merge_review(): array
     if ($tid === null) return [];
     return mam_v2_rm_all(
         "SELECT u.id, u.email, u.full_name, m.stage, l.note,
-                (SELECT GROUP_CONCAT(l2.legacy_table || ':' || l2.legacy_id)
+                (SELECT GROUP_CONCAT(" . mam_v2_rm_concat('l2.legacy_table', "':'", 'l2.legacy_id') . ")
                    FROM legacy_reference_map l2
                   WHERE l2.tenant_id = l.tenant_id AND l2.v2_table = 'users' AND l2.v2_id = u.id) AS came_from
            FROM legacy_reference_map l

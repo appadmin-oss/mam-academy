@@ -37,6 +37,11 @@ foreach (['DB_DSN', 'DB_USERNAME', 'DB_PASSWORD'] as $__k) {
     $__v = getenv($__k);
     if ($__v !== false && $__v !== '') $GLOBALS['__env'][$__k] = $__v;
 }
+// Quiet hours (notifications.php) hold a student's or instructor's notice from
+// 21:00 to 07:00 Lagos. Pin "now" for that rule to midday Lagos so a suite run
+// at night reads back the notices it raises; the window has its own tests,
+// which pass an explicit time.
+$GLOBALS['__mam_quiet_now'] = (new DateTimeImmutable('today 12:00', new DateTimeZone('Africa/Lagos')))->getTimestamp();
 function mam_env($key, $default = null) { return $GLOBALS['__env'][$key] ?? $default; }
 function mam_test_env(array $kv) { foreach ($kv as $k => $v) $GLOBALS['__env'][$k] = $v; }
 

@@ -4302,7 +4302,7 @@ CREATE TABLE IF NOT EXISTS admission_events (
   from_stage    VARCHAR(16) NULL,
   to_stage      VARCHAR(16) NOT NULL,
   closed_reason VARCHAR(20) NULL,
-  what          VARCHAR(16) NOT NULL DEFAULT 'stage',
+  what          VARCHAR(32) NOT NULL DEFAULT 'stage',
   reason        TEXT NULL,
   actor_id      INT NULL,
   created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -4848,3 +4848,12 @@ CREATE TABLE IF NOT EXISTS training_bookings (
   CONSTRAINT fk_training_bk_by FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO schema_version (version) VALUES (128) ON DUPLICATE KEY UPDATE version = version;
+
+-- v129: admission_events.what was VARCHAR(16), and four values the code writes
+-- are longer (letter_not_issued, release_scheduled, identity_confirmed,
+-- release_unscheduled). Strict mode refuses them (error 1406), so on MySQL
+-- releasing an identity hold, scheduling or cancelling a release, and
+-- recording that a letter was not issued all failed. SQLite never checks
+-- a length, so a green SQLite suite never showed it.
+ALTER TABLE admission_events MODIFY what VARCHAR(32) NOT NULL DEFAULT 'stage';
+INSERT INTO schema_version (version) VALUES (129) ON DUPLICATE KEY UPDATE version = version;

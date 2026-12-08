@@ -679,6 +679,15 @@ function mam_lms2_instructor_worklist(int $instructorId, int $limit = 8): array
         $next['starts_today']  = substr((string) $next['scheduled_at'], 0, 10) === substr($now, 0, 10);
     }
 
+    // The job's payload is {"session_id":N}. `||` is OR on MySQL, so the match
+    // is built for the engine (on MySQL it matched EVERY job, and each held
+    // session showed whichever deadline was queued last), and it must end at
+    // the number, or session 84 picks up session 840's deadline.
+    $mysql = mam_db_driver() === 'mysql';
+    $sidLike = static fn (string $end): string => $mysql
+        ? "CONCAT('%\"session_id\":', cs.id, '" . $end . "%')"
+        : "'%\"session_id\":' || cs.id || '" . $end . "%'";
+
     // Held sessions whose progress reports are still outstanding. The roster is
     // the cohort's ACTIVE course enrolments — the same set the deadline check
     // counts, so the two never disagree about how many are missing.
@@ -690,7 +699,7 @@ function mam_lms2_instructor_worklist(int $instructorId, int $limit = 8): array
                   WHERE pr.session_id = cs.id) AS done,
                 (SELECT j.run_after FROM jobs j
                   WHERE j.kind = 'progress_report_deadline'
-                    AND j.payload LIKE '%\"session_id\":' || cs.id || '%'
+                    AND (j.payload LIKE " . $sidLike('}') . " OR j.payload LIKE " . $sidLike(',') . ")
                   ORDER BY j.id DESC LIMIT 1) AS deadline_at
            FROM class_sessions cs JOIN cohorts co ON co.id = cs.cohort_id
           WHERE $tq AND cs.status = 'held'

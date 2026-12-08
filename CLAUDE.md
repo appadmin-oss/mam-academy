@@ -2706,7 +2706,10 @@ Rules easy to "simplify":
 From `docs/design/2026-12-prototype/README.md`. The rules easy to "simplify":
 
 - **Quiet hours live in `mam_notify()`** (`notifications.php`): 21:00–07:00 Lagos,
-  a notice to a student or instructor is stored at once with `deliver_after` =
+  "now" read through `mam_quiet_now()`, which the test harness pins to midday
+  Lagos (`$GLOBALS['__mam_quiet_now']`) — without that, every test that raises
+  a notice and reads it back failed when the suite ran at night. Tests of the
+  window pass an explicit time. A notice to a student or instructor is stored at once with `deliver_after` =
   the next 07:00 (UTC), and every reader (`mam_notifications`, the unread count,
   mark-all-read) filters on `mam_notify_delivered_sql()`. Safeguarding and
   incidents are exempt (`MAM_QUIET_EXEMPT`); guardians are not held (their
@@ -3037,6 +3040,19 @@ SQLite suite:
    AFFINITY** and stores it verbatim. Two `test_reports.php` assertions state
    both engines: the CHECK refuses on one, the column coerces on the other, and
    the guarantee — what comes back out is a whole number — is the same.
+9. **A VARCHAR is a limit on MySQL and nothing on SQLite.**
+   `admission_events.what` was `VARCHAR(16)` while the code wrote
+   `identity_confirmed`, `release_scheduled`, `release_unscheduled` and
+   `letter_not_issued`: error 1406, so releasing an identity hold, scheduling a
+   release and recording an unissued letter all failed on MySQL. v129 widens it
+   to 32; `test_admissions_model.php` reads the width from the MySQL schema and
+   checks every value written.
+10. **`||` again (see 5), in two more places:** the instructor worklist's
+   deadline lookup (`'…' || cs.id || '%'` matched EVERY job, so each held
+   session showed the last-queued deadline) and the v2 read model's "came from"
+   (`mam_v2_rm_concat()`). The worklist match also ends at the number now —
+   `"session_id":84` used to match 840. `test_code_structure.php` fails on a
+   `||` inside a string literal with no engine check within eight lines.
 
 **A green suite is not a working site.** The route sweep that followed
 (every page, every clean URL, all 31 console screens, all 40 legacy views,
