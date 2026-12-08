@@ -13,6 +13,7 @@
  *   POST {action:'edit', post_id, body}                                    the author
  *   POST {action:'pin', post_id, on}                                       staff
  *   POST {action:'comment', post_id, body, at_sec?, parent_id?, mentions?[]}
+ *   POST {action:'family_comment', post_id, body}   a guardian, on their child's handed-in work; always held
  *   POST {action:'comment_edit', comment_id, body}                         the author
  *   POST {action:'comment_remove', comment_id, note?}                      the author or staff
  *   POST {action:'work_delete', media_id}                                  the owner, an unused file only
@@ -21,7 +22,7 @@
  *   POST {action:'report', type:'post'|'comment', id, reason, note?}
  *   POST {action:'remove', post_id, note?}
  *   POST {action:'moderate', type, id, decision:'approve'|'remove', note?}   staff
- *   POST {action:'review', post_id, score, feedback}                       staff
+ *   POST {action:'review', post_id, score, feedback, voice_media_id?}      staff (an audio upload of their own)
  *   POST {action:'task', space_id, id?, title, brief, wants, share, points, due_at, status?}  staff
  *   POST {action:'settings', space_id, title?, about?, visibility?, review_media?, students_comment?, status?}  staff
  *   POST {action:'create', cohort_id? | title, visibility, who_posts?}      staff (a teacher only for a class they teach;
@@ -98,6 +99,8 @@ try {
             mam_ok(mam_space_comment((int) ($in['post_id'] ?? 0), $u, (string) ($in['body'] ?? ''),
                 isset($in['at_sec']) && is_numeric($in['at_sec']) ? (float) $in['at_sec'] : null,
                 (int) ($in['parent_id'] ?? 0), (array) ($in['mentions'] ?? [])));
+        case 'family_comment':
+            mam_ok(mam_space_family_comment((int) ($in['post_id'] ?? 0), $u, (string) ($in['body'] ?? '')));
         case 'comment_edit':
             mam_ok(mam_space_comment_edit((int) ($in['comment_id'] ?? 0), $u, (string) ($in['body'] ?? '')));
         case 'comment_remove':
@@ -123,7 +126,8 @@ try {
                 (string) ($in['decision'] ?? ''), (string) ($in['note'] ?? ''));
             mam_ok(['done' => true]);
         case 'review':
-            mam_space_review((int) ($in['post_id'] ?? 0), $u, (int) ($in['score'] ?? -1), (string) ($in['feedback'] ?? ''));
+            mam_space_review((int) ($in['post_id'] ?? 0), $u, (int) ($in['score'] ?? -1), (string) ($in['feedback'] ?? ''),
+                (int) ($in['voice_media_id'] ?? 0));
             mam_ok(['done' => true]);
         case 'task':
             mam_ok(['id' => mam_space_task_save($space((int) ($in['space_id'] ?? 0)), $in, $u)]);

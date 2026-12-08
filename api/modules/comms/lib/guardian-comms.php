@@ -538,5 +538,118 @@ function mam_makeup_for_guardian(int $parentId, int $studentId): array {
     if (!mam_parent_scope_allows($parentId, $studentId, 'timetable')) {
         return ['scope_denied' => true, 'policy' => mam_makeup_policy()];
     }
-    return ['scope_denied' => false] + mam_makeup_balance($studentId);
+    $bal = mam_makeup_balance($studentId);
+    return ['scope_denied' => false] + $bal + [
+        'options' => $bal['available'] > 0 ? mam_makeup_options($studentId) : [],
+        'booked'  => mam_makeup_booked($studentId),
+    ];
+}
+
+/* ── Booking a make-up yourself ───────────────────────────────────────────────
+   Research: a family that can book a make-up in two taps uses its credits; one
+   that has to email the office lets them lapse. The rules: a class on a course
+   the child is ENROLLED on, in another group (their own group they attend
+   anyway), at least MAM_MAKEUP_BOOK_LEAD_HOURS ahead, with a free seat, once
+   per class. The credit IS the booking — spent against that session — so
+   there is no second table to disagree with it. The class's teachers are told. */
+
+/** How far ahead a make-up must be booked, so the teacher knows who is coming. */
+const MAM_MAKEUP_BOOK_LEAD_HOURS = 2;
+
+/** Classes a child could book a make-up into, soonest first. */
+function mam_makeup_options(int $studentId, int $limit = 12): array {
+    $from = mam_session_wall(time() + MAM_MAKEUP_BOOK_LEAD_HOURS * 3600);
+    $rows = mam_db_all(
+        "SELECT cs.id, cs.title, cs.scheduled_at, cs.duration_min, co.id AS cohort_id, co.title AS cohort_title, co.capacity,
+                iu.name AS instructor_name
+           FROM class_sessions cs
+           JOIN cohorts co ON co.id = cs.cohort_id
+      LEFT JOIN users iu ON iu.id = co.instructor_id
+          WHERE cs.status = 'scheduled' AND cs.scheduled_at >= ?
+            AND co.course_id IN (SELECT ce.course_id FROM course_enrollments ce WHERE ce.student_id = ? AND ce.status = 'active')
+            AND co.id NOT IN (SELECT ce2.cohort_id FROM course_enrollments ce2
+                               WHERE ce2.student_id = ? AND ce2.cohort_id IS NOT NULL AND ce2.status IN ('active','pending'))
+          ORDER BY cs.scheduled_at ASC LIMIT 40",
+        [$from, $studentId, $studentId]
+    );
+    $out = [];
+    foreach ($rows as $r) {
+        if (mam_makeup_session_full((int) $r['id'])) continue;
+        if (mam_makeup_is_booked($studentId, (int) $r['id'])) continue;
+        $out[] = ['session_id' => (int) $r['id'], 'title' => (string) ($r['title'] ?: $r['cohort_title']),
+                  'cohort_title' => (string) $r['cohort_title'], 'scheduled_at' => (string) $r['scheduled_at'],
+                  'duration_min' => (int) ($r['duration_min'] ?? 60), 'teacher' => $r['instructor_name']];
+        if (count($out) >= $limit) break;
+    }
+    return $out;
+}
+
+/** Make-up guests already booked into a session. */
+function mam_makeup_guests(int $sessionId): array {
+    return mam_db_all(
+        "SELECT mc.student_id, u.name FROM makeup_credits mc JOIN users u ON u.id = mc.student_id
+          WHERE mc.spent_session_id = ? AND mc.status = 'spent' ORDER BY u.name",
+        [$sessionId]
+    );
+}
+
+function mam_makeup_is_booked(int $studentId, int $sessionId): bool {
+    return (bool) mam_db_row("SELECT id FROM makeup_credits WHERE student_id = ? AND spent_session_id = ? AND status = 'spent'",
+        [$studentId, $sessionId]);
+}
+
+/** Full = the class's own enrolled students plus make-up guests reach its capacity. Uncapped is never full. */
+function mam_makeup_session_full(int $sessionId): bool {
+    $co = mam_db_row("SELECT co.id, co.capacity FROM class_sessions cs JOIN cohorts co ON co.id = cs.cohort_id WHERE cs.id = ?", [$sessionId]);
+    if (!$co || $co['capacity'] === null || $co['capacity'] === '') return false;
+    $roster = (int) (mam_db_row("SELECT COUNT(DISTINCT student_id) AS n FROM course_enrollments
+        WHERE cohort_id = ? AND status IN ('active','pending')", [(int) $co['id']])['n'] ?? 0);
+    return $roster + count(mam_makeup_guests($sessionId)) >= (int) $co['capacity'];
+}
+
+/** The make-ups a child has coming up. */
+function mam_makeup_booked(int $studentId): array {
+    return mam_db_all(
+        "SELECT cs.id AS session_id, cs.title, cs.scheduled_at, co.title AS cohort_title
+           FROM makeup_credits mc JOIN class_sessions cs ON cs.id = mc.spent_session_id JOIN cohorts co ON co.id = cs.cohort_id
+          WHERE mc.student_id = ? AND mc.status = 'spent' AND cs.scheduled_at >= ?
+          ORDER BY cs.scheduled_at",
+        [$studentId, mam_session_now()]
+    );
+}
+
+/**
+ * A guardian books a make-up. Every rule is checked here, against the same
+ * list the screen offered, so a stale screen cannot book a class that has
+ * since filled or moved. Returns the booking.
+ */
+function mam_makeup_book_for_guardian(int $parentId, int $studentId, int $sessionId): array {
+    if (!mam_parent_can_view($parentId, $studentId)) throw new RuntimeException('forbidden');
+    if (!mam_parent_scope_allows($parentId, $studentId, 'timetable')) throw new RuntimeException('scope');
+    if (mam_makeup_is_booked($studentId, $sessionId)) throw new InvalidArgumentException('already_booked');
+    $ok = null;
+    foreach (mam_makeup_options($studentId, 200) as $o) if ($o['session_id'] === $sessionId) { $ok = $o; break; }
+    if (!$ok) throw new InvalidArgumentException('not_bookable');
+    $creditId = mam_makeup_spend($studentId, $sessionId, $parentId);
+    $child = (string) (mam_db_row('SELECT name FROM users WHERE id = ?', [$studentId])['name'] ?? 'A student');
+    $sess = mam_db_row("SELECT cs.cohort_id FROM class_sessions cs WHERE cs.id = ?", [$sessionId]);
+    $teachers = [];
+    if ($sess && function_exists('mam_cohort_staff')) {
+        // The class's staff, and a cover only if they are covering THIS session.
+        try {
+            foreach (mam_cohort_staff((int) $sess['cohort_id']) as $st) {
+                if (!empty($st['session_id']) && (int) $st['session_id'] !== $sessionId) continue;
+                $teachers[] = (int) $st['instructor_id'];
+            }
+        } catch (\Throwable $e) {}
+    }
+    if (!$teachers && $sess) {
+        $lead = mam_db_row('SELECT instructor_id FROM cohorts WHERE id = ?', [(int) $sess['cohort_id']]);
+        if ($lead && $lead['instructor_id']) $teachers[] = (int) $lead['instructor_id'];
+    }
+    foreach (array_unique(array_filter($teachers)) as $t) {
+        mam_notify($t, 'makeup', 'Make-up guest: ' . $child, $child . ' is joining ' . $ok['title'] . ' on '
+            . mam_session_fmt($ok['scheduled_at']) . ' as a make-up.', null);
+    }
+    return ['credit_id' => $creditId, 'session' => $ok];
 }

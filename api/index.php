@@ -332,6 +332,7 @@ $r->group('/parent', function (MamRouter $r) use ($f) {
     // The recital evening: seats and who may collect the child (recital-day.php).
     $r->post('/recital', $f('parent/recital.php'), [mw_csrf(), mw_role('parent'), mw_rate_limit_user('parent_recital', 60, 3600)]);
     $r->post('/consent', $f('parent/consent.php'),  [mw_csrf(), mw_role('parent', 'admin')]);
+    $r->get ('/consent', $f('parent/consent.php'),  [mw_role('parent', 'admin')]);   // with its history (v127)
     // Ratified termly reports (guardian redesign §3.3). The design writes these
     // as /api/guardian/*; they live here because /parent is this repo's guardian
     // namespace and role, and a parallel group would mean two middleware stacks
@@ -355,6 +356,7 @@ $r->group('/parent', function (MamRouter $r) use ($f) {
     $r->get ('/offers',  $f('parent/offers.php'),  [mw_role('parent')]);
     $r->post('/offers',  $f('parent/offers.php'),  [mw_csrf(), mw_role('parent'), mw_rate_limit('parent_offer', 10, 600)]);
     $r->get ('/makeup',  $f('parent/makeup.php'),  [mw_role('parent')]);
+    $r->post('/makeup',  $f('parent/makeup.php'),  [mw_csrf(), mw_role('parent'), mw_rate_limit_user('parent_makeup', 30, 3600)]);
     // Threads + how the academy reaches a family.
     $r->get ('/threads',      $f('parent/threads.php'),     [mw_role('parent')]);
     $r->post('/thread-post',  $f('parent/thread-post.php'), [mw_csrf(), mw_role('parent'), mw_rate_limit('thread', 40, 3600)]);

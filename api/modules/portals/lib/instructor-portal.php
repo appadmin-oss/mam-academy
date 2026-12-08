@@ -916,10 +916,13 @@ function mam_iportal_session(int $me, int $sessionId): array {
             'duration_min' => (int) ($s['duration_min'] ?? 60), 'room' => $s['room'] ?? null, 'kind' => $s['kind'] ?? 'class',
             'status' => (string) $s['status'], 'mode' => $mode, 'mode_label' => mam_iportal_mode_label($mode),
             'meeting_link' => mam_sportal_safe_link($s['meeting_link'] ?? null),
-            'topics' => $s['topics'] ?? '', 'lesson_notes' => $s['lesson_notes'] ?? '', 'practice_set' => $s['practice_set'] ?? '', 'learning_outcomes' => $s['learning_outcomes'] ?? '',
+            'topics' => $s['topics'] ?? '', 'lesson_notes' => $s['lesson_notes'] ?? '', 'private_notes' => $s['private_notes'] ?? '', 'practice_set' => $s['practice_set'] ?? '', 'learning_outcomes' => $s['learning_outcomes'] ?? '',
             'cancellation_reason' => $s['cancellation_reason'] ?? null,
         ],
         'register' => ['marked' => $marked, 'total' => $roster],
+        // Families who booked a make-up into this class (guardian-comms.php).
+        'makeup_guests' => array_map(static fn($g) => (string) $g['name'],
+            mam_iportal_try(fn() => function_exists('mam_makeup_guests') ? mam_makeup_guests($sessionId) : [], [])),
         'clock'    => $clock ?: null,
         'reports'  => $reports,
         'can' => [

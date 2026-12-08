@@ -82,6 +82,10 @@ $step('recital_uncollected', function () {
 $step('birthdays', function () {
     if (function_exists('mam_automation_ktams_birthday_sweep')) printf("birthdays  : KTAMS notes sent %d\n", mam_automation_ktams_birthday_sweep());
 });
+// The family's weekly summary. Sends only on its day, outside quiet hours, once a week.
+$step('family_summary', function () {
+    if (function_exists('mam_family_summary_sweep')) printf("families   : weekly summaries sent %d\n", mam_family_summary_sweep());
+});
 // Who teaches a class lives in cohort_staff (teaching.php). Heals any cohort whose
 // instructor_id was written around mam_cohort_set_lead(); idempotent.
 $step('cohort_staff_backfill', function () {

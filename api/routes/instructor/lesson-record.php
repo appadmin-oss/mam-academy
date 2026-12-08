@@ -4,7 +4,10 @@
  * Save lesson notes, topics covered, and learning outcomes for a class session.
  * Instructor must teach the cohort the session belongs to (via course_enrollments).
  *
- * {session_id, lesson_notes, topics, learning_outcomes}
+ * {session_id, lesson_notes, topics, learning_outcomes, practice_set?, private_notes?}
+ * lesson_notes reaches every family in the class; private_notes reaches no one
+ * but staff. The answer names any child in the class the family-facing words
+ * mention, so the teacher can move it to the private note.
  */
 declare(strict_types=1);
 $u = mam_require_role('instructor', 'admin');
@@ -24,12 +27,13 @@ if (!in_array('admin', mam_user_roles($u), true)) {
     if (!mam_teaches_session((int)$u['id'], $sessionId)) mam_fail('forbidden', 403);
 }
 
-mam_lesson_record_save(
+$saved = mam_lesson_record_save(
     $sessionId,
     (string)($in['lesson_notes'] ?? ''),
     (string)($in['topics'] ?? ''),
     (string)($in['learning_outcomes'] ?? ''),
-    array_key_exists('practice_set', $in) ? (string) $in['practice_set'] : null
+    array_key_exists('practice_set', $in) ? (string) $in['practice_set'] : null,
+    array_key_exists('private_notes', $in) ? (string) $in['private_notes'] : null
 );
 mam_audit('lesson_record_save', 'class_session', $sessionId, ['by' => (int)$u['id']]);
-mam_ok(['saved' => true]);
+mam_ok(['saved' => true, 'names' => $saved['names']]);
