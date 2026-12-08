@@ -1,0 +1,23 @@
+{
+  "deviations": [
+    { "kind": "color", "match": "→ rgb(27, 36, 48)", "reason": "palette: the portal's --ink/--text (#1B2430) for the prototype's warm #211A13; portal-v2.css is shared by all three portals and a page carries one palette", "owner": "academy" },
+    { "kind": "color", "match": "→ rgb(59, 68, 83)", "reason": "palette: the portal's --text-2 for the prototype's #3D342B", "owner": "academy" },
+    { "kind": "color", "match": "→ rgb(102, 112, 126)", "reason": "palette: the portal's --text-3 for the prototype's #6E655C", "owner": "academy" },
+    { "kind": "background", "match": "→ rgb(27, 36, 48)", "reason": "palette: the dark class card and the week's class chips on --ink", "owner": "academy" },
+    { "kind": "background", "match": "(ground)", "reason": "palette: the portals' page is --bg grey (#F1F3F6) where the prototype's is white; cards on it are white", "owner": "academy" },
+    { "kind": "size", "match": "(ground)", "reason": "the portals use one 1,040px column on a desktop (DESIGN.md)", "owner": "design system" },
+    { "kind": "font-size", "match": "11px → 12px", "reason": "12px is the portals' floor for running text (DESIGN.md, test_portal_design_system.php)", "owner": "design system" },
+    { "kind": "radius", "match": "999px → 100px", "reason": "both are a pill; the portal's --radius-pill is 100px", "owner": "design system" },
+    { "kind": "missing", "match": "svg.lucide", "reason": "the portal draws icons with Font Awesome glyphs, which Faithful does not read as images; the prototype uses inline Lucide SVG", "owner": "design system" },
+    { "kind": "extra", "match": "Take the register", "reason": "the prototype's card action here is 'Write the plan'; MAM keeps no lesson-plan record, and for a class today the register is the job", "owner": "academy" },
+    { "kind": "position", "match": "Plan with the reviewer", "reason": "the first check pairs with 'You're teaching', which sits in the narrower column", "owner": "academy" },
+    { "kind": "position", "match": "Open the class", "reason": "it sits under 'Take the register' (see that deviation)", "owner": "academy" },
+    { "kind": "size", "match": "Open the class", "reason": "the action column is as wide as its widest button, 'Take the register'", "owner": "academy" },
+    { "kind": "position", "match": "Piano 1 · Wednesday", "reason": "no 'Next class' kicker above the class name: the portals ban kicker labels (DESIGN.md); the when opens the meta line", "owner": "design system" },
+    { "kind": "size", "match": "section.td2-hero", "reason": "the portals use one 1,040px column on a desktop (DESIGN.md); the prototype's is 1,120px", "owner": "design system" },
+    { "kind": "size", "match": "a.td2-t", "reason": "the same 1,040px column: the jobs' half is narrower", "owner": "design system" },
+    { "match": "td2-day", "reason": "the week shows different dates in the design (Sat 5) and the build (today), in a narrower column, so its cells pair crosswise; the grid's own rules (seven cells, Today first, Free, class chips) are pinned by test_instructor_portal_ui.php", "owner": "design system" },
+    { "match": "td2-s:", "reason": "class chips in the narrower week column wrap to more lines", "owner": "design system" },
+    { "kind": "extra", "match": "i-day", "reason": "a day number of this week that the design's sample week does not have", "owner": "academy" }
+  ]
+}

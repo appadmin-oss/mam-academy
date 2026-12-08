@@ -74,6 +74,55 @@ $IP_running = mam_db_insert('class_sessions', ['cohort_id' => $IP_cohort, 'title
 $IP_home2 = mam_iportal_home($IP_ins);
 t_ok($IP_home2['next']['starts_in_min'] < 0, 'a session already under way counts DOWN past zero, it does not vanish');
 
+t_group('instructor portal — Today (2026-12 prototype)');
+
+/* What Today draws is read from the HOME payload; each key below is a promise the
+   screen depends on (portal-instructor.js renderHome). */
+$IP_t = mam_iportal_home($IP_ins);
+t_ok(!array_key_exists('later', $IP_t), 'no "rest of today" list: the week shows today\'s other classes');
+t_eq(count($IP_t['week']), 7, 'the week is seven days');
+t_eq($IP_t['week'][0]['date'], mam_session_today(), '…starting today, a LAGOS day');
+t_ok($IP_t['week'][0]['today'] === true && $IP_t['week'][1]['today'] === false, 'only the first is today');
+t_eq($IP_t['week'][6]['date'], (new DateTimeImmutable(mam_session_today()))->modify('+6 days')->format('Y-m-d'),
+    '…and the days run on without a gap');
+$IP_wk0 = array_column($IP_t['week'][0]['sessions'], 'cohort_id');
+t_ok(in_array($IP_cohort, $IP_wk0, true), 'today\'s class is in today\'s cell, carrying its cohort (the chip opens the class)');
+t_ok(preg_match('/^\d{2}:\d{2}$/', (string) ($IP_t['week'][0]['sessions'][0]['time'] ?? '')) === 1,
+    'a chip\'s time is the Lagos wall clock, HH:MM');
+
+$IP_rd = $IP_t['readiness'];
+t_ok(count($IP_rd) >= 2, 'the class card carries its checks');
+foreach ($IP_rd as $IP_r) {
+    t_ok(is_bool($IP_r['ok']) && is_string($IP_r['text']) && $IP_r['text'] !== '', 'each check is [ok, words]: "' . $IP_r['text'] . '"');
+}
+t_eq(end($IP_rd)['text'], '2 students', 'the last check is the roster, counted DISTINCT');
+t_ok(!preg_grep('/plan/i', array_column($IP_rd, 'text')),
+    'no lesson-plan check: the academy keeps no plan record, so it is left out, never guessed');
+
+foreach ($IP_t['actions'] as $IP_a) {
+    t_ok(is_int($IP_a['est_min']) && $IP_a['est_min'] >= 1 && $IP_a['est_min'] <= 60,
+        'every job carries its minutes, 1–60 (' . $IP_a['kind'] . ': ' . $IP_a['est_min'] . ')');
+}
+t_eq(mam_iportal_est_min(['kind' => 'register', 'count' => 5]), MAM_IPORTAL_EST_MIN['register'],
+    'registers are one sitting however many are open');
+t_eq(mam_iportal_est_min(['kind' => 'marking', 'count' => 3]), 3 * MAM_IPORTAL_EST_MIN['marking'], 'marking scales with the count');
+t_eq(mam_iportal_est_min(['kind' => 'marking', 'count' => 500]), 60, '…capped, so a backlog reads as a backlog');
+t_ok(is_int($IP_t['hour']) && $IP_t['hour'] >= 0 && $IP_t['hour'] <= 23, 'the greeting\'s hour is the server\'s Lagos hour');
+
+/* A teacher with nothing left today still gets a class card: the next one after today. */
+$IP_tIns = mam_db_insert('users', ['name' => 'Bola Later', 'email' => 'ip_today_ins@test.local',
+    'role' => 'instructor', 'password_hash' => 'x', 'status' => 'active']);
+$IP_tCoh = mam_db_insert('cohorts', ['course_id' => $IP_course, 'instructor_id' => $IP_tIns,
+    'title' => 'IP Later Cohort', 'status' => 'active', 'capacity' => 10]);
+$IP_tAt = (new DateTimeImmutable(mam_session_today()))->modify('+3 days')->format('Y-m-d') . ' 10:00:00';
+mam_db_insert('class_sessions', ['cohort_id' => $IP_tCoh, 'title' => 'Later lesson', 'scheduled_at' => $IP_tAt,
+    'status' => 'scheduled', 'duration_min' => 60, 'kind' => 'class']);
+$IP_tNone = mam_iportal_home($IP_tIns);
+t_ok($IP_tNone['next'] === null, 'nothing today');
+t_eq((int) ($IP_tNone['soon']['cohort_id'] ?? 0), $IP_tCoh, 'so the card is the next class after today');
+t_eq((int) $IP_tNone['soon']['days_away'], 3, '…said in days, counted on Lagos dates');
+t_ok(count($IP_tNone['readiness']) >= 1, '…with its checks');
+
 t_group('instructor portal — Register');
 
 $IP_reg = mam_iportal_register($IP_ins, $IP_sess);

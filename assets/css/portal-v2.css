@@ -59,8 +59,8 @@
      in dark mode (#1B2430 → #E8ECF2, so a "dark panel" becomes a light one),
      and a hardcoded `#fff` on it does not. MEASURED on the student Home in
      dark: the calm hero's "Where I stand" button was white text on a light
-     grey fill, and the same latent pairing sat on `.i-next` (the instructor's
-     session card), `.i-bands`, `.p-skip` and `.p-toast`. Pairing the two
+     grey fill, and the same latent pairing sat on the instructor's
+     class card (then `.i-next`, now `.i-hero`), `.i-bands`, `.p-skip` and `.p-toast`. Pairing the two
      tokens is why there is no per-rule dark override for any of them. */
   --on-ink:        #FFFFFF;
   --on-ink-2:      rgba(255,255,255,0.74);   /* meta text on an ink panel */
@@ -119,6 +119,10 @@
   --radius-control-lg: 14px;
   --radius-control-sm: 11px;
   --radius-sheet:      22px;
+  /* ✱PROTOTYPE (2026-12) the instructor Today: its class card, job tiles and links. */
+  --radius-hero:       22px;
+  --radius-tile:       16px;
+  --radius-link:       10px;
 
   /* ── Type. §1 names the families; the tokens are ours. ────────────────── */
   --font-ui:    'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -1074,6 +1078,7 @@
      is 1.38:1 on the reversed panel — the session card's eyebrow was very
      nearly invisible in dark mode. This is 5.14:1 there. */
   --accent-on-ink: #A8420A;
+  --good-on-ink: #0B6E4C;   /* the done-check on the inverted (light) class card */
   /* 2026-11: the same ladder and surfaces, re-chosen for a dark ground. A
      shadow on #14181E needs real darkness to read as depth at all; the
      selection and the scrollbar take the dark accent and a light thumb. */
@@ -1114,36 +1119,109 @@
      --accent-text is for accent words on LIGHT ground; this is its opposite
      number, and the two are not interchangeable. */
   --accent-on-ink: #F7C08A;
+  /* ✱PROTOTYPE (2026-12) a done-check on the dark class card: 7.9:1 on --ink. --good is a
+     fill for light ground and reads as a dark smudge here. */
+  --good-on-ink: #7BC29A;
 }
 
-/* ── The next session. One dark card, and the only one on the screen. ─────── */
-[data-portal="v2"] .i-next {
-  background: var(--ink); border-radius: var(--radius-card-lg);
-  padding: 18px 20px; color: var(--on-ink);
+/* ── Today (2026-12 prototype, #teach/today) ───────────────────────────────
+   Geometry and type from the prototype's `.td2-*`; colour from this palette
+   (one palette per page — the prototype's warm set is a portal-wide decision).
+   Display sizes 32/30 are the design's; everything else is a --fs-* role. */
+[data-portal="v2"] .i-today-h { margin: 20px 0 14px; }
+[data-portal="v2"] .i-today-h .p-h1 { font-size: 32px; line-height: 1.1; margin: 0 0 14px; }
+[data-portal="v2"] .i-today-date { margin: 0; font: 500 var(--fs-meta)/1 var(--font-ui); color: var(--text-2); }
+
+/* The next class: one dark card, the only one on the screen. Title and when,
+   the checks, the actions — three columns on a desktop, stacked on a phone. */
+[data-portal="v2"] .i-hero {
+  display: grid; grid-template-columns: 1fr; gap: var(--sp-5);
+  padding: var(--sp-6); margin-bottom: 28px;
+  border-radius: var(--radius-hero); background: var(--ink); color: var(--on-ink);
 }
-[data-portal="v2"] .i-next .p-label { color: var(--accent-on-ink); }
-[data-portal="v2"] .i-next-title {
-  font: 700 var(--fs-h2)/1.2 var(--font-serif); letter-spacing: -0.01em; margin: 0 0 var(--sp-1);
+[data-portal="v2"] .i-hero-title {
+  margin: var(--sp-2) 0 var(--sp-1); font: 600 30px/1.1 var(--font-serif); color: var(--on-ink);
 }
-[data-portal="v2"] .i-next-meta { font: 400 14px/1.5 var(--font-ui); color: var(--on-ink-2); }
-[data-portal="v2"] .i-next-acts { display: flex; gap: 10px; margin-top: 16px; }
-/* 52px, not 44: the frame runs 52px for a card's own action and this is the one
-   control an instructor hits while walking into a room. */
-[data-portal="v2"] .i-next-acts button {
-  min-height: 52px; border: 0; border-radius: var(--radius-control-lg);
-  background: var(--on-ink); color: var(--ink);
-  font: 700 15px var(--font-ui); font-family: var(--font-ui); cursor: pointer;
+[data-portal="v2"] .i-hero-meta, [data-portal="v2"] .i-hero-topic {
+  margin: 0; font: 400 var(--fs-body)/1.4 var(--font-ui); color: var(--on-ink-2);
 }
-[data-portal="v2"] .i-next-acts button.is-wide { flex: 1; }
-[data-portal="v2"] .i-next-acts button.is-icon {
-  flex: 0 0 auto; padding: 0 16px; min-width: 52px;
-  background: none; color: var(--on-ink); border: 1px solid var(--on-ink-line);
+[data-portal="v2"] .i-hero-topic { margin-top: var(--sp-2); color: var(--on-ink); }
+[data-portal="v2"] .i-ready { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+[data-portal="v2"] .i-ready li { display: flex; align-items: center; gap: var(--sp-2); font: 500 var(--fs-body)/1.3 var(--font-ui); }
+[data-portal="v2"] .i-ready i { width: 17px; font-size: 16px; text-align: center; }
+[data-portal="v2"] .i-ready .is-ok i { color: var(--good-on-ink); }
+[data-portal="v2"] .i-ready .is-no i { color: var(--accent-on-ink); }
+[data-portal="v2"] .i-hero-acts { display: flex; flex-direction: column; gap: var(--sp-2); }
+/* 44px pills, as the design: the class card's own actions. */
+[data-portal="v2"] .i-hero-acts button {
+  min-height: 44px; padding: 0 18px; border: 0; border-radius: var(--radius-pill);
+  font: 600 var(--fs-title)/1 var(--font-ui); cursor: pointer; white-space: nowrap;
+}
+[data-portal="v2"] .i-hero-acts .is-primary { background: var(--accent-on-ink); color: var(--accent-ink); }
+[data-portal="v2"] .i-hero-acts .is-second { background: rgba(255,255,255,0.10); color: var(--on-ink); box-shadow: inset 0 0 0 1px var(--on-ink-line); }
+/* Dark mode inverts the card to light: the primary takes the portal's dark primary, the
+   second loses its white wash and keeps its ring. */
+[data-portal="v2"][data-theme="dark"] .i-hero-acts .is-primary { background: var(--accent); color: var(--accent-ink); }
+[data-portal="v2"][data-theme="dark"] .i-hero-acts .is-second { background: none; }
+
+[data-portal="v2"] .i-today-grid { display: grid; grid-template-columns: 1fr; gap: var(--sp-8); }
+[data-portal="v2"] .i-sh { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+[data-portal="v2"] .i-sh .p-h2 { margin: 0; font-weight: 600; line-height: 1.2; }
+[data-portal="v2"] .i-sh .p-meta { line-height: 1; }
+[data-portal="v2"] .i-link {
+  min-height: 30px; padding: 0 10px; border: 0; border-radius: var(--radius-link);
+  background: none; color: var(--text-2); font: 500 var(--fs-meta)/1 var(--font-ui); cursor: pointer;
 }
 
-/* A row of two full-width actions. Deliberately NOT `.i-next-acts`: that one
-   belongs to the dark session card and fills its buttons white, so reusing it
-   on a light surface silently overrode `.p-primary` and produced two identical
-   outline buttons where the design has an outline and a primary. */
+/* A job: icon tile, what and why, the minutes. */
+[data-portal="v2"] .i-task {
+  display: flex; align-items: center; gap: 14px; width: 100%; margin-bottom: var(--sp-2); padding: 14px;
+  border: 0; border-radius: var(--radius-tile); background: var(--raised); box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text); text-align: left; font: inherit; cursor: pointer;
+}
+[data-portal="v2"] div.i-task { cursor: default; }
+[data-portal="v2"] .i-task-ico {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px;
+  border-radius: var(--radius-card); background: var(--sunken); color: var(--text-2); font-size: 16px;
+}
+[data-portal="v2"] .i-task-ico.is-bad { background: var(--bad-fill); color: var(--bad); }
+[data-portal="v2"] .i-task-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+[data-portal="v2"] .i-task-est { flex: none; font: 500 var(--fs-caption)/1 var(--font-ui); color: var(--text-3); }
+[data-portal="v2"] .i-alldone {
+  display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: 14px; border-radius: var(--radius-control-lg);
+  background: var(--good-fill); color: var(--good-text); font: 500 var(--fs-body)/1.3 var(--font-ui);
+}
+
+/* The week: seven days, each with its classes or the word Free. */
+[data-portal="v2"] .i-week { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+[data-portal="v2"] .i-day {
+  display: flex; flex-direction: column; gap: var(--sp-1); min-height: 120px; padding: 10px var(--sp-2);
+  border-radius: var(--radius-control-lg); background: var(--raised); box-shadow: inset 0 0 0 1px var(--hairline);
+}
+/* The prototype's cells are grey on a white page; this page is grey, so they are white cards. */
+[data-portal="v2"] .i-day.is-today { box-shadow: inset 0 0 0 1px var(--accent-line); }
+[data-portal="v2"] .i-day-dow { font: 600 var(--fs-caption)/1 var(--font-ui); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); }
+[data-portal="v2"] .i-day-n { font: 600 18px/1.1 var(--font-ui); color: var(--text); }
+[data-portal="v2"] .i-day-s {
+  display: block; width: 100%; padding: 5px 6px; border: 0; border-radius: var(--radius-control);
+  background: var(--ink); color: var(--on-ink); font: 500 var(--fs-caption)/1.25 var(--font-ui);
+  text-align: left; cursor: pointer;
+}
+[data-portal="v2"] .i-day-free { font: 400 var(--fs-caption)/1.2 var(--font-ui); color: var(--text-3); }
+
+@media (max-width: 760px) {
+  [data-portal="v2"] .i-today-h { margin-top: 0; }
+  [data-portal="v2"] .i-today-h .p-h1 { font-size: 28px; }
+}
+@media (min-width: 1000px) {
+  [data-portal="v2"] .i-hero { grid-template-columns: 1.3fr 1fr auto; align-items: center; gap: var(--sp-6); padding: var(--sp-6) 26px; }
+  [data-portal="v2"] .i-today-grid { grid-template-columns: 1fr 1.1fr; gap: 28px; }
+  [data-portal="v2"] .i-week { grid-template-columns: repeat(7, 1fr); }
+}
+
+/* A row of two full-width actions. Deliberately NOT `.i-hero-acts`: that one
+   belongs to the dark class card and fills its buttons for it, so reusing it
+   on a light surface would override `.p-primary`. */
 [data-portal="v2"] .p-actions { display: flex; gap: 8px; }
 [data-portal="v2"] .p-actions > * { flex: 1; min-width: 0; min-height: 48px; border-radius: var(--radius-card); }
 
@@ -1156,11 +1234,6 @@
 [data-portal="v2"] .i-saved { flex: 1; min-width: 0; display: grid; gap: 6px; }
 [data-portal="v2"] .i-saved .p-bar { height: 6px; }
 
-/* ── "Rest of today" — the time is a figure, in its own column ────────────── */
-[data-portal="v2"] .i-when {
-  font-family: var(--font-fig); font-size: 20px; line-height: 1;
-  font-variant-numeric: tabular-nums; flex: 0 0 58px; color: var(--text);
-}
 
 /* ── The register's three-way mark ────────────────────────────────────────── */
 /* Each option is its own 44px target and they do not share one. A segmented
@@ -1320,12 +1393,12 @@
    Everything the three portals SHARE is above and reused as-is. Only what is
    genuinely new to a learner's screens is named here.
 
-   ⚠️ `.s-next` is NOT `.i-next`, and the duplication is deliberate. The
-   instructor's dark card fills its buttons WHITE because it is the one dark
+   ⚠️ `.s-next` is NOT the instructor's `.i-hero`, and the duplication is deliberate. The
+   instructor's dark card fills its buttons in its own colours because it is the one dark
    surface on that screen; the student's card sits above a practice card and
    an outstanding-balance card, so its actions have to read as the primary of
    three rather than as the only one. Merging them means one of the two loses
-   its hierarchy silently — the same trap `.i-next-acts` already documents.
+   its hierarchy silently — the same trap `.i-hero-acts` already documents.
 
    Two refusals are visible in this file: there is no rule that renders a rank,
    a position or a cohort comparison (§2.3 — the leaderboard was removed from
@@ -1371,7 +1444,7 @@
 /* The "when" of a card (Later today · In 8 minutes): the first words of the
    meta line, not a kicker above the title. */
 [data-portal="v2"] .p-when { font-weight: 700; color: var(--accent-text); }
-[data-portal="v2"] .i-next .p-when, [data-portal="v2"] .s-hero:not(.is-calm) .p-when { color: var(--accent-on-ink); }
+[data-portal="v2"] .s-hero:not(.is-calm) .p-when { color: var(--accent-on-ink); }
 [data-portal="v2"] .s-next-title { font: 700 var(--fs-h2)/1.25 var(--font-serif); letter-spacing: -0.01em; margin: 0 0 var(--sp-1); text-wrap: balance; }
 [data-portal="v2"] .s-next-meta { font: 400 13px/1.5 var(--font-ui); color: var(--text-3); }
 [data-portal="v2"] .s-next-acts { display: flex; margin-top: 14px; }
@@ -1656,7 +1729,7 @@
    ground tint instead, the same signal at the size of the thing pressed. */
 [data-portal="v2"] :is(button.p-ghost, a.p-ghost, button.p-outline, a.p-outline,
   button.p-primary, a.p-primary, button.p-action, a.p-action, button.p-icon,
-  button.p-back, .p-seg button, .p-choice > *, .i-next-acts button,
+  button.p-back, .p-seg button, .p-choice > *, .i-hero-acts button, .i-task, .i-day-s,
   .s-hero-acts button, .s-next-acts button, .i-bands button, .i-marks button) {
   transition: transform var(--dur-press) var(--ease-out),
               background-color var(--dur-fast) var(--ease-out),
@@ -1664,7 +1737,7 @@
 }
 [data-portal="v2"] :is(button.p-ghost, a.p-ghost, button.p-outline, a.p-outline,
   button.p-primary, a.p-primary, button.p-action, a.p-action, button.p-icon,
-  button.p-back, .p-seg button, .p-choice > *, .i-next-acts button,
+  button.p-back, .p-seg button, .p-choice > *, .i-hero-acts button, .i-task, .i-day-s,
   .s-hero-acts button, .s-next-acts button, .i-bands button, .i-marks button):active:not(:disabled) {
   transform: scale(0.97);
 }
@@ -1677,6 +1750,8 @@
    is gated to devices that really hover (Emil; impeccable operate.md). */
 @media (hover: hover) and (pointer: fine) {
   [data-portal="v2"] :is(button.p-row, a.p-row, button.p-card, a.p-card):hover { background-color: var(--quiet); }
+  [data-portal="v2"] button.i-task:hover { box-shadow: inset 0 0 0 1px var(--border-btn); }
+  [data-portal="v2"] .i-link:hover { background-color: var(--quiet); color: var(--text); }
   [data-portal="v2"] :is(button.p-ghost, a.p-ghost):hover { background-color: var(--inset); }
   [data-portal="v2"] :is(button.p-outline, a.p-outline, button.p-back, button.p-icon, button.p-action.is-alt, a.p-action.is-alt):hover { border-color: var(--text-3); }
   [data-portal="v2"] .p-nav button:not([aria-current="page"]):hover { color: var(--text); }
@@ -1800,7 +1875,7 @@
      like every other card, so no two right edges disagree (they stopped at
      620px beside 1,115px lists). It is their ACTIONS that are capped — a
      560px button row — which was the real reason for the old cap. */
-  [data-portal="v2"] .i-next-acts, [data-portal="v2"] .s-hero-acts,
+  [data-portal="v2"] .s-hero-acts,
   [data-portal="v2"] .s-next-acts { max-width: 560px; }
   [data-portal="v2"] .s-week, [data-portal="v2"] .s-mins,
   [data-portal="v2"] .s-warm { max-width: 520px; }

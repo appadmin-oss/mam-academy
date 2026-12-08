@@ -152,7 +152,7 @@ t_ok(!preg_match('/\b(FROM|JOIN)\s+(classes|enrollments|attendance)\b/i', $iwRou
 $iwProv = file_get_contents(__DIR__ . '/../../api/modules/portals/lib/instructor-portal.php');
 $iwJs   = file_get_contents(__DIR__ . '/../../assets/js/portal-instructor.js');
 t_ok(strpos($iwProv, 'mam_lms2_instructor_worklist($instructorId') !== false, 'the v2 Home action queue reads the worklist');
-t_ok(strpos($iwProv, "'kind' => 'progress'") !== false && strpos($iwJs, 'acts.map(actionRow)') !== false,
+t_ok(strpos($iwProv, "'kind' => 'progress'") !== false && strpos($iwJs, 'acts.slice(0, 3).map(taskRow)') !== false,
     'and renders its progress reports on Home');
 t_ok(strpos($iwProv, '$byClass[$k] = $g;') !== false,
     'reports are grouped by class — ungrouped, six sessions rendered six identical rows saying "1 progress report to write"');

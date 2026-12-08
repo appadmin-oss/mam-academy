@@ -131,7 +131,6 @@ function mam_iportal_home(int $instructorId): array {
            an empty calendar still gets a printable label. */
         'term_label' => is_array($term) ? (string) ($term['term']['label'] ?? $term['label'] ?? '') : '',
         'next'       => $next,
-        'later'      => array_slice($sessions, 1),
         'actions'    => $actions,
         // Class-first Today (2026-12): the hero is today's next class, else the next one after today.
         'soon'       => $next ? null : $soon,

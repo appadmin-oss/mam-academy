@@ -230,84 +230,97 @@
 
   /* ── 1 · Home ───────────────────────────────────────────────────────────── */
 
+  /* Today (2026-12 prototype, `#teach/today`): the class comes first — one dark
+     card for the next class with the checks that say whether it is ready — then
+     at most three jobs, then the week. Everything is read from the HOME payload
+     (`mam_iportal_home()`); a check the academy keeps no record of (a lesson
+     plan's review) is not shown, rather than guessed. */
   function renderHome() {
     paint(loading('Loading today…'));
     screenReq('home').then(function (d) {
       S.home = d;
-      var n = d.next;
-      var html = '<div class="p-stack">';
+      var n = d.next, c = n || d.soon;
+      var first = String((d.me && d.me.name) || '').split(' ')[0];
+      var hr = Number(d.hour);
+      var greet = hr < 12 ? 'Good morning' : (hr < 17 ? 'Good afternoon' : 'Good evening');
+      var away = d.soon ? Number(d.soon.days_away) : 0;
+      var when = n ? 'next class today'
+        : (d.soon ? 'next class in ' + away + ' ' + plural(away, 'day', 'days') : 'no classes booked');
+      var html = '<header class="i-today-h"><h1 class="p-h1">' + esc(greet + (first ? ', ' + first : '')) + '</h1>'
+        + '<p class="i-today-date">' + esc(dayLabel(d.today) + ' · ' + when) + '</p></header>';
 
-      if (n) {
-        S.sessionId = Number(n.id);
-        var meta = [fmtTime(n.scheduled_at), n.room, n.cohort_title,
-                    (n.roster != null ? n.roster + ' ' + plural(Number(n.roster), 'student', 'students') : null)]
-                   .filter(Boolean).join(' · ');
-        /* The title leads; WHEN is the first words of the meta line, not a
-           kicker label above the title (impeccable's eyebrow ban, 2026-11). */
-        html += '<section class="i-next">'
-          + '<h2 class="i-next-title">' + esc(n.title || n.cohort_title || 'Your next class') + '</h2>'
-          + '<div class="i-next-meta"><span class="p-when">' + esc(startsIn(n.starts_in_min)) + '</span> · ' + esc(meta) + '</div>'
-          + '<div class="i-next-acts">'
-          + '<button type="button" class="is-wide" data-screen="register" data-session="' + esc(n.id) + '">'
-          + (n.register_taken ? 'Open the register' : 'Take the register') + '</button>'
-          + '<button type="button" class="is-icon" data-screen="qr" data-arg="' + esc(n.id) + '" aria-label="Show the check-in QR code">'
-          + '<i class="fa-solid fa-qrcode" aria-hidden="true"></i></button>'
+      if (c) {
+        if (n) S.sessionId = Number(n.id);
+        var place = c.mode === 'online' ? 'Online' : (c.room || '');
+        var meta = [dayLabel(String(c.scheduled_at || '').slice(0, 10)) + ' · ' + fmtClock(c.scheduled_at), place]
+          .filter(Boolean).join(' · ');
+        var ready = (d.readiness || []).map(function (r) {
+          return '<li class="' + (r.ok ? 'is-ok' : 'is-no') + '"><i class="' + (r.ok ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle')
+            + '" aria-hidden="true"></i>' + esc(r.text) + '</li>';
+        }).join('');
+        html += '<section class="i-hero" aria-label="Your next class">'
+          + '<div class="i-hero-main"><h2 class="i-hero-title">' + esc(c.cohort_title || c.title || 'Your next class') + '</h2>'
+          + '<p class="i-hero-meta">' + esc(meta) + '</p>'
+          + (c.title && c.title !== c.cohort_title ? '<p class="i-hero-topic">' + esc(c.title) + '</p>' : '') + '</div>'
+          + (ready ? '<ul class="i-ready">' + ready + '</ul>' : '')
+          + '<div class="i-hero-acts">'
+          + (n ? '<button type="button" class="is-primary" data-screen="register" data-session="' + esc(n.id) + '">'
+            + (n.register_taken ? 'Open the register' : 'Take the register') + '</button>' : '')
+          + '<button type="button" class="is-second" data-screen="cohort" data-arg="' + esc(c.cohort_id) + '">Open the class</button>'
           + '</div></section>';
-      } else {
-        html += '<section class="p-card">' + h1('Nothing scheduled', 'No more classes today. Anything waiting is below.') + '</section>';
       }
 
       var acts = d.actions || [];
-      if (acts.length) {
-        var overdue = acts.filter(function (a) { return !!a.overdue || Number(a.overdue_days) > 0; }).length;
-        html += '<section class="p-card is-flush' + (overdue ? ' is-urgent' : '') + '">'
-          + '<div class="p-card-head p-line">'
-          + '<span class="p-label">Action required</span>'
-          + (overdue ? '<span class="p-num p-bad p-title">' + overdue + ' overdue</span>' : '')
-          + '</div><div class="p-rows">'
-          + acts.map(actionRow).join('')
-          + '</div></section>';
-      }
-
-      var later = d.later || [];
-      if (later.length) {
-        html += '<section class="p-card is-flush">'
-          + '<div class="p-card-head"><span class="p-label">Rest of today</span></div>'
-          + '<div class="p-rows">' + later.map(function (s) {
-            var sub = [s.room, (s.roster != null ? s.roster + ' ' + plural(Number(s.roster), 'student', 'students') : null),
-                       s.mode === 'online' ? 'Online' : null].filter(Boolean).join(' · ');
-            return '<button type="button" class="p-row" data-screen="register" data-session="' + esc(s.id) + '">'
-              + '<span class="i-when">' + esc(fmtClock(s.scheduled_at)) + '</span>'
-              + '<span class="p-row-main"><span class="p-title">' + esc(s.title || s.cohort_title || 'Class') + '</span>'
-              + (sub ? '<span class="p-caption">' + esc(sub) + '</span>' : '') + '</span></button>';
-          }).join('') + '</div></section>';
-      }
-
-      html += '</div>';
+      var tasks = acts.slice(0, 3).map(taskRow).join('');
+      var week = (d.week || []).map(function (day) {
+        var ss = (day.sessions || []).map(function (s) {
+          return '<button type="button" class="i-day-s" data-screen="cohort" data-arg="' + esc(s.cohort_id) + '">'
+            + esc(s.time + ' ' + String(s.title || 'Class').split(' · ')[0]) + '</button>';
+        }).join('');
+        return '<div class="i-day' + (day.today ? ' is-today' : '') + '">'
+          + '<span class="i-day-dow">' + esc(day.today ? 'Today' : day.dow) + '</span>'
+          + '<span class="i-day-n">' + esc(day.day) + '</span>'
+          + (ss || '<span class="i-day-free">Free</span>') + '</div>';
+      }).join('');
+      html += '<div class="i-today-grid">'
+        + '<section aria-labelledby="iThree"><div class="i-sh"><h2 class="p-h2" id="iThree">Three things</h2>'
+        + '<span class="p-meta">' + acts.length + ' in all</span></div>'
+        + (tasks || '<p class="i-alldone"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>All done. Enjoy the evening.</p>')
+        + '</section>'
+        + '<section aria-labelledby="iWeek"><div class="i-sh"><h2 class="p-h2" id="iWeek">This week</h2>'
+        + '<button type="button" class="i-link" data-screen="classes">Timetable</button></div>'
+        + '<div class="i-week">' + week + '</div></section></div>';
       paint(html);
     }).catch(function (err) { paint(empty('triangle-exclamation', errOf(err, 'Could not load today.'))); });
   }
 
-  /* An action row is a BUTTON when there is a screen to go to and a plain row
-     when there is not — a control that looks tappable and does nothing is how a
-     queue stops being believed. */
-  function actionRow(a) {
-    /* The provider says where each row goes (`screen`, and `arg` for one
-       session); this file does not keep its own kind→screen table any more. */
+  /* "Tue 8 Dec" from a Lagos date (YYYY-MM-DD). Built in UTC from the parts, so
+     the reader's own clock cannot move it to another day. */
+  function dayLabel(ymd) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
+    if (!m) return '';
+    var dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dt.getUTCDay()] + ' ' + (+m[3]) + ' '
+      + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1];
+  }
+
+  /* One job. A BUTTON when the provider names a screen and a plain row when it
+     does not — a control that looks tappable and does nothing is how a queue
+     stops being believed. The minutes are the provider's estimate, said "~". */
+  function taskRow(a) {
     var to = a.screen && SCREENS[a.screen] ? a.screen : null;
     var late = !!a.overdue || Number(a.overdue_days) > 0;
-    var age = a.overdue ? 'Overdue'
-      : (a.days != null ? (Number(a.days) > 0 ? a.days + 'd waiting' : 'Today') : '');
-    var ico = a.kind === 'password' ? 'key' : (a.kind === 'progress' ? 'file-pen' : (a.kind === 'report' ? 'file-pen' : 'clock'));
-    var inner = '<i class="fa-solid fa-' + (late ? 'circle-exclamation' : ico)
-      + ' p-row-ico' + (late ? ' is-bad' : (a.kind === 'report' || a.kind === 'progress' || a.kind === 'password' ? ' is-warn' : '')) + '" aria-hidden="true"></i>'
-      + '<span class="p-row-main"><span class="p-title">' + esc(a.label || '') + '</span>'
+    var ico = a.kind === 'password' ? 'key' : (a.kind === 'register' ? 'clipboard-check'
+      : (a.kind === 'marking' ? 'pen' : (a.kind === 'teachbacks' ? 'chalkboard-user' : 'file-pen')));
+    var est = (late ? 'Overdue · ' : '') + (a.est_min ? '~' + a.est_min + ' min' : '');
+    var inner = '<span class="i-task-ico' + (late ? ' is-bad' : '') + '"><i class="fa-solid fa-' + ico + '" aria-hidden="true"></i></span>'
+      + '<span class="i-task-main"><span class="p-title">' + esc(a.label || '') + '</span>'
       + (a.detail ? '<span class="p-caption">' + esc(a.detail) + '</span>' : '') + '</span>'
-      + (age ? '<span class="p-caption ' + (late ? 'p-bad p-strong' : '') + '">' + esc(age) + '</span>' : '');
+      + (est ? '<span class="i-task-est' + (late ? ' p-bad' : '') + '">' + esc(est) + '</span>' : '');
     return to
-      ? '<button type="button" class="p-row' + (late ? ' is-bad-bg' : '') + '" data-screen="' + esc(to) + '"'
+      ? '<button type="button" class="i-task" data-screen="' + esc(to) + '"'
         + (a.arg != null ? ' data-arg="' + esc(a.arg) + '"' : '') + '>' + inner + '</button>'
-      : '<div class="p-row' + (late ? ' is-bad-bg' : '') + '">' + inner + '</div>';
+      : '<div class="i-task">' + inner + '</div>';
   }
 
   /* ── 2 · Register ───────────────────────────────────────────────────────── */

@@ -143,3 +143,26 @@ $iBlock = strstr($css, 'INSTRUCTOR PORTAL — the components');
 t_ok($iBlock !== false, 'the instructor block is present and labelled');
 preg_match_all('/^\.[a-z][a-z0-9-]*\s*\{/m', (string) $iBlock, $unscoped);
 t_eq($unscoped[0], [], 'every instructor rule is scoped under [data-portal="v2"]');
+
+t_group('instructor portal v2 — Today (2026-12 prototype)');
+/* renderHome draws the prototype's #teach/today; verified against it with Faithful
+   (docs/design/2026-12-prototype/faithful.deviations.json lists every declared difference). */
+$IU_home = '';
+if (preg_match('/function renderHome\(\) \{.*?\n  \}\n/s', $js, $IU_m)) $IU_home = $IU_m[0];
+t_ok($IU_home !== '', 'renderHome is found');
+t_ok(str_contains($IU_home, 'Three things') && str_contains($IU_home, 'This week'), 'the class card is followed by Three things and This week');
+t_ok(str_contains($IU_home, 'acts.slice(0, 3)'), 'at most THREE jobs are drawn…');
+t_ok(str_contains($IU_home, "acts.length + ' in all"), '…and the whole count is said beside them');
+t_ok(str_contains($IU_home, 'All done. Enjoy the evening.'), 'an empty queue says so in words, not with an empty box');
+t_ok(str_contains($IU_home, 'data-screen="cohort"') && str_contains($IU_home, 'Open the class'), 'the class card opens its class');
+t_ok(str_contains($IU_home, 'data-screen="register"'), 'a class TODAY offers its register');
+t_ok(str_contains($IU_home, "day.today ? 'Today' : day.dow") && str_contains($IU_home, 'i-day-free">Free'),
+    'the week: Today first, a day with no class says Free');
+t_ok(str_contains($IU_home, 'Number(d.hour)') && !preg_match('/new Date\(\)\.getHours/', $js),
+    'the greeting reads the server\'s Lagos hour, never the reader\'s clock');
+t_ok((bool) preg_match('/function dayLabel\(ymd\) \{.*Date\.UTC/s', $js), 'dates are built from their Lagos parts, so no clock moves them a day');
+t_ok(!str_contains($IU_home, 'p-label'), 'no kicker label above the class name');
+t_ok(!str_contains($js, 'actionRow') && !str_contains($js, 'i-next') && !preg_match('/\.i-next[ {.,:-]/', $css),
+    'the old Home (actionRow, .i-next) is gone, not left beside the new one');
+t_ok(str_contains($css, '--good-on-ink: #0B6E4C;') && str_contains($css, '--good-on-ink: #7BC29A;'),
+    'the done-check colour inverts with the card in dark mode');
