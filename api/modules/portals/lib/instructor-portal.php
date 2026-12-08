@@ -112,6 +112,13 @@ function mam_iportal_home(int $instructorId): array {
        round trip this design is built to avoid. */
     $me = mam_db_row('SELECT id, name, avatar_url FROM users WHERE id = ?', [$instructorId]);
     $term = mam_iportal_try(fn() => mam_calendar_current_term(), null);
+    $actions = mam_iportal_actions($instructorId);
+    foreach ($actions as &$a) $a['est_min'] = mam_iportal_est_min($a);
+    unset($a);
+    $soon = $next ? null : mam_iportal_try(fn() => mam_iportal_soon($instructorId), null);
+    if ($next) {
+        $next['substitute_id'] = mam_db_row('SELECT substitute_id FROM class_sessions WHERE id = ?', [(int) $next['id']])['substitute_id'] ?? null;
+    }
 
     return [
         'me'         => [
@@ -125,7 +132,13 @@ function mam_iportal_home(int $instructorId): array {
         'term_label' => is_array($term) ? (string) ($term['term']['label'] ?? $term['label'] ?? '') : '',
         'next'       => $next,
         'later'      => array_slice($sessions, 1),
-        'actions'    => mam_iportal_actions($instructorId),
+        'actions'    => $actions,
+        // Class-first Today (2026-12): the hero is today's next class, else the next one after today.
+        'soon'       => $next ? null : $soon,
+        'readiness'  => ($next ?? $soon) ? mam_iportal_readiness($instructorId, $next ?? $soon) : [],
+        'week'       => mam_iportal_try(fn() => mam_iportal_week($instructorId), []),
+        'hour'       => (int) (new DateTimeImmutable('@' . time()))->setTimezone(mam_session_tz())->format('G'),
+        'today'      => mam_session_today(),
     ];
 }
 
@@ -797,6 +810,12 @@ function mam_iportal_classes(int $me): array {
             array_merge([mam_session_now()], array_keys($whole)));
         foreach ($cohorts as &$c) {
             $c['role'] = $whole[(int) $c['id']] ?? null;
+            $c['to_mark'] = (int) (mam_db_row(
+                "SELECT COUNT(*) c FROM submissions s JOIN assignments a ON a.id = s.assignment_id
+                  WHERE a.cohort_id = ? AND s.status = 'submitted'
+                    AND NOT EXISTS (SELECT 1 FROM submission_reviews sr WHERE sr.submission_id = s.id)", [(int) $c['id']])['c'] ?? 0);
+            $c['next_title'] = $c['next_at'] ? (mam_db_row("SELECT title FROM class_sessions WHERE cohort_id = ? AND status = 'scheduled' AND scheduled_at = ? LIMIT 1",
+                [(int) $c['id'], $c['next_at']])['title'] ?? null) : null;
             $c['mode_label'] = mam_iportal_mode_label((string) ($c['mode'] ?? ''));
         }
         unset($c);
@@ -913,6 +932,7 @@ function mam_iportal_cohort(int $me, int $cohortId): array {
         'series_rule' => 'Holidays and breaks on the academy calendar are skipped, and so is any time this class already meets. A clash with another class is made and listed so you can move it.',
         'proposal_rule' => 'Proposals are reviewed by the academy before they change the live syllabus.',
         // Students' chat and screen sharing in this class's online sessions; only a lead or an admin may change it.
+        'page'      => mam_iportal_try(fn() => mam_iportal_cohort_page($me, $cohortId), null),
         'live'      => function_exists('mam_live_class_prefs') ? mam_iportal_try(fn() => mam_live_class_prefs($cohortId) + [
                            'can_change' => mam_iportal_is_admin() || in_array(mam_teaching_role($me, $cohortId), ['lead', 'assistant'], true)], null) : null,
     ];
@@ -1250,5 +1270,195 @@ function mam_iportal_record(int $me, int $studentId): array {
             'attended_pct' => $total > 0 ? (int) round(($sum['present'] + $sum['late']) / $total * 100) : null],
         'attendance' => $rows,
         'contact_rule' => 'Contact details are kept by the office. Ask them to reach the family.',
+    ];
+}
+
+/* ═══ Class-first (the 2026-12 prototype, docs/design/2026-12-prototype) ═════
+   Today is the next class with its checks, up to three jobs with a time
+   estimate, and the week; a class is one page with tabs. Everything below is
+   READ from records that already exist. Where the prototype shows something
+   the academy does not record yet (a lesson plan's review state, a latest
+   band per student) the payload has no key for it: a check that cannot be
+   answered from a record is left out, never shown as a guess. */
+
+/** Minutes a job usually takes, said as "about" on the screen. Never a deadline. */
+const MAM_IPORTAL_EST_MIN = ['password' => 2, 'register' => 2, 'marking' => 4, 'teachbacks' => 3, 'progress' => 3];
+
+function mam_iportal_est_min(array $a): int {
+    $per = MAM_IPORTAL_EST_MIN[$a['kind'] ?? ''] ?? 3;
+    // A register is one sitting however many are open; the rest scale, capped so a backlog reads as a backlog.
+    $n = ($a['kind'] ?? '') === 'register' || ($a['kind'] ?? '') === 'password' ? 1 : max(1, (int) ($a['count'] ?? 1));
+    return min(60, $per * $n);
+}
+
+/** Students not yet handed in for a class's latest piece of set work, and how many hand-ins wait for a mark. */
+function mam_iportal_cohort_work(int $me, int $cohortId): array {
+    $sets = array_values(array_filter(mam_iportal_try(fn() => mam_iportal_assignment_sets($me), []),
+        static fn($s) => (int) ($s['cohort_id'] ?? 0) === $cohortId));
+    $toMark = (int) (mam_db_row(
+        "SELECT COUNT(*) c FROM submissions s JOIN assignments a ON a.id = s.assignment_id
+          WHERE a.cohort_id = ? AND s.status = 'submitted'
+            AND NOT EXISTS (SELECT 1 FROM submission_reviews sr WHERE sr.submission_id = s.id)", [$cohortId])['c'] ?? 0);
+    $latest = $sets[0] ?? null;
+    return ['sets' => $sets, 'to_mark' => $toMark,
+            'latest' => $latest ? ['key' => $latest['key'], 'title' => $latest['title'], 'due_on' => $latest['due_on'],
+                                   'handed_in' => (int) $latest['handed_in'], 'count' => (int) $latest['count']] : null];
+}
+
+/**
+ * The checks beside a class on Today and on its page. Each is [ok, words] and
+ * each is read from a record: who is teaching (cohort_staff / the session's
+ * cover), the latest set work's hand-ins, the register for a session already
+ * under way, and the roster. Order is fixed so the eye learns where to look.
+ */
+function mam_iportal_readiness(int $me, array $s, ?array $work = null): array {
+    $out = [];
+    $cover = (int) ($s['substitute_id'] ?? 0);
+    if ($cover > 0 && $cover !== $me) {
+        $who = (string) (mam_db_row('SELECT name FROM users WHERE id = ?', [$cover])['name'] ?? 'a cover');
+        $out[] = ['ok' => true, 'text' => 'Covered by ' . $who];
+    } else {
+        $out[] = ['ok' => true, 'text' => 'You\'re teaching'];
+    }
+    $w = $work ?? mam_iportal_cohort_work($me, (int) $s['cohort_id']);
+    if ($w['latest']) {
+        $l = $w['latest'];
+        $out[] = ['ok' => $l['handed_in'] >= $l['count'], 'text' => 'Hand-ins ' . $l['handed_in'] . ' of ' . $l['count']];
+    }
+    $started = ($ts = mam_session_ts((string) ($s['scheduled_at'] ?? ''))) !== null && $ts <= time();
+    if ($started) {
+        $taken = (int) (mam_db_row('SELECT COUNT(*) c FROM session_attendance WHERE session_id = ?', [(int) $s['id']])['c'] ?? 0) > 0;
+        $out[] = ['ok' => $taken, 'text' => $taken ? 'Register taken' : 'Register not taken'];
+    }
+    $n = (int) ($s['roster'] ?? 0);
+    $out[] = ['ok' => true, 'text' => $n . ' ' . ($n === 1 ? 'student' : 'students')];
+    return $out;
+}
+
+/**
+ * The seven days from today (Lagos), each with the classes this teacher has on
+ * it. A day with none says Free — that is information, not an empty state.
+ */
+function mam_iportal_week(int $me): array {
+    $today = new DateTimeImmutable(mam_session_today());
+    $end = $today->modify('+6 days')->format('Y-m-d') . ' 23:59:59';
+    [$tsq, $tsa] = mam_teaching_session_sql('cs', $me);
+    $rows = mam_db_all(
+        "SELECT cs.id, cs.title, cs.scheduled_at, co.id AS cohort_id, co.title AS cohort_title
+           FROM class_sessions cs JOIN cohorts co ON co.id = cs.cohort_id
+          WHERE $tsq AND cs.status IN ('scheduled','held')
+            AND cs.scheduled_at >= ? AND cs.scheduled_at <= ?
+          ORDER BY cs.scheduled_at", array_merge($tsa, [$today->format('Y-m-d') . ' 00:00:00', $end]));
+    $days = [];
+    for ($i = 0; $i < 7; $i++) {
+        $d = $today->modify("+$i days");
+        $days[$d->format('Y-m-d')] = ['date' => $d->format('Y-m-d'), 'dow' => $d->format('D'), 'day' => (int) $d->format('j'),
+                                      'today' => $i === 0, 'sessions' => []];
+    }
+    foreach ($rows as $r) {
+        $k = substr((string) $r['scheduled_at'], 0, 10);
+        if (!isset($days[$k])) continue;
+        $days[$k]['sessions'][] = ['id' => (int) $r['id'], 'cohort_id' => (int) $r['cohort_id'],
+            'time' => substr((string) $r['scheduled_at'], 11, 5), 'title' => (string) ($r['cohort_title'] ?: $r['title'])];
+    }
+    return array_values($days);
+}
+
+/** The next session of theirs after today, for a Today with no class left today. */
+function mam_iportal_soon(int $me): ?array {
+    [$tsq, $tsa] = mam_teaching_session_sql('cs', $me);
+    $s = mam_db_row(
+        "SELECT cs.id, cs.title, cs.scheduled_at, cs.duration_min, cs.room, cs.mode, cs.status, cs.substitute_id,
+                co.id AS cohort_id, co.title AS cohort_title,
+                (SELECT COUNT(DISTINCT ce.student_id) FROM course_enrollments ce
+                  WHERE ce.cohort_id = co.id AND ce.status IN ('active','completed')) AS roster
+           FROM class_sessions cs JOIN cohorts co ON co.id = cs.cohort_id
+          WHERE $tsq AND cs.status = 'scheduled' AND cs.scheduled_at > ?
+          ORDER BY cs.scheduled_at LIMIT 1", array_merge($tsa, [mam_session_today() . ' 23:59:59']));
+    if (!$s) return null;
+    $s['days_away'] = (int) (new DateTimeImmutable(mam_session_today()))->diff(new DateTimeImmutable(substr((string) $s['scheduled_at'], 0, 10)))->days;
+    return $s;
+}
+
+/**
+ * What a class's page adds to `mam_iportal_cohort()`: the next lesson and its
+ * checks, what needs the teacher in THIS class, the roster with attendance, the
+ * recent registers, the set work and three figures for the term. Attendance is
+ * present-or-late over sessions whose register was taken; a student with fewer
+ * than three marks has no percentage yet (null), because one absence is 0%.
+ */
+function mam_iportal_cohort_page(int $me, int $cohortId): array {
+    $now = mam_session_now();
+    $work = mam_iportal_cohort_work($me, $cohortId);
+
+    $next = mam_db_row(
+        "SELECT cs.id, cs.title, cs.scheduled_at, cs.duration_min, cs.room, cs.mode, cs.substitute_id, cs.cohort_id
+           FROM class_sessions cs WHERE cs.cohort_id = ? AND cs.status = 'scheduled' AND cs.scheduled_at >= ?
+          ORDER BY cs.scheduled_at LIMIT 1", [$cohortId, mam_session_wall(time() - 2 * 3600)]);
+
+    $roster = mam_db_all(
+        "SELECT DISTINCT u.id, u.name FROM course_enrollments ce JOIN users u ON u.id = ce.student_id
+          WHERE ce.cohort_id = ? AND ce.status IN ('active','completed') ORDER BY u.name", [$cohortId]);
+    $att = [];
+    foreach (mam_db_all(
+        "SELECT sa.student_id, COUNT(*) n, SUM(CASE WHEN sa.status IN ('present','late','left_early') THEN 1 ELSE 0 END) here
+           FROM session_attendance sa JOIN class_sessions cs ON cs.id = sa.session_id
+          WHERE cs.cohort_id = ? GROUP BY sa.student_id", [$cohortId]) as $a) {
+        $att[(int) $a['student_id']] = [(int) $a['n'], (int) $a['here']];
+    }
+    $low = [];
+    foreach ($roster as &$r) {
+        [$n, $here] = $att[(int) $r['id']] ?? [0, 0];
+        $r['id'] = (int) $r['id'];
+        $r['marked'] = $n;
+        $r['attendance'] = $n >= 3 ? (int) round($here * 100 / $n) : null;
+        if ($r['attendance'] !== null && $r['attendance'] < 75) $low[] = $r['name'];
+    }
+    unset($r);
+    if ($next) $next['roster'] = count($roster);
+
+    $past = mam_db_all(
+        "SELECT cs.id, cs.title, cs.scheduled_at FROM class_sessions cs
+          WHERE cs.cohort_id = ? AND cs.status IN ('scheduled','held') AND cs.scheduled_at < ?
+          ORDER BY cs.scheduled_at DESC LIMIT 8", [$cohortId, $now]);
+    $registers = [];
+    $open = [];
+    foreach ($past as $p) {
+        $marks = mam_db_all(
+            "SELECT u.name, sa.status FROM session_attendance sa JOIN users u ON u.id = sa.student_id
+              WHERE sa.session_id = ? ORDER BY u.name", [(int) $p['id']]);
+        $c = ['present' => 0, 'late' => 0, 'absent' => 0, 'other' => 0];
+        foreach ($marks as $m) $c[isset($c[$m['status']]) ? $m['status'] : 'other']++;
+        if (!$marks) $open[] = (int) $p['id'];
+        $registers[] = ['id' => (int) $p['id'], 'title' => (string) $p['title'], 'scheduled_at' => $p['scheduled_at'],
+            'marked' => count($marks), 'here' => $c['present'] + $c['late'], 'late' => $c['late'], 'absent' => $c['absent'],
+            'pct' => $marks ? (int) round(($c['present'] + $c['late']) * 100 / count($marks)) : 0,
+            'marks' => array_map(static fn($m) => ['name' => (string) $m['name'], 'status' => (string) $m['status']], $marks)];
+    }
+
+    $signals = [];
+    if ($open) $signals[] = ['icon' => 'clipboard-check', 'text' => count($open) . ' register' . (count($open) === 1 ? '' : 's') . ' not taken',
+                             'go' => 'session', 'arg' => $open[count($open) - 1], 'cta' => 'Take it'];
+    if ($work['to_mark'] > 0) $signals[] = ['icon' => 'pen', 'text' => $work['to_mark'] . ' hand-in' . ($work['to_mark'] === 1 ? '' : 's') . ' to mark',
+                             'go' => 'marking', 'arg' => null, 'cta' => 'Mark'];
+    if ($low) $signals[] = ['icon' => 'arrow-trend-down', 'text' => count($low) . ' student' . (count($low) === 1 ? '' : 's') . ' under 75% attendance: '
+                             . implode(', ', array_map(static fn($n) => explode(' ', trim($n))[0], $low)),
+                             'go' => 'cohort', 'arg' => $cohortId . '/people', 'cta' => 'See them'];
+
+    $tot = mam_db_row(
+        "SELECT COUNT(*) n, SUM(CASE WHEN scheduled_at < ? THEN 1 ELSE 0 END) held
+           FROM class_sessions WHERE cohort_id = ? AND status IN ('scheduled','held')", [$now, $cohortId]);
+    $allMarks = array_sum(array_map(static fn($a) => $a[0], $att));
+    $allHere  = array_sum(array_map(static fn($a) => $a[1], $att));
+    return [
+        'next'      => $next ? $next + ['readiness' => mam_iportal_readiness($me, $next, $work)] : null,
+        'signals'   => $signals,
+        'roster'    => $roster,
+        'registers' => $registers,
+        'work'      => $work,
+        'kpi'       => ['attendance' => $allMarks ? (int) round($allHere * 100 / $allMarks) : null,
+                        'held' => (int) ($tot['held'] ?? 0), 'sessions' => (int) ($tot['n'] ?? 0),
+                        'latest' => $work['latest']],
+        'register_rule' => 'Registers come from the door scanner, check-in and the call. Correct one only if the record is wrong; the change is kept with your name.',
     ];
 }
