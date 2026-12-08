@@ -1980,6 +1980,20 @@ with every rule's source and where it meets this file, is
 `docs/design/2026-11-design-system/RESEARCH.md`; the before-state is
 `CRITIQUE.md` beside it. `test_portal_design_system.php` pins the guarantees.
 
+- ⚠️ **The 2026-12 prototype is the source now (owner, 2026-12-08: "use the
+  prototype's warm palette. Use EVERYTHING AS IS in the prototype").** The
+  colour tokens are the prototype's warm `--u-*` set in BOTH themes (ink
+  `#211A13`, amber `#F2A93B`, `#9A5B00` for amber words, a white page), the
+  pill is 999px, and the desktop column is the prototype's 1,240px `.pg`. A
+  screen rebuilt from the prototype keeps its sizes AS IS (half pixels, 11px,
+  the "Next class" kicker): its CSS sits between `⟦prototype⟧` and
+  `⟦end prototype⟧` in portal-v2.css, and `test_portal_design_system.php`
+  cuts that block out before reading the role-scale and kicker rules. Today is
+  the first such block. `--panel` is the prototype's dark class card and,
+  unlike `--ink`, does NOT invert in dark mode. Verify a rebuilt screen with
+  Faithful (`docs/design/2026-12-prototype/faithful.deviations.json` lists
+  only what the data cannot show: no lesson-plan record, real dates and
+  classes in the week, Font Awesome for Lucide).
 - **Tokens in `portal-v2.css`:** text roles `--fs-caption/meta/body/title/name/h2/h1`
   = 12 · 13 · 14 · 15 · 17 · 20 · 26 (no half steps; 16px is the form floor,
   not a role; `.p-label` is 12px now — the 11px exception is gone); spacing
@@ -2001,7 +2015,7 @@ with every rule's source and where it meets this file, is
   the toast rises 8px. Nothing animates on load, tab change or a list paint.
   Reduced motion keeps opacity/colour and drops movement — the spinner rule
   in the accessibility contract is unchanged.
-- **Desktop:** ONE 1,040px column for every screen (cards full width; action
+- **Desktop:** ONE 1,240px column (the prototype's, 2026-12-08) for every screen (cards full width; action
   rows capped at 560px; `.p-line` and `.p-field` at 560px; prose at 72ch).
 - **Guardian:** the money tab is **Fees** and is the FAMILY's (every child's
   invoices on one screen, one `parent/fees` call per child, the total from

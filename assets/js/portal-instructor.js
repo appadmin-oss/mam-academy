@@ -246,20 +246,21 @@
       var away = d.soon ? Number(d.soon.days_away) : 0;
       var when = n ? 'next class today'
         : (d.soon ? 'next class in ' + away + ' ' + plural(away, 'day', 'days') : 'no classes booked');
-      var html = '<header class="i-today-h"><h1 class="p-h1">' + esc(greet + (first ? ', ' + first : '')) + '</h1>'
+      var html = '<div class="i-today"><header class="i-today-h"><h1 class="p-h1">' + esc(greet + (first ? ', ' + first : '')) + '</h1>'
         + '<p class="i-today-date">' + esc(dayLabel(d.today) + ' · ' + when) + '</p></header>';
 
       if (c) {
         if (n) S.sessionId = Number(n.id);
-        var place = c.mode === 'online' ? 'Online' : (c.room || '');
-        var meta = [dayLabel(String(c.scheduled_at || '').slice(0, 10)) + ' · ' + fmtClock(c.scheduled_at), place]
+        var place = c.mode === 'online' ? 'Google Meet' : (c.room || '');
+        /* 24-hour, as the prototype and the week below: the Lagos wall clock the server sent. */
+        var meta = [dayLabel(String(c.scheduled_at || '').slice(0, 10)) + ' · ' + String(c.scheduled_at || '').slice(11, 16), place]
           .filter(Boolean).join(' · ');
         var ready = (d.readiness || []).map(function (r) {
-          return '<li class="' + (r.ok ? 'is-ok' : 'is-no') + '"><i class="' + (r.ok ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle')
+          return '<li class="' + (r.ok ? 'is-ok' : 'is-no') + '"><i class="' + (r.ok ? 'fa-regular fa-circle-check' : 'fa-regular fa-circle')
             + '" aria-hidden="true"></i>' + esc(r.text) + '</li>';
         }).join('');
         html += '<section class="i-hero" aria-label="Your next class">'
-          + '<div class="i-hero-main"><h2 class="i-hero-title">' + esc(c.cohort_title || c.title || 'Your next class') + '</h2>'
+          + '<div class="i-hero-main"><span class="i-hero-k">Next class</span><h2 class="i-hero-title">' + esc(c.cohort_title || c.title || 'Your next class') + '</h2>'
           + '<p class="i-hero-meta">' + esc(meta) + '</p>'
           + (c.title && c.title !== c.cohort_title ? '<p class="i-hero-topic">' + esc(c.title) + '</p>' : '') + '</div>'
           + (ready ? '<ul class="i-ready">' + ready + '</ul>' : '')
@@ -283,13 +284,13 @@
           + (ss || '<span class="i-day-free">Free</span>') + '</div>';
       }).join('');
       html += '<div class="i-today-grid">'
-        + '<section aria-labelledby="iThree"><div class="i-sh"><h2 class="p-h2" id="iThree">Three things</h2>'
-        + '<span class="p-meta">' + acts.length + ' in all</span></div>'
+        + '<section aria-labelledby="iThree"><div class="i-sh"><h3 id="iThree">Three things</h3>'
+        + '<span>' + acts.length + ' in all</span></div>'
         + (tasks || '<p class="i-alldone"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>All done. Enjoy the evening.</p>')
         + '</section>'
-        + '<section aria-labelledby="iWeek"><div class="i-sh"><h2 class="p-h2" id="iWeek">This week</h2>'
+        + '<section aria-labelledby="iWeek"><div class="i-sh"><h3 id="iWeek">This week</h3>'
         + '<button type="button" class="i-link" data-screen="classes">Timetable</button></div>'
-        + '<div class="i-week">' + week + '</div></section></div>';
+        + '<div class="i-week">' + week + '</div></section></div></div>';
       paint(html);
     }).catch(function (err) { paint(empty('triangle-exclamation', errOf(err, 'Could not load today.'))); });
   }
@@ -314,9 +315,9 @@
       : (a.kind === 'marking' ? 'pen' : (a.kind === 'teachbacks' ? 'chalkboard-user' : 'file-pen')));
     var est = (late ? 'Overdue · ' : '') + (a.est_min ? '~' + a.est_min + ' min' : '');
     var inner = '<span class="i-task-ico' + (late ? ' is-bad' : '') + '"><i class="fa-solid fa-' + ico + '" aria-hidden="true"></i></span>'
-      + '<span class="i-task-main"><span class="p-title">' + esc(a.label || '') + '</span>'
-      + (a.detail ? '<span class="p-caption">' + esc(a.detail) + '</span>' : '') + '</span>'
-      + (est ? '<span class="i-task-est' + (late ? ' p-bad' : '') + '">' + esc(est) + '</span>' : '');
+      + '<span class="i-task-main"><b>' + esc(a.label || '') + '</b>'
+      + (a.detail ? '<small>' + esc(a.detail) + '</small>' : '') + '</span>'
+      + (est ? '<em class="i-task-est">' + esc(est) + '</em>' : '');
     return to
       ? '<button type="button" class="i-task" data-screen="' + esc(to) + '"'
         + (a.arg != null ? ' data-arg="' + esc(a.arg) + '"' : '') + '>' + inner + '</button>'

@@ -13,7 +13,17 @@ declare(strict_types=1);
 $PD_root = dirname(__DIR__, 2);
 $PD_css  = (string) file_get_contents($PD_root . '/assets/css/portal-v2.css');
 $PD_code = static fn(string $f) => preg_replace(['~/\*.*?\*/~s', '~^\s*//.*$~m'], '', (string) file_get_contents($PD_root . '/' . $f));
-$PD_rules = preg_replace('~/\*.*?\*/~s', '', $PD_css);
+/* The owner, 2026-12-08: the instructor Today is the 2026-12 prototype AS IS —
+   its half-pixel and 11px sizes and its "Next class" kicker included. That
+   block is marked ⟦prototype⟧ … ⟦end prototype⟧ in the stylesheet and read
+   out here; everything else keeps the role scale. */
+t_group('portal design system — the prototype block is marked and bounded');
+t_eq(substr_count($PD_css, '⟦prototype⟧'), 1, 'exactly one prototype block opens');
+t_eq(substr_count($PD_css, '⟦end prototype⟧'), 1, 'and it closes');
+t_ok(str_contains($PD_css, 'The owner, 2026-12-08'), 'it carries the owner\'s decision');
+$PD_proto = preg_replace('~/\* ── Today \(2026-12 prototype.*?⟦end prototype⟧ \*/~s', '', $PD_css);
+t_ok(strlen($PD_proto) < strlen($PD_css) && !str_contains($PD_proto, '.i-day-dow'), 'the block is cut out cleanly before the scale rules are read');
+$PD_rules = preg_replace('~/\*.*?\*/~s', '', $PD_proto);
 
 t_group('portal design system — the type scale has no half steps');
 
@@ -38,6 +48,8 @@ t_ok((bool) preg_match('/:is\(\.p-card, \.p-sheet-body\) \.p-empty \{[^}]*border
 foreach (['portal-student.js', 'portal-instructor.js', 'portal-guardian.js'] as $PD_f) {
     $PD_src = $PD_code('assets/js/' . $PD_f);
     t_eq(preg_match_all('/class="p-label[^"]*">[^<]*<\/div>\'\s*\n?\s*\+\s*\'<h[1-3]/', $PD_src), 0, "$PD_f: no kicker label above a heading");
+    /* The one sanctioned kicker is the prototype's "Next class" on the instructor Today. */
+    t_eq(substr_count($PD_src, 'i-hero-k"'), $PD_f === 'portal-instructor.js' ? 1 : 0, "$PD_f: the prototype kicker appears only on the instructor Today");
 }
 
 t_group('portal design system — browser surfaces and motion');

@@ -161,8 +161,8 @@ t_ok(str_contains($IU_home, "day.today ? 'Today' : day.dow") && str_contains($IU
 t_ok(str_contains($IU_home, 'Number(d.hour)') && !preg_match('/new Date\(\)\.getHours/', $js),
     'the greeting reads the server\'s Lagos hour, never the reader\'s clock');
 t_ok((bool) preg_match('/function dayLabel\(ymd\) \{.*Date\.UTC/s', $js), 'dates are built from their Lagos parts, so no clock moves them a day');
-t_ok(!str_contains($IU_home, 'p-label'), 'no kicker label above the class name');
+t_ok(str_contains($IU_home, '<span class="i-hero-k">Next class</span>'), 'the prototype\'s "Next class" kicker sits above the class name (owner, 2026-12-08: the prototype as is)');
 t_ok(!str_contains($js, 'actionRow') && !str_contains($js, 'i-next') && !preg_match('/\.i-next[ {.,:-]/', $css),
     'the old Home (actionRow, .i-next) is gone, not left beside the new one');
-t_ok(str_contains($css, '--good-on-ink: #0B6E4C;') && str_contains($css, '--good-on-ink: #7BC29A;'),
-    'the done-check colour inverts with the card in dark mode');
+t_ok(str_contains($css, '--panel: #211A13;') && str_contains($css, '--panel: #2A1E14;') && str_contains($css, 'background: var(--panel); color: var(--on-panel);'),
+    'the class card is the prototype\'s dark panel and stays dark in dark mode, as the prototype\'s does');

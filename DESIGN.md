@@ -2,38 +2,40 @@
 name: MAM Academy portals
 description: The portal-v2 design system — student, guardian and instructor portals on one stylesheet, refined 2026-11.
 colors:
-  bg: "#F1F3F6"
+  bg: "#FFFFFF"
   raised: "#FFFFFF"
-  sunken: "#EFF1F4"
-  quiet: "#F6F7F9"
-  inset: "#EBEEF2"
-  ink: "#1B2430"
+  sunken: "#F3F3F2"
+  quiet: "#F6F6F5"
+  inset: "#ECE9E4"
+  ink: "#211A13"
   on-ink: "#FFFFFF"
-  text: "#1B2430"
-  text-2: "#3B4453"
-  text-3: "#66707E"
-  text-on-chip: "#57616F"
-  accent: "#E2650F"
-  accent-text: "#B34708"
+  text: "#211A13"
+  text-2: "#3D342B"
+  text-3: "#6E655C"
+  text-on-chip: "#6E655C"
+  accent: "#F2A93B"
+  accent-text: "#9A5B00"
   accent-ink: "#211A13"
-  accent-on-ink: "#F7C08A"
-  good: "#0F8A5F"
-  good-text: "#0B6E4C"
-  warn: "#8A5A00"
-  warn-bar: "#B0740F"
-  bad: "#B0203C"
-  bad-line: "#C6435C"
-  fill-good: "#0B6E4C"
-  fill-warn: "#9A6200"
-  fill-bad: "#C6435C"
+  accent-on-ink: "#F2A93B"
+  good: "#2E7D5B"
+  good-text: "#1F7A4D"
+  warn: "#7A4A00"
+  warn-bar: "#C77E00"
+  bad: "#B42318"
+  bad-line: "#B42318"
+  fill-good: "#1F7A4D"
+  fill-warn: "#9A5B00"
+  fill-bad: "#B42318"
   on-fill: "#FFFFFF"
-  dark-bg: "#14181E"
-  dark-raised: "#1C222B"
-  dark-ink: "#E8ECF2"
-  dark-text: "#EDF0F5"
-  dark-text-3: "#98A2B0"
-  dark-accent: "#F2851F"
-  dark-accent-text: "#F2A65A"
+  dark-bg: "#120E0A"
+  dark-raised: "#1F1914"
+  dark-ink: "#F4EFE9"
+  dark-text: "#F4EFE9"
+  dark-text-3: "#A39A90"
+  dark-accent: "#F2A93B"
+  dark-accent-text: "#F2A93B"
+  panel: "#211A13"
+  dark-panel: "#2A1E14"
   console-page: "#FAFAF9"
   console-surface: "#FFFFFF"
   console-chip: "#F0F0EF"
@@ -189,10 +191,19 @@ the product.
 Restrained: neutrals carry the page, one accent carries "now / selected /
 focus", and the semantic trio carries state.
 
+⚠️ **The palette is the 2026-12 prototype's warm set** (owner, 2026-12-08:
+"use the prototype's warm palette. Use EVERYTHING AS IS in the prototype").
+The tokens map one to one onto the prototype's `--u-*` (light) and
+`.cl.u-dark` (dark): ink `#211A13`, body `#3D342B`, mute `#6E655C`, amber
+`#F2A93B` with `#9A5B00` for amber words, a WHITE page, card edge `#E6E2DC`,
+control edge `#CFCAC4`. Every pair was measured before it shipped (text-3 5.71:1
+on white and 5.14:1 on `sunken`, so one mute serves chips too). `panel` is the
+prototype's dark class card; unlike `ink` it stays dark in dark mode.
+
 - **Surfaces.** `bg` page, `raised` cards and the rail, `sunken` chips and
   segmented controls, `quiet` calm panels, `inset` tracks and avatars.
-- **Text.** `text` > `text-2` (body) > `text-3` (meta, 4.52:1 on `bg`).
-  On `sunken`, meta text MUST be `text-on-chip` (`text-3` is 4.44:1 there).
+- **Text.** `text` > `text-2` (body) > `text-3` (meta, 5.71:1 on `bg`).
+  `text-on-chip` is the same warm mute now (5.14:1 on `sunken`); keep the token.
 - **⚠️ Fills vs text.** `accent`, `good`, `warn-bar`, `bad-line` are FILLS
   (bars, dots, borders). Words use `accent-text`, `good-text`, `warn`, `bad`.
   A solid state carrying a word uses `fill-good/warn/bad` with `on-fill`.
@@ -200,7 +211,7 @@ focus", and the semantic trio carries state.
   `on-ink-2`, `on-ink-line`, `accent-on-ink` — the pair flips with the theme.
 - **Dark** is its own palette (not a filter), declared with
   `color-scheme: dark` so native controls follow.
-- **Browser surfaces.** `--selection` (accent at 20% / 30%), `caret-color`
+- **Browser surfaces.** `--selection` (amber at 30%), `caret-color`
   and `accent-color` = `accent-text`, `scrollbar-color` = `--scrollbar`.
 
 ## Typography
@@ -236,8 +247,9 @@ One role scale, fixed px, seven steps (tokens `--fs-*`):
   gutter; fixed bottom bar of five destinations; the More sheet for the rest;
   `--bar-reserve` keeps the last row clear of the bar plus the safe area.
 - **Desktop (≥900px).** A 248px left rail (brand, destinations, the More list
-  inline, the person at the foot) and ONE content column, 1,040px including
-  32px gutters, shared by the top bar and every screen of all three portals.
+  inline, the person at the foot) and ONE content column, 1,240px including
+  32px gutters (the prototype's `.pg`, 2026-12-08), shared by the top bar and
+  every screen of all three portals.
   Cards take the column's full width; it is their action rows that are capped
   (560px) and their prose (72ch).
 - Rows, not cards, for lists: a `.p-row` is a hairline and a 60px target.
@@ -431,7 +443,10 @@ Do:
 - Bump `portal-v2.css?v=` on all three portal pages.
 
 Don't (bans):
-- ⛔ A kicker/eyebrow label above a heading.
+- ⛔ A kicker/eyebrow label above a heading — except where a screen is the
+  2026-12 prototype AS IS (owner, 2026-12-08): the instructor Today's "Next
+  class". Such a screen's CSS sits between `⟦prototype⟧` and `⟦end prototype⟧`
+  and carries the prototype's own sizes; the role-scale test reads around it.
 - ⛔ A bar down one side of a rounded box (border, inset shadow or pseudo-element).
 - ⛔ A card inside a card (an empty state inside a card loses its card).
 - ⛔ Gradient text; glass as decoration; emoji or Unicode glyphs as icons.
