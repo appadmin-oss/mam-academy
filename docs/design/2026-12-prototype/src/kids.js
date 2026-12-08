@@ -19,7 +19,7 @@ function kHome(){const n=kSleeps(),days=['M','T','W','T','F','S','S'],ti=(NOW.ge
  kShell('home','Home','<div class="kd-grid"><div>'+
   '<section class="kd-say"><h1>Hello, '+esc(KID.first)+'</h1><p>'+(KS.week[ti]?'You played today. Well done!':'Shall we play today?')+'</p>'+kRead('Hello '+KID.first+'. '+(KS.week[ti]?'You played today. Well done!':'Shall we play today?'))+'</section>'+
   '<section class="kd-week"><b>My week</b><div>'+days.map((d,i)=>'<span class="'+(KS.week[i]?'on ':'')+(i===ti?'today':'')+'"><i>'+(KS.week[i]?ic('check'):'')+'</i>'+d+'</span>').join('')+'</div><small>'+pl(played,'day')+' this week</small></section>'+
-  '<section class="kd-play"><img src="assets/draw-drums.svg" alt="" onerror="this.remove()"><a class="kd-big" href="#kids/play">'+ic('play')+(KS.week[ti]?'Play again':'Play')+'</a></section>'+
+  '<section class="kd-play"><a class="kd-big" href="#kids/play">'+ic('play')+(KS.week[ti]?'Play again':'Play')+'</a></section>'+
   '</div><div>'+
   '<section class="kd-msg"><button class="kd-pbtn" data-kmsg aria-label="Play '+esc(KTL())+'’s message">'+ic(KS.msg?'pause':'play')+'</button><span><b>'+esc(KTL())+' heard your beat</b><span class="kd-wave">'+Array.from({length:26},(_,i)=>'<i style="height:'+(6+((i*7)%9)*3)+'px"'+(KS.msg&&i<10?' class="on"':'')+'></i>').join('')+'</span></span></section>'+
   (n?'<a class="kd-next" href="#kids/class"><span class="kd-k">My class</span><b>'+DAYS[n.s.day].replace('Sat','Saturday').replace('Sun','Sunday').replace('Wed','Wednesday')+'</b><small>'+(n.d===0?'Today':pl(n.d,'sleep'))+' · '+esc(n.s.room)+'</small><span class="kd-sleeps">'+Array.from({length:Math.min(n.d,7)},()=>'<i>'+ic('moon')+'</i>').join('')+'<i class="day">'+ic('drum')+'</i></span></a>':'')+
