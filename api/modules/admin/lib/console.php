@@ -2934,6 +2934,9 @@ function mam_console_vetting(): array {
         'types' => defined('MAM_VETTING_TYPES') ? MAM_VETTING_TYPES : [],
         'staff' => mam_console_rows('vt.staff', "SELECT id, name, email, role FROM users WHERE role IN ('admin','instructor') AND status = 'active' ORDER BY name LIMIT 300"),
         'attention' => mam_console_try('vt.att', fn() => mam_vetting_attention(50), []) ?: [],
+        // The teacher's desk (instructor-desk.php, v128).
+        'time_off' => mam_console_try('vt.timeoff', fn() => mam_desk_time_off_queue(), []) ?: [],
+        'training' => mam_console_try('vt.training', fn() => mam_desk_training_office(), ['courses' => [], 'bookings' => []]) ?: ['courses' => [], 'bookings' => []],
     ];
 }
 

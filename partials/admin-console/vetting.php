@@ -89,6 +89,113 @@ $required = (array) ($d['required'] ?? []);
   </div>
 <?php ac_card_close('The required set is a <strong>constant, not a setting</strong>: an academy able to shorten it would have a gate that certifies nothing. Where a UK instructor holds an Enhanced DBS, that satisfies the criminal-record limb without a Lagos search they cannot obtain — an alternative, not an exemption. Re-recording a check REPLACES it, because the gate asks "is there a current one" and a history of superseded certificate numbers is exactly the sensitive data this avoids accumulating.'); ?>
 
+<?php /* The teacher's desk (instructor-desk.php, v128): what teachers asked for from
+   the portal's Availability and Training screens. Deciding books no cover and
+   moves no class — the timetable is where that happens. */
+$to = (array) ($d['time_off'] ?? []);
+$tr = (array) ($d['training'] ?? ['courses' => [], 'bookings' => []]); ?>
+<?php ac_card_open('Time off asked for', count($to) . ' waiting'); ?>
+  <div class="ac-tablewrap" tabindex="0" role="region" aria-label="Time off waiting for a decision">
+    <table class="ac-table">
+      <thead><tr><th>Teacher</th><th>Day</th><th>Why</th><th>Classes</th><th>Decide</th></tr></thead>
+      <tbody>
+        <?php if (!$to): ?>
+          <?php ac_table_empty(5, 'Nobody is waiting for an answer.'); ?>
+        <?php else: foreach ($to as $t): ?>
+          <tr>
+            <td><div class="ac-strong"><?= ac_h((string) $t['instructor_name']) ?></div></td>
+            <td><?= ac_h(mam_console_date((string) $t['date'], 'D j M Y')) ?></td>
+            <td><?= ac_h((string) $t['reason']) ?></td>
+            <td><?= $t['classes'] ? ac_pill((string) $t['affect'], 'warn') : '<span class="ac-sub">' . ac_h((string) $t['affect']) . '</span>' ?>
+              <?php if ($t['classes']): ?><div class="ac-sub"><?= ac_h(implode(', ', (array) $t['classes'])) ?></div><?php endif; ?></td>
+            <td>
+              <?php ac_form('time_off_decide', 'vetting', ['id' => (string) (int) $t['id'], 'decision' => 'approved']); ?>
+                <button type="submit" class="ac-btn ac-btn--sm ac-btn--primary">Approve</button>
+              <?php ac_form_end(); ?>
+              <?php ac_form('time_off_decide', 'vetting', ['id' => (string) (int) $t['id'], 'decision' => 'declined']); ?>
+                <div class="ac-inline ac-mt">
+                  <label class="ac-field ac-w-md"><span class="ac-label">Why not (the teacher reads this)</span>
+                    <input class="ac-input" name="note" maxlength="500" required></label>
+                  <button type="submit" class="ac-btn ac-btn--sm">Decline</button>
+                </div>
+              <?php ac_form_end(); ?>
+            </td>
+          </tr>
+        <?php endforeach; endif; ?>
+      </tbody>
+    </table>
+  </div>
+<?php ac_card_close('Approving books no cover and moves no class. Arrange cover on the timetable; the teacher is told it is approved and that the office will arrange cover.'); ?>
+
+<div class="ac-cols ac-cols--2">
+  <?php ac_card_open('Training on offer', count(array_filter((array) $tr['courses'], fn($c) => (int) $c['active'] === 1)) . ' open'); ?>
+    <div class="ac-tablewrap" tabindex="0" role="region" aria-label="Training courses">
+      <table class="ac-table">
+        <thead><tr><th>Course</th><th>Next date</th><th></th></tr></thead>
+        <tbody>
+          <?php if (!$tr['courses']): ?>
+            <?php ac_table_empty(3, 'No courses yet. Teachers see an empty list until one is added.'); ?>
+          <?php else: foreach ($tr['courses'] as $c): ?>
+            <tr>
+              <td><div class="ac-strong"><?= ac_h((string) $c['title']) ?></div>
+                <?php if ($c['detail']): ?><div class="ac-sub"><?= ac_h((string) $c['detail']) ?></div><?php endif; ?></td>
+              <td><?= $c['next_on'] ? ac_h(mam_console_date((string) $c['next_on'], 'j M Y')) : '<span class="ac-sub">Any time</span>' ?></td>
+              <td><?php if ((int) $c['active'] === 1): ?>
+                <?php ac_form('training_course_retire', 'vetting', ['id' => (string) (int) $c['id']]); ?>
+                  <button type="submit" class="ac-btn ac-btn--sm">Take off the list</button>
+                <?php ac_form_end(); ?>
+              <?php else: ?><?= ac_pill('Off the list') ?><?php endif; ?></td>
+            </tr>
+          <?php endforeach; endif; ?>
+        </tbody>
+      </table>
+    </div>
+    <div class="ac-cardbody">
+      <?php ac_form('training_course_save', 'vetting'); ?>
+        <div class="ac-grid ac-grid--2">
+          <label class="ac-field"><span class="ac-label">Course</span><input class="ac-input" name="title" maxlength="200" required placeholder="e.g. First aid at work"></label>
+          <label class="ac-field"><span class="ac-label">Next date (optional)</span><input class="ac-input" type="date" name="next_on"></label>
+        </div>
+        <label class="ac-field ac-mt"><span class="ac-label">What teachers see under it</span>
+          <input class="ac-input" name="detail" maxlength="300" placeholder="e.g. One Saturday · at the Lagos centre"></label>
+        <div class="ac-row ac-mt"><button type="submit" class="ac-btn ac-btn--primary">Add the course</button></div>
+      <?php ac_form_end(); ?>
+    </div>
+  <?php ac_card_close('A course a teacher completes is not a vetting record. Record safeguarding training as a check above when the certificate comes in.'); ?>
+
+  <?php ac_card_open('Places asked for', count((array) $tr['bookings']) . ' open'); ?>
+    <div class="ac-tablewrap" tabindex="0" role="region" aria-label="Training places asked for">
+      <table class="ac-table">
+        <thead><tr><th>Teacher</th><th>Course</th><th>Set</th></tr></thead>
+        <tbody>
+          <?php if (!$tr['bookings']): ?>
+            <?php ac_table_empty(3, 'Nobody has asked for a place.'); ?>
+          <?php else: foreach ($tr['bookings'] as $b): ?>
+            <tr>
+              <td><div class="ac-strong"><?= ac_h((string) $b['instructor_name']) ?></div>
+                <div class="ac-sub"><?= $b['status'] === 'booked' ? 'Place confirmed' : 'Asked ' . ac_h(mam_console_date((string) $b['created_at'], 'j M')) ?></div></td>
+              <td><?= ac_h((string) $b['title']) ?></td>
+              <td>
+                <?php ac_form('training_booking_set', 'vetting', ['id' => (string) (int) $b['id']]); ?>
+                  <div class="ac-inline">
+                    <label class="ac-field"><span class="ac-label">Status</span>
+                      <select class="ac-select" name="status">
+                        <option value="booked" <?= $b['status'] === 'booked' ? 'selected' : '' ?>>Place confirmed</option>
+                        <option value="done">Done</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select></label>
+                    <button type="submit" class="ac-btn ac-btn--sm">Save</button>
+                  </div>
+                <?php ac_form_end(); ?>
+              </td>
+            </tr>
+          <?php endforeach; endif; ?>
+        </tbody>
+      </table>
+    </div>
+  <?php ac_card_close(); ?>
+</div>
+
 <div class="ac-cols ac-cols--2">
   <?php ac_card_open('What is stored, and what is not'); ?>
     <div class="ac-cardbody">

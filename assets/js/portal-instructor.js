@@ -200,6 +200,9 @@
   function paint(html) {
     main.innerHTML = html;
     if (P && P.topTitle) P.topTitle(main);
+    /* Messages fills the whole area under the bar, as the artifact's .ms does as
+       a direct child of .scroll: the page drops its padding and width cap. */
+    main.classList.toggle('is-ms', !!main.querySelector(':scope > .ms'));
     /* The artifact's top bar names the page (its breadcrumb). */
     var cr = $('#crumb'), h = main.querySelector('.p-h1');
     if (cr) cr.textContent = CRUMB[S.screen] || (h && h.textContent.trim()) || cr.textContent;
@@ -2067,6 +2070,486 @@
     if (e.target && e.target.id === 'rbPick') paintRubricCriteria(e.target.value);
   });
 
+  /* ── The teacher's desk (2026-12-08) ─────────────────────────────────────
+     Search, Messages, Availability, Training and Ask, from the artifact's
+     teacher frame (`#teach/availability`, `#teach/training`,
+     `#teach/messages`, its ⌘K palette and its Ask panel), markup and classes
+     as the artifact draws them. The server is instructor-desk.php: the grid is
+     instructor_availability (which the scheduler reads), time off and a course
+     place are REQUESTS the office decides, a conversation is a guardian thread
+     (no student is ever in one), and Ask is rules over the teacher's own
+     records — no model. */
+
+  var DESK_ICONS = {
+    search: '<circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>',
+    'message-circle': '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path>',
+    'calendar-clock': '<path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"></path><path d="M16 2v4"></path><path d="M8 2v4"></path><path d="M3 10h5"></path><path d="M17.5 17.5 16 16.3V14"></path><circle cx="16" cy="16" r="6"></circle>',
+    'graduation-cap': '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"></path><path d="M22 10v6"></path><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"></path>',
+    check: '<path d="M20 6 9 17l-5-5"></path>',
+    music: '<path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle>',
+    'calendar-x': '<path d="M8 2v4"></path><path d="M16 2v4"></path><rect width="18" height="18" x="3" y="4" rx="2"></rect><path d="M3 10h18"></path><path d="m14 14-4 4"></path><path d="m10 14 4 4"></path>',
+    'calendar-check': '<path d="M8 2v4"></path><path d="M16 2v4"></path><rect width="18" height="18" x="3" y="4" rx="2"></rect><path d="M3 10h18"></path><path d="m9 16 2 2 4-4"></path>',
+    'shield-check': '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path>',
+    'shield-alert': '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="M12 8v4"></path><path d="M12 16h.01"></path>',
+    x: '<path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>',
+    'arrow-up': '<path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path>',
+    'arrow-right': '<path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
+    'search-x': '<path d="m13.5 8.5-5 5"></path><path d="m8.5 8.5 5 5"></path><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>',
+    'chevron-left': '<path d="m15 18-6-6 6-6"></path>',
+    'user-round': '<circle cx="12" cy="8" r="5"></circle><path d="M20 21a8 8 0 0 0-16 0"></path>'
+  };
+  Object.keys(DESK_ICONS).forEach(function (k) { LUCIDE[k] = DESK_ICONS[k]; });
+  var ASK_SVG = '<svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5"></path></svg>';
+
+  /* The artifact's card (`card(h, body, act)`), page head and status dot. */
+  function dCard(title, body, act) {
+    return '<section class="card pc"><div class="ch"><b>' + esc(title) + '</b><span class="sp"></span>' + (act || '') + '</div>' + body + '</section>';
+  }
+  function dHead(title, act) {
+    return '<div class="ph"><h1 class="p-h1">' + esc(title) + '</h1><div class="ph-a">' + (act || '') + '</div></div>';
+  }
+  function dDot(tone, label) { return '<span class="sd ' + tone + '"><i></i>' + esc(label) + '</span>'; }
+  function dLi(icon, title, sub, tail, cls) {
+    return '<li' + (cls ? ' class="' + cls + '"' : '') + '>' + lucide(icon) + '<span><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' + (tail ? '<span class="g2-tail">' + tail + '</span>' : '') + '</li>';
+  }
+  function ymdWords(ymd) { return dayLabel(ymd) || ymd; }
+  function hh(h) { return (h < 10 ? '0' : '') + h + ':00'; }
+
+  /* ── Availability ── */
+  function renderAvailability() {
+    paint(loading('Loading your hours…'));
+    screenReq('availability').then(function (d) {
+      S.av = { d: d, on: {}, toff: false };
+      (d.on || []).forEach(function (k) { S.av.on[k] = true; });
+      paintAvailability();
+    }).catch(function (err) { paint(dHead('Availability') + empty('triangle-exclamation', errOf(err, 'Could not load your hours.'))); });
+  }
+  function paintAvailability() {
+    var A = S.av, d = A.d, teach = d.teach || {};
+    var grid = '<span></span>' + d.days.map(function (x) { return '<b>' + esc(x.label) + '</b>'; }).join('');
+    d.hours.forEach(function (h) {
+      grid += '<span class="av-t">' + hh(h) + '</span>';
+      d.days.forEach(function (x) {
+        var k = x.dow + '|' + h, cls = teach[k] ? ' teach' : (A.on[k] ? ' on' : '');
+        var label = x.label + ' ' + hh(h) + (teach[k] ? ', your class: ' + teach[k] : '');
+        grid += '<button type="button" class="av-c' + cls + '" data-av="' + k + '" aria-label="' + esc(label) + '"'
+          + (teach[k] ? ' disabled title="Your class"' : '') + ' aria-pressed="' + (!!(A.on[k] || teach[k])) + '">'
+          + (teach[k] ? lucide('music') : (A.on[k] ? lucide('check') : '')) + '</button>';
+      });
+    });
+    var ticked = Object.keys(A.on).length;
+    var toff = d.time_off || [];
+    var word = { pending: ['wait', 'Waiting for the office'], approved: ['ok', 'Approved'], declined: ['bad', 'Not approved'] };
+    var list = toff.length ? toff.map(function (t) {
+      var w = word[t.status] || ['', t.status];
+      return dLi(t.status === 'approved' ? 'calendar-check' : 'calendar-x', ymdWords(t.date),
+        t.reason + ' · ' + t.affect + (t.status === 'declined' && t.office_note ? ' · ' + t.office_note : ''),
+        dDot(w[0], w[1]) + (t.status === 'pending' ? '<button type="button" class="g2-go" data-act="toff-withdraw" data-id="' + esc(t.id) + '">Withdraw</button>' : ''));
+    }).join('') : dLi('calendar-check', 'None booked', 'Ask at least two weeks ahead where you can.');
+    var form = A.toff ? dCard('Ask for time off', '<form class="i-desk-f" data-form="toff" data-err-host>'
+        + fld('toffDate', 'Date', '<input id="toffDate" name="date" type="date" required>')
+        + fld('toffWhy', 'Reason (the office sees this)', '<input id="toffWhy" name="reason" maxlength="500" required>')
+        + '<div class="p-actions"><button type="submit" class="u-btn sm">Ask</button><button type="button" class="lk" data-act="toff-close">Cancel</button></div>'
+        + errSlot() + '</form>') : '';
+    paint(dHead('Availability', '<button type="button" class="u-btn sm" data-act="toff-open">' + lucide('calendar-x') + 'Ask for time off</button>')
+      + '<p class="pintro">Tick the hours you can teach. The office uses this to place new classes and find cover; changes don’t move classes you already have.</p>'
+      + form
+      + '<section class="card"><div class="av-g" role="group" aria-label="The hours you can teach">' + grid + '</div></section>'
+      + (ticked ? '' : '<p class="pintro">Nothing is ticked, so the office treats you as free at any time.</p>')
+      + ((d.outside || []).length ? '<p class="pintro">Also on file, outside these hours: '
+        + esc(d.outside.map(function (o) { return o.day + ' ' + o.from + '–' + o.to; }).join(', ')) + '. Saving here keeps them.</p>' : '')
+      + dCard('Time off', '<ul class="g2-l pl">' + list + '</ul>'));
+    if (A.toff) { var f = $('#toffDate'); if (f) f.focus(); }
+  }
+  /* A tick is saved before it shows: the cell is busy until the server answers
+     (refusal 6 — never an optimistic tick). The whole grid is sent each time,
+     so what is on screen is exactly what is on file. */
+  function toggleCell(btn) {
+    if (S.busy || !S.av) return;
+    var k = btn.dataset.av, next = {};
+    Object.keys(S.av.on).forEach(function (x) { next[x] = true; });
+    if (next[k]) delete next[k]; else next[k] = true;
+    S.busy = true; btn.disabled = true; btn.setAttribute('aria-busy', 'true');
+    API.request('instructor/availability', { method: 'POST', body: { cells: Object.keys(next) } }).then(function (r) {
+      S.busy = false; S.av.on = next; paintAvailability();
+      var again = $('[data-av="' + k + '"]'); if (again) again.focus();
+      if (r && r.unconstrained) toast(r.message, 'good');
+    }).catch(function (err) {
+      S.busy = false; btn.disabled = false; btn.removeAttribute('aria-busy');
+      toast(P.errText ? P.errText(err, 'That hour was not saved.') : 'That hour was not saved.', 'bad');
+    });
+  }
+
+  /* ── Training ── */
+  function renderTraining() {
+    paint(loading('Loading your checks…'));
+    screenReq('training').then(paintTraining).catch(function (err) { paint(dHead('Training') + empty('triangle-exclamation', errOf(err, 'Could not load your checks.'))); });
+  }
+  function paintTraining(d) {
+    S.training = d;
+    var checks = (d.checks || []).map(function (c) {
+      var bad = c.state === 'missing' || c.state === 'expired';
+      return dLi(bad ? 'shield-alert' : 'shield-check', c.label, c.note, c.state === 'expiring' ? dDot('wait', 'Renew soon') : '', bad ? 'bad' : '');
+    }).join('') || dLi('shield-check', 'Nothing on file yet', 'The office records each check when you bring it in.');
+    var head = d.cleared === true ? '<p class="pintro">You are cleared to teach children. The office keeps these records; tell them when something changes.</p>'
+      : '<p class="pintro">The office records each check when the paper comes in. Until every one is on file you may not be placed with children.</p>';
+    var courses = (d.courses || []).map(function (c) {
+      var tail = c.booking === 'requested' ? dDot('wait', 'Asked') + '<button type="button" class="g2-go" data-act="train-cancel" data-id="' + esc(c.id) + '">Cancel</button>'
+        : c.booking === 'booked' ? dDot('ok', 'Place confirmed')
+        : c.booking === 'done' ? dDot('ok', 'Done')
+        : '<button type="button" class="g2-go" data-act="train-book" data-id="' + esc(c.id) + '">Book<span class="p-sr"> ' + esc(c.title) + '</span></button>';
+      var sub = [c.detail, c.next_on ? 'next ' + ymdWords(c.next_on) : ''].filter(Boolean).join(' · ');
+      return dLi('graduation-cap', c.title, sub, tail);
+    }).join('') || dLi('graduation-cap', 'No courses on offer yet', 'The office adds them here.');
+    paint(dHead('Training') + head + '<div class="pgrid" data-err-host>'
+      + dCard('Your checks', '<ul class="g2-l pl">' + checks + '</ul>')
+      + dCard('Courses', '<ul class="g2-l pl">' + courses + '</ul>') + errSlot() + '</div>');
+  }
+
+  /* ── Messages ── */
+  var KIND_WORD = { general: 'Something else', academic: 'Learning and practice', timetable: 'Times and classes', money: 'Fees',
+    safeguarding: 'A worry about the child (goes to the safeguarding officer)' };
+  function msTime(v) {
+    var day = P.dayKeyLagos ? P.dayKeyLagos(v) : '', today = P.dayKeyLagos ? P.dayKeyLagos(new Date()) : '';
+    return day && day === today ? fmtClock(v) : (P.dateLagos ? P.dateLagos(v, { year: undefined }) : '');
+  }
+  function renderMessages(arg) {
+    paint(loading('Loading your messages…'));
+    screenReq('messages').then(function (d) {
+      S.ms = { d: d, sel: arg ? Number(arg) : null, f: (S.ms && S.ms.f) || 'all', q: '', t: null, compose: arg === 'new' };
+      setMsgBadge(d.unread);
+      var wide = !(window.matchMedia && window.matchMedia('(max-width: 900px)').matches);
+      if (!S.ms.sel && !S.ms.compose && wide && d.threads.length) S.ms.sel = d.threads[0].id;
+      if (S.ms.sel) openThread(S.ms.sel); else paintMessages();
+    }).catch(function (err) { paint(h1('Messages') + empty('triangle-exclamation', errOf(err, 'Could not load your messages.'))); });
+  }
+  function myName() { return String((S.home && S.home.me && S.home.me.name) || ''); }
+  function msMine(m) { return m && m.role === 'instructor' && m.author === myName(); }
+  function msList() {
+    var M = S.ms, q = M.q.trim().toLowerCase();
+    return (M.d.threads || []).filter(function (t) {
+      if (M.f === 'unread' && !t.unread) return false;
+      if (M.f === 'reply' && !(t.last && !msMine(t.last) && t.status === 'open')) return false;
+      return !q || (t.subject + ' ' + t.student_name + ' ' + (t.last ? t.last.body : '')).toLowerCase().indexOf(q) > -1;
+    });
+  }
+  function msRow(t) {
+    var M = S.ms, l = t.last, first = String(t.student_name || '').split(' ')[0];
+    return '<button type="button" class="ms-r' + (M.sel === t.id ? ' on' : '') + (t.unread ? ' un' : '') + '" data-msopen="' + esc(t.id) + '"'
+      + (M.sel === t.id ? ' aria-current="true"' : '') + '>'
+      + '<span class="u-av" aria-hidden="true">' + esc(initials(t.student_name)) + '</span>'
+      + '<span class="ms-rb"><span class="ms-rt"><b>' + esc(t.subject) + '</b><time>' + esc(l ? msTime(l.at) : '') + '</time></span>'
+      + '<small class="ms-rs">' + esc(first) + '’s family' + (t.status === 'closed' ? ' · closed' : '') + '</small>'
+      + '<span class="ms-rl">' + (l ? (msMine(l) ? 'You: ' : '') + esc(l.body) : '') + '</span></span>'
+      + (t.unread ? '<i class="ms-u">1</i>' : '') + '</button>';
+  }
+  function paintMessages() {
+    var M = S.ms, d = M.d, all = d.threads || [], L = msList();
+    var narrow = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+    var open = M.t || M.compose;
+    var fs = [['all', 'All'], ['unread', 'Unread', all.filter(function (t) { return t.unread; }).length],
+      ['reply', 'Needs a reply', all.filter(function (t) { return t.last && !msMine(t.last) && t.status === 'open'; }).length]];
+    var list = '<aside class="ms-l' + (narrow && open ? ' hide' : '') + '" aria-label="Conversations"><div class="ms-lh"><h1 class="p-h1">Messages</h1>'
+      + (d.can_open.length ? '<button type="button" class="spill" data-msnew>' + lucide('pen-line') + 'New</button>' : '') + '</div>'
+      + '<label class="ms-s">' + lucide('search') + '<input id="msqs" value="' + esc(M.q) + '" placeholder="Search people and messages" aria-label="Search messages"></label>'
+      + '<div class="ms-fs" role="group" aria-label="Show">' + fs.map(function (x) {
+          return '<button type="button" class="' + (M.f === x[0] ? 'on' : '') + '" data-msf="' + x[0] + '" aria-pressed="' + (M.f === x[0]) + '">' + x[1] + (x[2] ? ' <i>' + x[2] + '</i>' : '') + '</button>';
+        }).join('') + '</div>'
+      + '<div class="ms-rows">' + (L.map(msRow).join('') || '<div class="u-empty"><p>' + (M.q ? 'Nothing matches “' + esc(M.q) + '”.' : (all.length ? 'No conversations here.' : 'No conversations yet. Families who write to you appear here.')) + '</p></div>') + '</div>'
+      + '<p class="ms-foot">' + all.length + ' ' + plural(all.length, 'conversation', 'conversations') + ' · ' + esc(d.notice) + '</p></aside>';
+    var conv = M.compose ? msCompose() : (M.t ? msConv(M.t) : '<section class="ms-cv ms-empty"><div class="u-empty"><p>Choose a conversation</p></div></section>');
+    paint('<div class="ms' + (narrow && open ? ' open' : '') + '">' + list + (narrow && !open ? '' : conv) + '</div>');
+    var box = $('#msms'); if (box) box.scrollTop = box.scrollHeight;
+  }
+  function msConv(t) {
+    var narrow = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+    var lastDay = '';
+    var bubbles = (t.messages || []).map(function (m) {
+      var mine = m.author_role === 'instructor' && m.author_name === myName();
+      var day = P.dayKeyLagos ? P.dayKeyLagos(m.created_at) : '';
+      var dh = day !== lastDay ? '<p class="ms-day">' + esc(day === (P.dayKeyLagos ? P.dayKeyLagos(new Date()) : '') ? 'Today' : (P.dateLagos ? P.dateLagos(m.created_at, { weekday: 'long', year: undefined }) : day)) + '</p>' : '';
+      lastDay = day;
+      return dh + '<div class="ms-b' + (mine ? ' me' : '') + '">' + (mine ? '' : '<span class="u-av" aria-hidden="true">' + esc(initials(m.author_name)) + '</span>')
+        + '<div class="ms-bb">' + (mine ? '' : '<small class="ms-by">' + esc(m.author_name) + '</small>') + '<p>' + esc(m.body) + '</p>'
+        + (mine ? '<span class="ms-st">' + esc(msTime(m.created_at)) + '</span>' : '<small class="ms-tm">' + esc(fmtClock(m.created_at)) + '</small>') + '</div></div>';
+    }).join('');
+    var who = (t.participants || []).filter(function (p) { return p.role === 'guardian'; }).map(function (p) { return p.name; });
+    var first = String(t.student_name || '').split(' ')[0];
+    var head = '<header class="ms-ch">' + (narrow ? '<button type="button" class="ap-btn sm" data-msback aria-label="Back to conversations">' + lucide('chevron-left') + '</button>' : '')
+      + '<span class="u-av" aria-hidden="true">' + esc(initials(t.student_name)) + '</span><span class="ms-chb"><b>' + esc(t.subject) + '</b>'
+      + '<small>About ' + esc(t.student_name) + (who.length ? ' · ' + esc(who.join(', ')) : '') + '</small></span>'
+      + '<button type="button" class="ap-btn sm ms-rec" data-screen="lessons" data-student="' + esc(t.student_id) + '" title="Student record" aria-label="' + esc(first) + '’s record">' + lucide('user-round') + '</button></header>';
+    var note = '<p class="ms-note">' + lucide('shield-check') + '<span>' + esc(first) + '’s family read this conversation, and so can the office.</span></p>';
+    var comp = t.status === 'open'
+      ? '<form class="ms-cp" data-form="ms-send" data-err-host><div class="ms-cpr"><textarea id="msq" name="body" rows="1" maxlength="4000" placeholder="Write to ' + esc(first) + '’s family" aria-label="Your message"></textarea>'
+        + '<button type="submit" class="ms-send" aria-label="Send">' + lucide('arrow-up') + '</button></div>' + errSlot() + '</form>'
+      : '<p class="ms-note">' + lucide('x') + '<span>This conversation is closed. Start a new one to write again.</span></p>';
+    return '<section class="ms-cv" aria-label="Conversation">' + head + note + '<div class="ms-ms" id="msms">' + bubbles + '</div>' + comp + '</section>';
+  }
+  function msCompose() {
+    var d = S.ms.d, narrow = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+    var opts = d.can_open.map(function (s) {
+      return '<option value="' + esc(s.student_id) + '">' + esc(s.student_name.split(' ')[0] + '’s family (' + s.guardians.join(', ') + ')') + '</option>';
+    }).join('');
+    var kinds = (d.kinds || []).map(function (k) { return '<option value="' + esc(k) + '">' + esc(KIND_WORD[k] || words(k)) + '</option>'; }).join('');
+    return '<section class="ms-cv" aria-label="New message"><header class="ms-ch">' + (narrow ? '<button type="button" class="ap-btn sm" data-msback aria-label="Back to conversations">' + lucide('chevron-left') + '</button>' : '')
+      + '<span class="ms-chb"><b>New message</b><small>To a family whose child you teach</small></span></header>'
+      + '<form class="ms-ms i-desk-f" data-form="ms-new" data-err-host>'
+      + fld('msTo', 'To', '<select id="msTo" name="student_id" required>' + opts + '</select>')
+      + fld('msKind', 'About', '<select id="msKind" name="kind">' + kinds + '</select>')
+      + fld('msSubj', 'Subject', '<input id="msSubj" name="subject" maxlength="200" required>')
+      + fld('msBody', 'Message', '<textarea id="msBody" name="body" rows="5" maxlength="4000" required></textarea>')
+      + '<div class="p-actions"><button type="submit" class="u-btn sm">Send</button></div>' + errSlot()
+      + '<p class="pintro">Students are not messaged here; their families are. A worry about a child goes to the safeguarding officer, not into a conversation.</p></form></section>';
+  }
+  function openThread(id) {
+    S.ms.sel = Number(id); S.ms.compose = false;
+    API.request('instructor/thread?id=' + encodeURIComponent(id), { method: 'GET' }).then(function (r) {
+      S.ms.t = r.thread;
+      var row = (S.ms.d.threads || []).filter(function (t) { return t.id === Number(id); })[0];
+      if (row && row.unread) { row.unread = false; S.ms.d.unread = Math.max(0, (S.ms.d.unread || 1) - 1); setMsgBadge(S.ms.d.unread); }
+      S.hash = 'messages/' + id; history.replaceState(null, '', '#' + S.hash);
+      paintMessages();
+      var q = $('#msq'); if (q && !(window.matchMedia && window.matchMedia('(max-width: 900px)').matches)) q.focus();
+    }).catch(function (err) { S.ms.t = null; paintMessages(); toast(P.errText ? P.errText(err, 'Could not open that conversation.') : 'Could not open that conversation.', 'bad'); });
+  }
+  function setMsgBadge(n) {
+    var b = $('#msgBadge'); if (!b) return;
+    n = Number(n) || 0;
+    b.hidden = !n; b.textContent = String(n);
+    if (n) b.setAttribute('aria-label', n + ' unread'); else b.removeAttribute('aria-label');
+  }
+
+  /* ── Search (⌘K), the artifact's palette ── */
+  var K = { open: false, q: '', i: 0, res: [], idx: null, ret: null };
+  var K_PAGES = [['home', 'Today'], ['classes', 'Timetable and classes'], ['marking', 'Marking'], ['messages', 'Messages'], ['students', 'Students'],
+    ['register', 'Who’s here'], ['teachbacks', 'Teach-backs'], ['report', 'Termly reports'], ['assignments', 'Assignments'], ['gradebook', 'Gradebook'],
+    ['earnings', 'Earnings and clearance'], ['availability', 'Availability'], ['training', 'Training'], ['account', 'Account'], ['handbook', 'Handbook'],
+    ['space', 'Space'], ['recitals', 'Recitals'], ['notices', 'Notices and resources'], ['analytics', 'Analytics'], ['a11y', 'Display and access']];
+  function kIndex() {
+    var out = [];
+    var add = function (group, label, sub, icon, go) { out.push({ group: group, label: label, sub: sub || '', icon: icon, go: go, kw: (label + ' ' + (sub || '')).toLowerCase() }); };
+    K_PAGES.forEach(function (p) { add('Pages', p[1], '', 'arrow-right', function () { go(p[0]); }); });
+    add('Actions', 'Take a register', '', 'clipboard-check', function () { go('register'); });
+    add('Actions', 'Ask about your records', 'Ask', 'search', function () { askOpen(); });
+    add('Actions', 'Ask for time off', 'Availability', 'calendar-x', function () { go('availability'); setTimeout(function () { var b = $('[data-act="toff-open"]'); if (b) b.click(); }, 400); });
+    add('Actions', 'Write to a family', 'Messages', 'message-circle', function () { go('messages', 'new'); });
+    add('Actions', 'Raise a safeguarding concern', 'Goes to the safeguarding officer', 'shield-alert', function () { go('concern'); });
+    var x = K.idx || {};
+    (x.classes || []).forEach(function (c) { add('Classes', c.title, c.course || '', 'music', function () { go('cohort', c.id); }); });
+    (x.students || []).forEach(function (s) { add('Students', s.name, s['class'] || '', 'user-round', function () { go('lessons', s.id); }); });
+    return out;
+  }
+  function kOpen() {
+    if (K.open) return;
+    askClose();
+    K.open = true; K.q = ''; K.i = 0; K.ret = document.activeElement;
+    var box = $('#kbox');
+    box.innerHTML = '<div class="k-scrim" data-kclose></div><div class="k" role="dialog" aria-modal="true" aria-label="Search"><div class="k-in">' + lucide('search')
+      + '<input id="kq" autocomplete="off" spellcheck="false" placeholder="Search pages, classes, students, actions…" aria-label="Search" aria-controls="klist" role="combobox" aria-expanded="true" aria-autocomplete="list"><kbd>Esc</kbd></div>'
+      + '<div class="k-list" id="klist" role="listbox" aria-label="Results"></div>'
+      + '<div class="k-f"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>↵</kbd> to open</span></div></div>';
+    box.hidden = false;
+    var q = $('#kq');
+    q.addEventListener('input', function () { K.q = q.value; K.i = 0; kList(); });
+    q.focus();
+    kList();
+    if (!K.idx) screenReq('search').then(function (d) { K.idx = d; if (K.open) kList(); }).catch(function () { K.idx = { classes: [], students: [], failed: true }; if (K.open) kList(); });
+  }
+  function kClose() {
+    if (!K.open) return;
+    K.open = false;
+    var box = $('#kbox'); box.hidden = true; box.innerHTML = '';
+    if (K.ret && document.contains(K.ret)) K.ret.focus();
+    K.ret = null;
+  }
+  function kList() {
+    var list = $('#klist'); if (!list) return;
+    var q = K.q.trim().toLowerCase(), all = kIndex(), res;
+    if (!q) res = all.filter(function (x) { return x.group === 'Actions'; }).concat(all.filter(function (x) { return x.group === 'Pages'; }).slice(0, 6));
+    else {
+      var w = q.split(/\s+/);
+      res = all.filter(function (x) { return w.every(function (t) { return x.kw.indexOf(t) > -1; }); }).map(function (x) {
+        var l = x.label.toLowerCase();
+        return { x: x, s: (l.indexOf(q) === 0 ? 0 : l.indexOf(q) > -1 ? 1 : 2) + ({ Pages: 0, Actions: 0.2, Students: 0.1 }[x.group] || 0.5) };
+      }).sort(function (a, b) { return a.s - b.s; }).map(function (o) { return o.x; }).slice(0, 40);
+    }
+    K.res = res; K.i = Math.min(K.i, Math.max(0, res.length - 1));
+    var last = '', h = '';
+    res.forEach(function (r, n) {
+      if (r.group !== last) { h += '<div class="k-g" role="presentation">' + esc(r.group) + '</div>'; last = r.group; }
+      h += '<button type="button" class="k-r' + (n === K.i ? ' on' : '') + '" role="option" aria-selected="' + (n === K.i) + '" data-kn="' + n + '" id="kr' + n + '">'
+        + lucide(r.icon) + '<span><b>' + esc(r.label) + '</b>' + (r.sub ? '<small>' + esc(r.sub) + '</small>' : '') + '</span>' + (n === K.i ? '<kbd>↵</kbd>' : '') + '</button>';
+    });
+    list.innerHTML = h || '<div class="k-none">' + lucide('search-x') + '<b>Nothing called “' + esc(K.q) + '”</b><small>'
+      + (K.idx && K.idx.failed ? 'Your classes and students could not be loaded just now.' : 'Try a student’s first name, a class or a page.') + '</small></div>';
+    var q2 = $('#kq'); if (q2) { if (res.length) q2.setAttribute('aria-activedescendant', 'kr' + K.i); else q2.removeAttribute('aria-activedescendant'); }
+    var on = list.querySelector('.k-r.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+  }
+  function kGo(n) {
+    var r = K.res[n]; if (!r) return;
+    K.ret = null; kClose(); r.go();
+  }
+
+  /* ── Ask, the artifact's side panel ── */
+  var ASK = { open: false, log: [], sug: [], ret: null, busy: false };
+  var ASK_SUGGEST = ['What needs me today?', 'Which registers haven’t I taken?', 'Who has missed classes?', 'What’s on this week?', 'Am I cleared to teach?'];
+  function askOpen() {
+    if (ASK.open) return;
+    kClose(); closeSheet(); closeNotif();
+    ASK.open = true; ASK.ret = document.activeElement;
+    var b = $('#openAsk'); if (b) b.setAttribute('aria-expanded', 'true');
+    askRender();
+  }
+  function askClose() {
+    if (!ASK.open) return;
+    ASK.open = false;
+    var p = $('#askp'); p.hidden = true; p.innerHTML = '';
+    var b = $('#openAsk'); if (b) b.setAttribute('aria-expanded', 'false');
+    if (ASK.ret && document.contains(ASK.ret)) ASK.ret.focus();
+    ASK.ret = null;
+  }
+  function askRender() {
+    var p = $('#askp');
+    var log = ASK.log.map(function (a, i) {
+      return '<div class="ask-q">' + esc(a.q) + '</div><div class="ask-a' + (i === ASK.log.length - 1 ? ' ask-new' : '') + '"><pre>' + esc(a.t) + '</pre>'
+        + (a.src ? '<small>From: ' + esc(a.src) + (a.go ? ' · <a href="#' + esc(a.go) + '" data-askgo="' + esc(a.go) + '">Open</a>' : '') + '</small>' : '') + '</div>';
+    }).join('');
+    p.innerHTML = '<div class="ask-scrim" data-askx></div><aside class="ask" role="dialog" aria-modal="true" aria-labelledby="askTitle">'
+      + '<header><b id="askTitle">' + ASK_SVG + 'Ask</b><small>Answers come from your records, worked out just now.</small>'
+      + '<button type="button" class="ap-btn" data-askx aria-label="Close">' + lucide('x') + '</button></header>'
+      + '<div class="ask-log" aria-live="polite">' + (log || '<p class="ask-hint">Try one of these:</p>')
+      + '<div class="ask-sug">' + ASK_SUGGEST.map(function (s) { return '<button type="button" data-asks="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div></div>'
+      + '<form class="ask-f" data-askf><div class="ask-box"><textarea id="askin" rows="1" placeholder="Ask about your classes, students, registers…" autocomplete="off" aria-label="Your question" maxlength="300"></textarea>'
+      + '<button class="ask-send" type="submit" aria-label="Send"' + (ASK.busy ? ' disabled aria-busy="true"' : '') + '>' + lucide('arrow-up') + '</button></div>'
+      + '<small class="ask-hint">Enter to send · Shift+Enter for a new line</small></form></aside>';
+    p.hidden = false;
+    var lg = p.querySelector('.ask-log'); lg.scrollTop = lg.scrollHeight;
+    $('#askin').focus();
+  }
+  function askSend(q) {
+    q = String(q || '').trim();
+    if (!q || ASK.busy) return;
+    ASK.busy = true;
+    var send = $('.ask-send'); if (send) { send.disabled = true; send.setAttribute('aria-busy', 'true'); }
+    API.request('instructor/ask', { method: 'POST', body: { q: q } }).then(function (a) {
+      ASK.busy = false; ASK.log.push(a); if (ASK.open) askRender();
+    }).catch(function (err) {
+      ASK.busy = false;
+      ASK.log.push({ q: q, t: P.errText ? P.errText(err, 'I could not work that out just now. Try again.') : 'I could not work that out just now. Try again.', src: '' });
+      if (ASK.open) askRender();
+    });
+  }
+
+  /* One listener for the desk's controls; FORMS and ACTS carry the writes. */
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target : null; if (!t) return;
+    if (t.closest('#openK')) { e.preventDefault(); kOpen(); return; }
+    if (t.closest('#openAsk')) { e.preventDefault(); if (ASK.open) askClose(); else askOpen(); return; }
+    if (t.closest('[data-kclose]')) { kClose(); return; }
+    var kr = t.closest('[data-kn]'); if (kr) { kGo(Number(kr.dataset.kn)); return; }
+    if (t.closest('[data-askx]')) { e.preventDefault(); askClose(); return; }
+    var ag = t.closest('[data-askgo]'); if (ag) { e.preventDefault(); ASK.ret = null; askClose(); go(ag.dataset.askgo); return; }
+    var as = t.closest('[data-asks]'); if (as) { askSend(as.dataset.asks); return; }
+    var av = t.closest('[data-av]'); if (av && !av.disabled) { toggleCell(av); return; }
+    if (!S.ms || S.screen !== 'messages') return;
+    var mo = t.closest('[data-msopen]'); if (mo) { openThread(Number(mo.dataset.msopen)); return; }
+    var mf = t.closest('[data-msf]'); if (mf) { S.ms.f = mf.dataset.msf; paintMessages(); var again = $('[data-msf="' + S.ms.f + '"]'); if (again) again.focus(); return; }
+    if (t.closest('[data-msnew]')) { S.ms.compose = true; S.ms.t = null; S.ms.sel = null; paintMessages(); var to = $('#msTo'); if (to) to.focus(); return; }
+    if (t.closest('[data-msback]')) { S.ms.compose = false; S.ms.t = null; S.ms.sel = null; S.hash = 'messages'; history.replaceState(null, '', '#messages'); paintMessages(); return; }
+  });
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'msqs' && S.ms) {
+      S.ms.q = e.target.value;
+      var rows = $('.ms-rows'); var L = msList();
+      if (rows) rows.innerHTML = L.map(msRow).join('') || '<div class="u-empty"><p>Nothing matches “' + esc(S.ms.q) + '”.</p></div>';
+    }
+    /* The composers grow with the text by ROWS, not a style height (no inline styling, even from script). */
+    if (e.target && (e.target.id === 'askin' || e.target.id === 'msq')) {
+      var lines = String(e.target.value).split('\n').length;
+      e.target.rows = Math.max(1, Math.min(6, lines));
+    }
+  });
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (f && f.matches && f.matches('[data-askf]')) { e.preventDefault(); var v = $('#askin').value; askSend(v); }
+  });
+  document.addEventListener('keydown', function (e) {
+    var tag = e.target && e.target.tagName, typing = /INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable);
+    if (K.open) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); kClose(); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); K.i = Math.max(0, Math.min(K.res.length - 1, K.i + (e.key === 'ArrowDown' ? 1 : -1))); kList(); return; }
+      if (e.key === 'Enter') { e.preventDefault(); kGo(K.i); return; }
+      if (e.key === 'Tab') { e.preventDefault(); var q = $('#kq'); if (q) q.focus(); return; }
+      return;
+    }
+    if (ASK.open) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); askClose(); return; }
+      if (e.key === 'Enter' && !e.shiftKey && e.target && e.target.id === 'askin') { e.preventDefault(); askSend(e.target.value); return; }
+      if (e.key === 'Tab') {
+        var items = $$('#askp button:not([disabled]), #askp [href], #askp textarea');
+        if (items.length) {
+          var first = items[0], last = items[items.length - 1];
+          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
+      }
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); kOpen(); return; }
+    if (e.key === '/' && !typing) { e.preventDefault(); kOpen(); return; }
+    if (e.key === 'Enter' && !e.shiftKey && e.target && e.target.id === 'msq') { e.preventDefault(); var mf2 = e.target.form; if (mf2 && mf2.requestSubmit) mf2.requestSubmit(); }
+  }, true);
+
+  /* The desk's writes, added to the portal's one FORMS / ACTS tables. */
+  FORMS.toff = function (f, btn) {
+    var date = fval(f, 'date'), reason = fval(f, 'reason');
+    if (!date) return inlineErr(btn, 'Choose the day.', fel(f, 'date'));
+    if (reason.length < 3) return inlineErr(btn, 'Say why, in a few words — the office reads it.', fel(f, 'reason'));
+    write(btn, API.request('instructor/time-off', { method: 'POST', body: { date: date, reason: reason } }), function (r) {
+      toast('Asked · ' + (r && r.classes && r.classes.length ? r.classes.join(', ') + ' will need cover' : 'no classes affected'), 'good');
+      renderAvailability();
+    }, null);
+  };
+  FORMS['ms-send'] = function (f, btn) {
+    var body = fval(f, 'body');
+    if (!body) return inlineErr(btn, 'Write the message first.', fel(f, 'body'));
+    var id = S.ms.sel;
+    write(btn, API.request('instructor/thread-post', { method: 'POST', body: { thread_id: id, body: body } }), function () {
+      var row = (S.ms.d.threads || []).filter(function (t) { return t.id === id; })[0];
+      if (row) row.last = { author: myName(), role: 'instructor', body: body, at: new Date().toISOString() };
+      openThread(id);
+    }, null);
+  };
+  FORMS['ms-new'] = function (f, btn) {
+    var subj = fval(f, 'subject'), body = fval(f, 'body'), kind = fval(f, 'kind') || 'general';
+    if (!subj) return inlineErr(btn, 'Give it a subject.', fel(f, 'subject'));
+    if (!body) return inlineErr(btn, 'Write the message first.', fel(f, 'body'));
+    write(btn, API.request('instructor/thread-post', { method: 'POST', body: { student_id: Number(fval(f, 'student_id')), subject: subj, kind: kind, body: body } }), function (r) {
+      if (r && r.concern_id) { toast(r.message || 'Sent to the safeguarding officer.', 'good'); S.ms.compose = false; renderMessages(); return; }
+      toast('Sent.', 'good');
+      renderMessages(r.thread_id);
+    }, null);
+  };
+  ACTS['toff-open'] = function () { if (S.av) { S.av.toff = true; paintAvailability(); } };
+  ACTS['toff-close'] = function () { if (S.av) { S.av.toff = false; paintAvailability(); var b = $('[data-act="toff-open"]'); if (b) b.focus(); } };
+  ACTS['toff-withdraw'] = function (b) {
+    write(b, API.request('instructor/time-off', { method: 'POST', body: { withdraw: Number(b.dataset.id) } }), function () { renderAvailability(); }, 'Withdrawn. The office has nothing to decide.');
+  };
+  ACTS['train-book'] = function (b) {
+    write(b, API.request('instructor/training', { method: 'POST', body: { course_id: Number(b.dataset.id), action: 'book' } }), paintTraining, 'Asked · the office confirms your place.');
+  };
+  ACTS['train-cancel'] = function (b) {
+    write(b, API.request('instructor/training', { method: 'POST', body: { course_id: Number(b.dataset.id), action: 'cancel' } }), paintTraining, 'Request taken back.');
+  };
+  WORDS.already_asked = 'You have already asked for that day.';
+  WORDS.already_booked = 'You have already asked for a place on this course.';
+  WORDS.not_pending = 'The office has already decided on that.';
+  WORDS.not_requested = 'The office has confirmed that place, so ask them to change it.';
+  WORDS.no_guardian = 'This student has no guardian on file to write to. Tell the office.';
+  WORDS.thread_closed = 'This conversation is closed. Start a new one.';
+
   /* ── Routing ────────────────────────────────────────────────────────────── */
 
   var SCREENS = {
@@ -2075,7 +2558,8 @@
     earnings: renderEarnings, a11y: renderA11y, space: renderSpace, concern: renderConcern, growth: renderGrowth, incidents: renderIncidents, collect: renderCollect,
     classes: renderClasses, cohort: renderCohort, session: renderSession, qr: renderQr, assignments: renderAssignments, handins: renderHandins,
     gradebook: renderGradebook, grades: renderGrades, analytics: renderAnalytics, notices: renderNotices, account: renderAccount,
-    record: renderRecord, handbook: renderHandbook, recitals: renderRecitals
+    record: renderRecord, handbook: renderHandbook, recitals: renderRecitals,
+    messages: renderMessages, availability: renderAvailability, training: renderTraining
   };
   /**
    * The retired classic dashboard's `#tab` links, mapped onto this portal.
@@ -2129,13 +2613,13 @@
      the rail does not list lights the row it belongs under, or none. */
   var TAB_OF = { home: 'home', students: 'students', lessons: 'students', record: 'students', growth: 'students',
     incidents: 'students', collect: 'students', earnings: 'earnings', account: 'account', handbook: 'handbook',
-    space: 'space', recitals: 'recitals', notices: 'notices' };
+    space: 'space', recitals: 'recitals', notices: 'notices', messages: 'messages', availability: 'availability', training: 'training' };
   /* The top bar's page name, as the prototype words each one. */
   var CRUMB = { home: 'Today', register: 'Register', marking: 'Marking', teachbacks: 'Teach-backs', report: 'Termly reports',
     students: 'Students', earnings: 'Earnings and clearance', a11y: 'Display and access', space: 'Space',
     concern: 'Raise a safeguarding concern', classes: 'Classes and sessions', assignments: 'Assignments',
     gradebook: 'Gradebook', analytics: 'Analytics', notices: 'Notices and resources', account: 'Account',
-    handbook: 'Handbook', recitals: 'Recitals' };
+    handbook: 'Handbook', recitals: 'Recitals', messages: 'Messages', availability: 'Availability', training: 'Training' };
 
   function go(screen, arg) {
     if (!SCREENS[screen]) screen = 'home';
@@ -2632,6 +3116,8 @@
       $('#railSubjects').textContent = (subj ? subj + ' · ' : '') + 'teacher';
       paintClasses(d.classes);
       notifLoad();
+      /* The rail's Messages count: unread family conversations (instructor-desk.php). */
+      screenReq('messages').then(function (m) { setMsgBadge(m.unread); }).catch(function () { setMsgBadge(0); });
 
       return screenReq('more').catch(function () { return null; });
     })

@@ -4802,3 +4802,49 @@ CREATE TABLE IF NOT EXISTS consent_events (
   CONSTRAINT fk_consent_ev_by FOREIGN KEY (by_user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO schema_version (version) VALUES (127) ON DUPLICATE KEY UPDATE version = version;
+
+-- v128 — the teacher's desk: time off a teacher asks for, and the training
+-- courses the office offers with the teacher's booking requests.
+CREATE TABLE IF NOT EXISTS instructor_time_off (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  instructor_id INT NOT NULL,
+  on_date       DATE NOT NULL,
+  reason        VARCHAR(500) NOT NULL,
+  status        VARCHAR(10) NOT NULL DEFAULT 'pending',
+  office_note   VARCHAR(500) NULL,
+  decided_by    INT NULL,
+  decided_at    DATETIME NULL,
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_time_off_instr (instructor_id, on_date),
+  KEY idx_time_off_status (status, on_date),
+  CONSTRAINT chk_time_off_status CHECK (status IN ('pending','approved','declined','withdrawn')),
+  CONSTRAINT fk_time_off_instr FOREIGN KEY (instructor_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_time_off_by FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS training_courses (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  title      VARCHAR(200) NOT NULL,
+  detail     VARCHAR(300) NULL,
+  next_on    DATE NULL,
+  active     TINYINT(1) NOT NULL DEFAULT 1,
+  created_by INT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT chk_training_active CHECK (active IN (0,1)),
+  CONSTRAINT fk_training_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS training_bookings (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  course_id     INT NOT NULL,
+  instructor_id INT NOT NULL,
+  status        VARCHAR(10) NOT NULL DEFAULT 'requested',
+  decided_by    INT NULL,
+  decided_at    DATETIME NULL,
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_training_bk (course_id, instructor_id),
+  KEY idx_training_bk_instr (instructor_id),
+  CONSTRAINT chk_training_bk_status CHECK (status IN ('requested','booked','done','cancelled')),
+  CONSTRAINT fk_training_bk_course FOREIGN KEY (course_id) REFERENCES training_courses(id) ON DELETE CASCADE,
+  CONSTRAINT fk_training_bk_instr FOREIGN KEY (instructor_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_training_bk_by FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_version (version) VALUES (128) ON DUPLICATE KEY UPDATE version = version;

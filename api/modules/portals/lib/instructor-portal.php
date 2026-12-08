@@ -41,7 +41,9 @@ const MAM_IPORTAL_TABS = ['home', 'register', 'marking', 'students', 'more'];
 /** Every screen the portal can route to, bar included. */
 const MAM_IPORTAL_SCREENS = ['home', 'register', 'marking', 'teachbacks', 'report', 'students', 'earnings', 'more',
     // Rebuilt from the retired classic dashboard (2026-11-30) — see the section at the foot of this file.
-    'classes', 'cohort', 'session', 'assignments', 'handins', 'gradebook', 'grades', 'analytics', 'notices', 'account', 'record', 'recitals'];
+    'classes', 'cohort', 'session', 'assignments', 'handins', 'gradebook', 'grades', 'analytics', 'notices', 'account', 'record', 'recitals',
+    // The teacher's desk (2026-12-08, instructor-desk.php).
+    'messages', 'availability', 'training', 'search'];
 
 /**
  * Which destination each rebuilt screen sits inside: one of the bar's five
@@ -53,6 +55,7 @@ const MAM_IPORTAL_HOME_OF = [
     'assignments' => 'marking', 'handins' => 'marking',
     'gradebook' => 'more', 'grades' => 'more', 'analytics' => 'more',
     'notices' => 'more', 'account' => 'more', 'record' => 'students', 'recitals' => 'more',
+    'messages' => 'more', 'availability' => 'more', 'training' => 'more', 'search' => 'more',
 ];
 
 /** Pieces the teacher's own students have offered for a recital, to say whether each is ready (recital-hall.php). */

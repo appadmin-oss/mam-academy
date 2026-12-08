@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 127;
+const MAM_SCHEMA_TARGET = 128;
 
 /**
  * Open (and cache) the PDO connection.
@@ -5177,6 +5177,46 @@ function mam_db_migrate(PDO $db): void {
               created_at  TEXT NOT NULL DEFAULT (datetime('now'))
             );
             CREATE INDEX IF NOT EXISTS idx_consent_events ON consent_events(student_id, id);
+        ",
+        /* v128 — the teacher's desk (instructor portal, 2026-12-08): time off a
+           teacher ASKS for (the office decides; nothing moves a class on its
+           own), and the training courses the office offers with the teacher's
+           booking REQUESTS. Availability needs no table: it is
+           instructor_availability (v65), which the slot finder already reads. */
+        128 => "
+            CREATE TABLE IF NOT EXISTS instructor_time_off (
+              id            INTEGER PRIMARY KEY AUTOINCREMENT,
+              instructor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              on_date       TEXT NOT NULL,
+              reason        TEXT NOT NULL,
+              status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','declined','withdrawn')),
+              office_note   TEXT,
+              decided_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              decided_at    TEXT,
+              created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_time_off_instr ON instructor_time_off(instructor_id, on_date);
+            CREATE INDEX IF NOT EXISTS idx_time_off_status ON instructor_time_off(status, on_date);
+            CREATE TABLE IF NOT EXISTS training_courses (
+              id         INTEGER PRIMARY KEY AUTOINCREMENT,
+              title      TEXT NOT NULL,
+              detail     TEXT,
+              next_on    TEXT,
+              active     INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+              created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE TABLE IF NOT EXISTS training_bookings (
+              id            INTEGER PRIMARY KEY AUTOINCREMENT,
+              course_id     INTEGER NOT NULL REFERENCES training_courses(id) ON DELETE CASCADE,
+              instructor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              status        TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested','booked','done','cancelled')),
+              decided_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              decided_at    TEXT,
+              created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+              UNIQUE (course_id, instructor_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_training_bk_instr ON training_bookings(instructor_id);
         ",
     ];
 

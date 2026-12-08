@@ -645,6 +645,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         // this button is how a database behind the code is brought level.
         'run_migrations' => 'migrate',
         'vetting_record' => 'users', 'vetting_delete' => 'users', 'safeguarding_mode' => 'settings',
+        // The teacher's desk (instructor-desk.php, v128): time off and training, on Staff & vetting.
+        'time_off_decide' => 'users', 'training_course_save' => 'users', 'training_course_retire' => 'users', 'training_booking_set' => 'users',
         // The community's moderation screen (console ?v=community, spaces.php v109).
         'space_moderate' => 'media', 'space_academy_create' => 'media', 'space_starters' => 'media', 'space_archive' => 'media',
         'sg_update' => 'safeguarding', 'incident_record' => 'enrollments', 'incident_tell' => 'enrollments', 'incident_close' => 'enrollments', 'storage_save' => 'settings', 'live_save' => 'settings', 'dso_set' => 'users',
@@ -1629,6 +1631,33 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         mam_setting_set('safeguarding_officer_user_id', (string) $uid);
         mam_audit('dso_named', 'user', $uid, []);
         header('Location: ?v=vetting&ok=' . urlencode('Safeguarding officer named. Concerns now go to them first.')); exit;
+    }
+
+    // ─── The teacher's desk (instructor-desk.php, v128) ──────────────────────
+    // Time off a teacher asked for, and the training courses the office offers.
+    // Deciding time off books no cover and moves no class: the office does that
+    // on the timetable, and the teacher's notice says so.
+    if (in_array($action, ['time_off_decide', 'training_course_save', 'training_course_retire', 'training_booking_set'], true)) {
+        $actor = mam_admin_require_actor();
+        $aid = (int) ($actor['id'] ?? 0);
+        try {
+            if ($action === 'time_off_decide') {
+                $dec = (string) ($_POST['decision'] ?? '');
+                mam_desk_time_off_decide((int) ($_POST['id'] ?? 0), $dec, $aid, (string) ($_POST['note'] ?? ''));
+                $msg = $dec === 'approved' ? 'Approved. Arrange cover for any class that day on the timetable.' : 'Declined. The teacher has been told why.';
+            } elseif ($action === 'training_course_save') {
+                mam_desk_course_save($_POST, $aid); $msg = 'Course saved. Teachers see it under Training.';
+            } elseif ($action === 'training_course_retire') {
+                mam_desk_course_retire((int) ($_POST['id'] ?? 0)); $msg = 'Course taken off the list. Its bookings are kept.';
+            } else {
+                mam_desk_booking_set((int) ($_POST['id'] ?? 0), (string) ($_POST['status'] ?? ''), $aid); $msg = 'Booking updated.';
+            }
+            header('Location: ?v=vetting&ok=' . urlencode($msg)); exit;
+        } catch (\Throwable $e) {
+            $why = ['reason_required' => 'Say why, in a sentence the teacher will read.', 'not_pending' => 'That request was already decided or withdrawn.',
+                    'title_required' => 'Give the course a name.', 'bad_date' => 'Use a real date.'][$e->getMessage()] ?? 'That could not be saved.';
+            header('Location: ?v=vetting&err=' . urlencode($why)); exit;
+        }
     }
 
     // ─── Incidents (v103, api/modules/safeguarding/lib/safeguarding.php) ───────

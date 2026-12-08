@@ -300,7 +300,7 @@ $FF_url = static fn(int $uid) => (string) mam_db_row("SELECT url FROM notificati
 t_eq($FF_url($FF_par), '/portal/parent/#messages', "the guardian's notice opens their Messages screen");
 t_eq($FF_url($FF_admin), '/admin/console.php?v=comms', "the admin's opens the console's Communications");
 mam_thread_post($FF_th, $FF_par, 'Thank you — will do.');
-t_eq($FF_url($FF_ins), '/portal/instructor/', "the instructor's opens their portal");
+t_eq($FF_url($FF_ins), '/portal/instructor/#messages', "the instructor's opens their Messages screen (instructor-desk.php)");
 
 /* ── A ── */
 t_group('finance fixes — A. an invoice\'s USD figure is not 1000× too small');

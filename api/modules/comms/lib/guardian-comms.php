@@ -268,15 +268,15 @@ function mam_thread_post(int $threadId, int $userId, string $body): int {
 /**
  * Where a participant reads their threads, by the role they hold in the
  * thread. A guardian has the portal's Messages screen; an admin or the office
- * has the console's Communications screen. An instructor has no thread screen
- * yet, so the notice opens their portal (it still says who wrote and what).
+ * has the console's Communications screen; an instructor has the portal's
+ * Messages screen (instructor-desk.php, 2026-12-08).
  * (This used to pass an ARRAY as the link; under strict types that is a
  * TypeError the try below swallowed, so no participant was ever notified.)
  */
 function mam_thread_link(string $role): string {
     return match ($role) {
         'guardian'   => '/portal/parent/#messages',
-        'instructor' => '/portal/instructor/',
+        'instructor' => '/portal/instructor/#messages',
         default      => '/admin/console.php?v=comms',
     };
 }

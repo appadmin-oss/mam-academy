@@ -3,6 +3,7 @@
  * GET /api/instructor/portal?screen=home|register|marking|teachbacks|report|students|earnings|more
  *                                   |classes|cohort|session|assignments|handins|gradebook|grades
  *                                   |analytics|notices|account|record
+ *                                   |messages|availability|training|search
  *   → the payload for ONE screen of the instructor portal v2.
  *
  * One request per screen rather than one per panel: the design is mobile-first
@@ -72,6 +73,11 @@ switch ($screen) {
     case 'notices':     $mamPortalOk(['screen' => 'notices']     + mam_iportal_notices($me));
     case 'recitals':    $mamPortalOk(['screen' => 'recitals']    + mam_iportal_recitals($me));
     case 'account':     $mamPortalOk(['screen' => 'account']     + mam_iportal_account($me));
+    // The teacher's desk (instructor-desk.php).
+    case 'messages':     $mamPortalOk(['screen' => 'messages']     + mam_desk_threads($me));
+    case 'availability': $mamPortalOk(['screen' => 'availability'] + mam_desk_availability($me) + ['time_off' => mam_desk_time_off_list($me)]);
+    case 'training':     $mamPortalOk(['screen' => 'training']     + mam_desk_training($me));
+    case 'search':       $mamPortalOk(['screen' => 'search']       + mam_desk_search_index($me));
     case 'cohort':
     case 'session':
     case 'grades':

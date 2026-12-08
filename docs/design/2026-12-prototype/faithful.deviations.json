@@ -71,45 +71,42 @@
       "owner": "academy"
     },
     {
-      "kind": "missing",
-      "match": "Search",
-      "reason": "no portal search exists yet; a search box that finds nothing is a dead control (owner decides: build it, or leave the row out)",
-      "owner": "academy"
-    },
-    {
-      "kind": "missing",
+      "kind": "count",
       "match": "Messages",
-      "reason": "the instructor portal has no messages screen yet; the count 3 is the sample's (owner decides: build it, or leave the row out)",
+      "reason": "the unread count is the teacher's real one (the sample shows 3)",
+      "owner": "academy"
+    },
+    {
+      "match": "av-c",
+      "reason": "each hour cell carries its day and time as an accessible name ('Mon 09:00'), so Faithful pairs it as missing + extra at the same box; the prototype's cells have no name (WCAG 4.1.2). Which cells are ticked or 'Your class' is the teacher's real week, not the sample's",
+      "owner": "design system"
+    },
+    {
+      "kind": "size",
+      "match": "section.card",
+      "reason": "the Time off and Training cards hold the teacher's real requests, checks and courses, not the sample's",
+      "owner": "academy"
+    },
+    {
+      "match": "g2-l",
+      "reason": "the checks are the vetting record's required clearances and the courses are the office's own list; the sample's (Police check, First aid at work…) are invented",
       "owner": "academy"
     },
     {
       "kind": "missing",
-      "match": "Availability",
-      "reason": "no availability screen exists yet (owner decides: build it, or leave the row out)",
+      "match": "ms-fs",
+      "reason": "Students, Families, Classes and Office filters are left out: Messages holds family conversations only (a student is never a participant in a guardian thread), so those filters would have nothing behind them",
       "owner": "academy"
     },
     {
-      "kind": "missing",
-      "match": "Training",
-      "reason": "no training screen exists yet (owner decides: build it, or leave the row out)",
+      "match": "ms-",
+      "reason": "the conversations are the teacher's real family threads; the sample's office thread, class groups and student threads do not exist in MAM",
       "owner": "academy"
     },
     {
-      "kind": "missing",
-      "match": "Ask",
-      "reason": "no Ask assistant exists yet (owner decides: build it, or leave the row out)",
-      "owner": "academy"
-    },
-    {
-      "kind": "position",
-      "match": "cf-i",
-      "reason": "rail rows below an absent row (Search, Messages, Availability, Training) move up by that row",
-      "owner": "academy"
-    },
-    {
-      "kind": "position",
-      "match": "Who",
-      "reason": "Who's here sits where Ask would be; Ask is absent",
+      "kind": "extra",
+      "match": "pintro",
+      "reason": "the Training page says why the checks matter while any is missing; the sample teacher is fully cleared",
       "owner": "academy"
     },
     {

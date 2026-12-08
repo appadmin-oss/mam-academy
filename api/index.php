@@ -377,6 +377,13 @@ $r->group('/instructor', function (MamRouter $r) use ($f) {
     // Examinations panel is the only thing that releases one to a family.
     $r->post('/report',           $f('instructor/report.php'),          [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit('iportal_report', 120, 600)]);
     $r->post('/update-profile',   $f('instructor/update-profile.php'),  [mw_csrf(), mw_role('instructor', 'admin')]);
+    // The teacher's desk (instructor-desk.php): availability, time off, training, family messages, Ask.
+    $r->post('/availability',     $f('instructor/availability.php'),    [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit_user('iportal_avail', 60, 3600)]);
+    $r->post('/time-off',         $f('instructor/time-off.php'),        [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit_user('iportal_timeoff', 30, 3600)]);
+    $r->post('/training',         $f('instructor/training.php'),        [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit_user('iportal_training', 30, 3600)]);
+    $r->get ('/thread',           $f('instructor/thread.php'),          [mw_role('instructor', 'admin')]);
+    $r->post('/thread-post',      $f('instructor/thread-post.php'),     [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit_user('iportal_thread', 60, 3600)]);
+    $r->post('/ask',              $f('instructor/ask.php'),             [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit_user('iportal_ask', 120, 3600)]);
     $r->post('/announce',         $f('instructor/announce.php'),        [mw_csrf(), mw_role('instructor', 'admin')]);
     // The teacher's word on a recital piece (recital-hall.php); the lib checks they teach the student.
     $r->post('/recital-verdict',  $f('instructor/recital-verdict.php'), [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit_user('recital_verdict', 120, 3600)]);

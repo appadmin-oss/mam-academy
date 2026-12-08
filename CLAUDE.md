@@ -2004,8 +2004,8 @@ with every rule's source and where it meets this file, is
   teaching screens the rail does not list; the phone gets the artifact's
   drawer, not a bottom bar. No dark mode on this page (`data-no-theme`: the
   artifact has none for teachers; Display & access hides Appearance). The
-  artifact's Search, Messages, Availability, Training and Ask are left out
-  until something stands behind them. The source of truth is the artifact
+  artifact's Search, Messages, Availability, Training and Ask are built (see
+  "The teacher's desk" below). The source of truth is the artifact
   itself (claude.ai artifact "MAM Admin Console"): re-pull its index.html
   rather than editing the local copy.
 - **Tokens in `portal-v2.css`:** text roles `--fs-caption/meta/body/title/name/h2/h1`
@@ -2754,6 +2754,55 @@ From `docs/design/2026-12-prototype/README.md`. The rules easy to "simplify":
   It carries NO money; the office still records pay.
 - Not built, owner's call: lesson-log sign-off, a guardian ID check, and
   replacing the personal streak with days only (the owner kept the streak).
+
+## The teacher's desk (2026-12-08 — schema v128, `test_instructor_desk.php`)
+
+Search, Messages, Availability, Training and Ask in the instructor portal,
+built from the artifact's code (its CSS copied line for line into the
+prototype block of `portal-v2.css`, scoped under `.cl`). One lib,
+`api/modules/portals/lib/instructor-desk.php`; routes `instructor/availability`,
+`time-off`, `training`, `thread`, `thread-post`, `ask`; screens `messages`,
+`availability`, `training`, `search` in `MAM_IPORTAL_SCREENS`. The office's
+side is three cards on the console's Staff & vetting screen
+(`time_off_decide`, `training_course_save`/`_retire`, `training_booking_set`,
+all `users` cap). The rules that are easy to "simplify":
+
+- **Availability is `instructor_availability` (v65), and it is a HARD limit**
+  once it has rows: the slot finder and `mam_lms2_instructor_available()`
+  refuse outside it. No rows means "free at any time", and the screen says
+  so. A save replaces the grid's 09:00–18:00 windows and KEEPS any part of an
+  older window outside the grid; old rows go `active=0`, never deleted. Each
+  click posts the whole grid and the cell stays busy until the server answers
+  — no optimistic tick. A cell for a class you teach is information, not a
+  control: it is disabled and must not take the shared 50% disabled fade.
+- **Time off and course places are REQUESTS** (`instructor_time_off`,
+  `training_bookings`); the office decides, by compare-and-set on the status.
+  Approving books no cover and moves no class. A decline needs a reason the
+  teacher reads. Days are Lagos days.
+- **A course is not a vetting record.** Training shows the teacher's required
+  checks from `mam_vetting_for()` (alternatives honoured); a finished course
+  never ticks a clearance — the office records the certificate as a check.
+- **Messages is FAMILY threads only** (`guardian-comms.php`). A student is never
+  a participant, so the artifact's Students / Families / Classes / Office
+  filters are left out (nothing would stand behind them) and the footer says
+  students are not messaged here. A new conversation is only about a student
+  the teacher teaches (`mam_teaches_student`); `kind=safeguarding` goes to
+  `mam_sg_raise()`, never into a thread. `mam_thread_link('instructor')` now
+  points at `/portal/instructor/#messages`. The page fills the area under the
+  bar (`main.is-ms`): the artifact mounts `.ms` straight into `.scroll`.
+- **Ask is RULES over the teacher's own records, not a model.**
+  `mam_desk_ask()` matches the question against an ordered list ("what do I
+  teach today" before "what needs me today"); anything else is looked up among
+  the teacher's own students and classes. Session times go through
+  `mam_desk_wall()` (`mam_session_ts`), never `strtotime` (a test guards it).
+  The taught-hours answer carries no money.
+- **Search (⌘K or `/`)** indexes pages, actions and this teacher's classes and
+  students (`mam_desk_search_index`, the teaching SQL). Its first action is
+  "Ask about your records" — the ONLY way to Ask on a phone, because the
+  artifact hides a teacher's bar Ask below 760px (it gives `#openAsk` only to
+  the parent and student portals).
+- A row's end can hold a state AND a button (`.g2-tail`), and drops under the
+  text below 560px.
 
 ## The admin console (`admin/console.php`) — the 2026-08 redesign
 

@@ -15,7 +15,7 @@
      [data-portal="v2"] and is a complete design system; main.css and portal.css
      are the warm dark set, and loading both palettes on one page is the
      theme-on-theme bug this rebuild removes. -->
-<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261208h">
+<link rel="stylesheet" href="/assets/css/portal-v2.css?v=20261208j">
 <script>
 /* Pre-paint, so an instructor who has chosen larger text or dark never sees one
    frame of the other. Attributes on the root; portal-v2.css does the rest.
@@ -60,15 +60,21 @@
       </button>
     </div>
     <div class="cf-body">
+     <!-- The artifact's Search (⌘K or /): pages, actions, and this teacher's
+          classes and students. -->
+     <div class="cf-g cf-back"><button type="button" class="cf-i cf-q" id="openK" title="Search" aria-haspopup="dialog"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg><span class="t">Search…</span><kbd class="t">⌘K</kbd></button></div>
      <div class="cf-g">
       <a class="cf-i" href="#home" data-screen="home"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg><span class="t">Today</span></a>
       <button type="button" class="cf-i" data-classes-toggle aria-expanded="false" aria-controls="cfClasses"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 22v-4a2 2 0 1 0-4 0v4"></path><path d="m18 10 3.447 1.724a1 1 0 0 1 .553.894V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7.382a1 1 0 0 1 .553-.894L6 10"></path><path d="M18 5v17"></path><path d="m4 6 7.106-3.553a2 2 0 0 1 1.788 0L20 6"></path><path d="M6 5v17"></path><circle cx="12" cy="9" r="2"></circle></svg><span class="t">My classes</span><svg class="cf-chev t ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button>
       <div class="cf-sub" id="cfClasses" hidden></div>
       <a class="cf-i" href="#students" data-screen="students"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg><span class="t">Students</span></a>
+      <a class="cf-i" href="#messages" data-screen="messages"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg><span class="t">Messages</span><span class="u-n t" id="msgBadge" hidden></span></a>
      </div>
      <div class="cf-g">
       <div class="cf-l">Me</div>
       <a class="cf-i" href="#earnings" data-screen="earnings"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path></svg><span class="t">Earnings and clearance</span></a>
+      <a class="cf-i" href="#availability" data-screen="availability"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"></path><path d="M16 2v4"></path><path d="M8 2v4"></path><path d="M3 10h5"></path><path d="M17.5 17.5 16 16.3V14"></path><circle cx="16" cy="16" r="6"></circle></svg><span class="t">Availability</span></a>
+      <a class="cf-i" href="#training" data-screen="training"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"></path><path d="M22 10v6"></path><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"></path></svg><span class="t">Training</span></a>
       <a class="cf-i" href="#account" data-screen="account"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="15" r="3"></circle><circle cx="9" cy="7" r="4"></circle><path d="M10 15H6a4 4 0 0 0-4 4v2"></path><path d="m21.7 16.4-.9-.3"></path><path d="m15.2 13.9-.9-.3"></path><path d="m16.6 18.7.3-.9"></path><path d="m19.1 12.2.3-.9"></path><path d="m19.6 18.7-.4-1"></path><path d="m16.8 12.3-.4-1"></path><path d="m14.3 16.6 1-.4"></path><path d="m20.7 13.8 1-.4"></path></svg><span class="t">Account</span></a>
       <a class="cf-i" href="#handbook" data-screen="handbook"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"></path><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"></path></svg><span class="t">Handbook</span></a>
      </div>
@@ -91,6 +97,9 @@
       <span class="sp"></span>
       <!-- "Who's here" opens the register, as it does in the artifact (#teach/registers). -->
       <button type="button" class="qb" data-screen="register"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>Who’s here</button>
+      <!-- Ask: answers worked out from this teacher's own records, as the artifact's
+           Ask does. Rules on the server (instructor-desk.php), not a model. -->
+      <button type="button" class="qb" id="openAsk" aria-haspopup="dialog"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5"></path></svg>Ask</button>
       <button type="button" class="bar-ico bd" id="notifBtn" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifPanel"><svg class="ac-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg><span class="dot" id="notifDot" hidden></span></button>
       <span class="u-av sm" id="barInitials" aria-hidden="true"></span>
     </header>
@@ -150,6 +159,10 @@
     <i class="fa-solid fa-xmark" aria-hidden="true"></i>
   </button>
 </div>
+<!-- The ⌘K palette and the Ask panel are drawn here by the app, inside .cl
+     so the artifact's .cl-scoped rules reach them. -->
+<div id="kbox" class="k-wrap" hidden></div>
+<div id="askp" hidden></div>
 </div><!-- .cl -->
 
 <!-- The instructor handbook: the academy's own wording, carried verbatim from the
@@ -197,7 +210,7 @@
 <script src="/assets/js/portal-growth.js?v=20261202c"></script>
 <!-- Self-hosted QR generator (MIT, qrcodejs) for the session check-in code. -->
 <script src="/assets/js/vendor/qrcode.min.js?v=20260705a" defer></script>
-<script src="/assets/js/portal-instructor.js?v=20261208h"></script>
+<script src="/assets/js/portal-instructor.js?v=20261208j"></script>
 <script src="/assets/js/calendar-subscribe.js?v=20261123a"></script>
 </body>
 </html>
