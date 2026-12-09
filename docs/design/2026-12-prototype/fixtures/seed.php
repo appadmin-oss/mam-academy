@@ -56,6 +56,26 @@ function fx_roster(array $c, array $stu): array {
     return $real;
 }
 
+/* The prototype's 12-week curriculum (its CPLAN) and objectives (lpObjectives). */
+const FX_PLAN = [
+    'Piano'  => ['Posture, hand shape, five-finger C','C major scale, hands separately','Reading in treble clef','Bass clef, left hand patterns','Hands together: first piece','Dynamics: p, f, crescendo','Mid-term review','Staccato and legato','G major and F major','Pedal: when and how little','Performance piece: phrasing','Showcase run-through'],
+    'Theory' => ['Note values and time signatures','Major scales and key signatures','Intervals: number and quality','Minor scales (harmonic, melodic)','Chords: tonic, subdominant, dominant','Cadences','Mid-term test','Transposition','Ornaments','Terms and signs','Mock paper','Exam technique'],
+];
+function fx_objectives(string $course, string $topic): array {
+    $t = mb_strtolower($topic);
+    return $course === 'Theory'
+        ? ['Explain ' . $t . ' in your own words', 'Complete the worksheet accurately', 'Hear the difference when it’s played']
+        : ['Play ' . $t . ' with a steady pulse', 'Keep a relaxed hand shape', 'Read the notes before playing'];
+}
+foreach (['Piano' => 'piano', 'Theory' => 'theory'] as $nm => $code) {
+    $cid = (int) mam_db_row('SELECT id FROM courses WHERE code = ?', [$code])['id'];
+    foreach (FX_PLAN[$nm] as $i => $topic) {
+        if (mam_db_row('SELECT id FROM modules WHERE course_id = ? AND week = ?', [$cid, $i + 1])) continue;
+        mam_db_insert('modules', ['course_id' => $cid, 'week' => $i + 1, 'title' => $topic, 'status' => 'published',
+            'objectives' => json_encode(fx_objectives($nm, $topic), JSON_UNESCAPED_UNICODE)]);
+    }
+}
+
 /* ── The teacher ─────────────────────────────────────────────────────────── */
 $teacher = fx_user('Mrs Adaeze Nnaji', 'teacher@example.test', 'instructor', $PW);
 
@@ -75,6 +95,7 @@ foreach ($W['classes'] as $c) {
         'course_id' => $course, 'instructor_id' => $teacher, 'title' => $c['name'], 'status' => 'active',
         'capacity' => $c['cap'], 'mode' => $c['mode'], 'term' => 'TONI-26',
         'schedule_days' => $c['day'], 'schedule_time' => sprintf('%02d:00', $c['hour']), 'session_duration' => 60,
+        'starts_on' => $termStart->format('Y-m-d'),
     ]);
     if (!$co) mam_cohort_set_lead($cid, $teacher, null);
 
@@ -97,7 +118,7 @@ foreach ($W['classes'] as $c) {
         $week = intdiv((int) $termStart->diff($d)->days, 7) + 1;
         $held = $d < $today || ($d->format('Y-m-d') === $today->format('Y-m-d'));
         $sess = (int) mam_db_insert('class_sessions', [
-            'cohort_id' => $cid, 'title' => 'Week ' . $week, 'scheduled_at' => $wall, 'duration_min' => 60,
+            'cohort_id' => $cid, 'title' => FX_PLAN[$code === 'theory' ? 'Theory' : 'Piano'][$week - 1] ?? 'Revision', 'scheduled_at' => $wall, 'duration_min' => 60,
             'kind' => 'class', 'status' => $held ? 'held' : 'scheduled', 'mode' => $c['mode'],
             'room' => $c['mode'] === 'online' ? null : $c['room'],
             'meeting_link' => $c['link'] ?? null, 'created_by' => $teacher,
@@ -145,3 +166,74 @@ if (!mam_db_row('SELECT id FROM assignments WHERE cohort_id = ?', [$k11])) {
     }
 }
 fwrite(STDERR, "messages and hand-ins seeded\n");
+
+/* ── Lesson plans, in the prototype's states (lpGet) ────────────────────────
+   The office reviewer is Mrs Ngozi Eze; plans are asked for from Mon 16 Nov.
+   Two weeks back are signed off; of the last two weeks the Wednesday piano
+   class and Piano 3 wait for sign-off and Theory is not logged; this week
+   Piano 1 is approved, Piano 3 and the Wednesday class are with the reviewer,
+   Piano 2 is a draft, Theory is not planned. */
+$rev = fx_user('Mrs Ngozi Eze', 'reviewer@example.test', 'admin', $PW);
+mam_setting_set('lesson_plans_since', '2026-11-16');
+mam_setting_set('lesson_plan_reviewer_id', (string) $rev);
+if (!mam_db_row('SELECT id FROM lesson_plans LIMIT 1')) {
+    $STATES = [
+        'Piano 1'             => ['-2' => 'signed', '-1' => 'signed', '0' => 'signed', '1' => 'approved'],
+        'Piano 3'             => ['-2' => 'signed', '-1' => 'taught', '0' => 'taught', '1' => 'submitted'],
+        'Piano 2 · Online'    => ['-2' => 'signed', '-1' => 'signed', '0' => 'signed', '1' => 'draft'],
+        'Theory Grade 3'      => ['-2' => 'signed', '-1' => 'approved', '0' => 'approved'],
+        'Piano 1 · Wednesday' => ['-2' => 'signed', '-1' => 'taught', '0' => 'taught', '1' => 'submitted'],
+    ];
+    $monday = new DateTimeImmutable('2026-11-30', $TZ);   // the week of "today", Sat 5 Dec
+    $utc = static fn (DateTimeImmutable $d) => $d->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    foreach ($STATES as $title => $byWeek) {
+        $co = mam_db_row('SELECT id FROM cohorts WHERE title = ?', [$title]);
+        if (!$co) continue;
+        $course = str_starts_with($title, 'Theory') ? 'Theory' : 'Piano';
+        foreach ($byWeek as $w => $st) {
+            $from = $monday->modify(((int) $w * 7) . ' days'); $to = $from->modify('+6 days');
+            $sess = mam_db_row('SELECT * FROM class_sessions WHERE cohort_id = ? AND scheduled_at >= ? AND scheduled_at <= ? ORDER BY scheduled_at LIMIT 1',
+                [(int) $co['id'], $from->format('Y-m-d 00:00:00'), $to->format('Y-m-d 23:59:59')]);
+            if (!$sess) continue;
+            $at = new DateTimeImmutable((string) $sess['scheduled_at'], $TZ);
+            $topic = (string) $sess['title'];
+            $week = intdiv((int) $termStart->diff($at)->days, 7) + 1;
+            $obj = fx_objectives($course, $topic);
+            $pid = (int) mam_db_insert('lesson_plans', ['session_id' => (int) $sess['id'], 'cohort_id' => (int) $co['id'], 'author_id' => $teacher,
+                'status' => $st,
+                'objectives_json' => json_encode($obj, JSON_UNESCAPED_UNICODE),
+                'activities_json' => json_encode([[5, 'Warm-up and last week’s piece'], [15, 'Teach: ' . $topic], [15, 'Practise in pairs, then together'], [10, 'Play-through and feedback'], [5, 'Set this week’s task']], JSON_UNESCAPED_UNICODE),
+                'materials' => "Class book, week $week\nBacking track · $topic",
+                'homework' => 'Record ' . mb_strtolower($topic) . ' slowly, all the way through',
+                'support' => 'Students who are ahead play hands together; others keep hands separate.',
+                'created_at' => $utc($at->modify('-6 days')), 'updated_at' => $utc($at->modify('-6 days'))]);
+            $ev = static fn (string $what, ?int $by, DateTimeImmutable $when, string $note = '') => mam_db_insert('lesson_plan_events',
+                ['plan_id' => $pid, 'actor_id' => $by, 'what' => $what, 'note' => $note !== '' ? $note : null, 'created_at' => $utc($when)]);
+            $past = $at < $today->setTime(18, 30);
+            if ($past) {
+                $ev('submitted', $teacher, $at->modify('-6 days')->setTime(18, 0));
+                $ev('approved', $rev, $at->modify('-5 days')->setTime(10, 0));
+                mam_db_update('lesson_plans', ['submitted_at' => $utc($at->modify('-6 days')->setTime(18, 0)), 'decided_by' => $rev,
+                    'decided_at' => $utc($at->modify('-5 days')->setTime(10, 0))], ['id' => $pid]);
+                if ($st !== 'approved') {
+                    $part = $title === 'Piano 3' || $title === 'Piano 1 · Wednesday';
+                    $n = (int) mam_db_row('SELECT COUNT(*) c FROM session_attendance WHERE session_id = ?', [(int) $sess['id']])['c'];
+                    mam_db_update('lesson_plans', ['coverage_json' => json_encode(['yes', 'yes', $part ? 'part' : 'yes']),
+                        'logged_at' => $utc($at->modify('+2 hours'))], ['id' => $pid]);
+                    mam_db_update('class_sessions', ['private_notes' => 'Most of the class managed it. Two need more time on the last bar.'], ['id' => (int) $sess['id']]);
+                    $ev('logged', $teacher, $at->modify('+2 hours'), 'Register from the door: ' . max(0, $n - 1) . ' of ' . $n . ' here');
+                    if ($st === 'signed') {
+                        $ev('signed', $rev, $at->modify('+1 day')->setTime(11, 0));
+                        mam_db_update('lesson_plans', ['signed_by' => $rev, 'signed_at' => $utc($at->modify('+1 day')->setTime(11, 0))], ['id' => $pid]);
+                    }
+                }
+            } else {
+                $d1 = $today->modify('-1 day')->setTime(10, 0); $d2 = $today->modify('-2 days')->setTime(10, 0);
+                if ($st === 'draft') $ev('draft', $teacher, $d1);
+                else { $ev('submitted', $teacher, $d2); mam_db_update('lesson_plans', ['submitted_at' => $utc($d2)], ['id' => $pid]); }
+                if ($st === 'approved') { $ev('approved', $rev, $d1, 'Good pacing.'); mam_db_update('lesson_plans', ['decided_by' => $rev, 'decided_at' => $utc($d1)], ['id' => $pid]); }
+            }
+        }
+    }
+}
+fwrite(STDERR, "lesson plans seeded\n");

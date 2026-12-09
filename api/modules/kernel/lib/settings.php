@@ -215,6 +215,8 @@ function mam_settings_schema(): array {
         ['Academy (LMS)',           'lms_auto_approve',         'Auto-approve course additions (1=on, 0=manual review)', 0, ''],
         ['Academy (LMS)',           'lms_pass_mark',            'Pass mark for course results', 50, '%'],
         ['Academy (LMS)',           'lms_auto_promote',         'Auto-advance a passed course to the next level on completion (1=on, 0=manual)', 0, ''],
+        ['Academy (LMS)',           'lesson_plans_since',       'Lesson plans are needed for classes from this date (YYYY-MM-DD; empty = not yet)', '', ''],
+        ['Academy (LMS)',           'lesson_plan_reviewer_id',  'Who reviews lesson plans (a user number; 0 = anyone with the curriculum permission)', 0, ''],
         // Paid class rescheduling (LMS 2.0 Part C). Off by default — the feature
         // and its endpoints stay inert until enabled here.
         ['Rescheduling',            'reschedule_enabled',          'Enable paid class rescheduling (1=on, 0=off)', 0, ''],

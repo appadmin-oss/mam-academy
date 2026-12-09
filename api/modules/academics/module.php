@@ -29,5 +29,6 @@ return [
         'slot-finder',
         'reschedule',
         'makeup',
+        'lesson-plans',
     ],
 ];

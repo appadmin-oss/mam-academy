@@ -25,7 +25,8 @@ $uncoveredWeight = array_sum(array_map(fn($c) => (float) $c['weight'], $uncovere
     . 'curriculum gap, not a reporting one.'); ?>
 <?php endif; ?>
 
-<?php $part = ac_parts('curriculum', ['lessons' => 'Lessons', 'courses' => 'Courses', 'review' => 'Review & progress', 'deadlines' => 'Deadlines & fines'],
+<?php $part = ac_parts('curriculum', ['lessons' => 'Lessons', 'courses' => 'Courses', 'review' => 'Review & progress', 'deadlines' => 'Deadlines & fines',
+    'plans' => 'Lesson plans' . (($d['lesson_plans'] ?? []) ? ' · ' . count($d['lesson_plans']) : '')],
     ['program' => (int) ($d['program'] ?? 0) ?: null, 'course' => (int) ($d['course'] ?? 0) ?: null]); ?>
 
 <?php if ($part === 'lessons' || $part === 'courses'): ?>
@@ -411,3 +412,5 @@ $mayFees = isset($adminUser) ? (!$adminUser || mam_admin_can($adminUser, 'fees')
   <?php if (!$sc): ?><?php ac_empty('No deadlines yet', 'Lesson deadlines start once a term is set up in the calendar.'); ?><?php endif; ?>
 </div>
 <?php endif; ?>
+
+<?php if ($part === 'plans') require __DIR__ . '/_lesson-plans.php'; ?>

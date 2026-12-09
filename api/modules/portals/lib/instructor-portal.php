@@ -43,7 +43,7 @@ const MAM_IPORTAL_SCREENS = ['home', 'register', 'marking', 'teachbacks', 'repor
     // Rebuilt from the retired classic dashboard (2026-11-30) — see the section at the foot of this file.
     'classes', 'cohort', 'session', 'assignments', 'handins', 'gradebook', 'grades', 'analytics', 'notices', 'account', 'record', 'recitals',
     // The teacher's desk (2026-12-08, instructor-desk.php).
-    'messages', 'availability', 'training', 'search'];
+    'messages', 'availability', 'training', 'search', 'plans', 'plan'];
 
 /**
  * Which destination each rebuilt screen sits inside: one of the bar's five
@@ -123,6 +123,15 @@ function mam_iportal_home(int $instructorId): array {
     if ($next) {
         $next['substitute_id'] = mam_db_row('SELECT substitute_id FROM class_sessions WHERE id = ?', [(int) $next['id']])['substitute_id'] ?? null;
     }
+    // "Week 12 · Showcase run-through": the curriculum's week, read, never guessed.
+    $topicOf = static function (?array $x): ?string {
+        $ls = !empty($x['id']) ? mam_iportal_try(static fn () => mam_lp_session((int) $x['id']), null) : null;
+        if (!$ls) return null;
+        $w = mam_lp_week($ls);
+        return ($w ? 'Week ' . $w . ' · ' : '') . mam_lp_topic($ls);
+    };
+    if ($next) $next['topic'] = $topicOf($next);
+    if (is_array($soon)) $soon['topic'] = $topicOf($soon);
 
     return [
         'me'         => [
@@ -294,8 +303,27 @@ function mam_iportal_actions(int $instructorId): array {
                   'oldest' => $oldestAt, 'days' => mam_iportal_days_since($oldestAt), 'screen' => 'messages'];
     }
 
-    // Oldest first: the queue is ordered by who has been waiting, not by kind.
-    usort($out, fn($a, $b) => ($b['days'] ?? -1) <=> ($a['days'] ?? -1));
+    /* Lesson plans to write and lessons to log (lesson-plans.php), one per
+       class: "Plan Piano 1 · Wed 9", "Log Theory Grade 3 · Wed 25". Raised only
+       for classes on or after the day the academy started asking for plans. */
+    foreach (mam_iportal_try(static fn () => mam_lp_tasks($instructorId), []) as $t) {
+        $out[] = ['kind' => $t['kind'] === 'log' ? 'lesson_log' : 'lesson_plan', 'count' => 1, 'label' => $t['label'],
+                  'detail' => $t['detail'], 'overdue' => $t['overdue'], 'est' => $t['est_min'],
+                  'oldest' => null, 'days' => $t['kind'] === 'log' ? max(0, (int) floor((time() - $t['due']) / 86400)) : null,
+                  'due' => $t['due'], 'screen' => 'plan', 'arg' => $t['session_id']];
+    }
+
+    /* The prototype's order: anything overdue first, then by when it is due.
+       A job with no date of its own is due by its kind — a register now,
+       messages tomorrow, marking in two days (marked work before the next
+       class). A plan is due when its class starts; a log two days after. */
+    $soonBy = ['register' => 0, 'progress' => 0, 'messages' => 86400, 'marking' => 2 * 86400, 'teachbacks' => 2 * 86400];
+    foreach ($out as &$o) {
+        if (!isset($o['due'])) $o['due'] = time() + ($soonBy[$o['kind']] ?? 86400);
+        elseif ($o['kind'] === 'lesson_log') $o['due'] += 2 * 86400;
+    }
+    unset($o);
+    usort($out, static fn ($a, $b) => [(int) empty($a['overdue']), $a['due']] <=> [(int) empty($b['overdue']), $b['due']]);
 
     // A temporary password is changed before anything else (the classic page sent them to Account).
     $temp = (int) (mam_db_row('SELECT must_change_password FROM users WHERE id = ?', [$instructorId])['must_change_password'] ?? 0) === 1;
@@ -1306,6 +1334,7 @@ function mam_iportal_record(int $me, int $studentId): array {
 const MAM_IPORTAL_EST_MIN = ['password' => 2, 'register' => 2, 'marking' => 4, 'teachbacks' => 3, 'progress' => 3, 'messages' => 1];
 
 function mam_iportal_est_min(array $a): int {
+    if (isset($a['est'])) return min(60, max(1, (int) $a['est']));
     $per = MAM_IPORTAL_EST_MIN[$a['kind'] ?? ''] ?? 3;
     // A register is one sitting however many are open; the rest scale, capped so a backlog reads as a backlog.
     $n = ($a['kind'] ?? '') === 'register' || ($a['kind'] ?? '') === 'password' ? 1 : max(1, (int) ($a['count'] ?? 1));
@@ -1338,9 +1367,11 @@ function mam_iportal_readiness(int $me, array $s, ?array $work = null): array {
     if ($cover > 0 && $cover !== $me) {
         $who = (string) (mam_db_row('SELECT name FROM users WHERE id = ?', [$cover])['name'] ?? 'a cover');
         $out[] = ['ok' => true, 'text' => 'Covered by ' . $who];
-    } else {
-        $out[] = ['ok' => true, 'text' => 'You\'re teaching'];
     }
+    // Teaching it yourself is the normal case and is not a check (the prototype shows none).
+    // The lesson plan's review state (lesson-plans.php), only where the academy asks for plans.
+    $plan = mam_iportal_try(static fn () => mam_lp_readiness((int) $s['id']), null);
+    if ($plan) $out[] = ['ok' => (bool) $plan['ok'], 'text' => (string) $plan['label']];
     $w = $work ?? mam_iportal_cohort_work($me, (int) $s['cohort_id']);
     if ($w['latest']) {
         $l = $w['latest'];

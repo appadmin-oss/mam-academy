@@ -98,6 +98,10 @@
   function errText(err, fallback) {
     var code = err && err.body ? (err.body.error || '') : '';
     if (err && err.body && err.body.message) return String(err.body.message);
+    /* A 422 names its rule in `reason` (lesson plans, time off): the words for
+       the rule, not the generic "validation". */
+    var reason = err && err.body ? String(err.body.reason || '') : '';
+    if (reason && WORDS[reason]) return WORDS[reason];
     if (WORDS[code]) return WORDS[code];
     return P.errText ? P.errText(err, fallback) : fallback;
   }
@@ -128,10 +132,14 @@
   function paint(html, crumb) {
     var main = $('#main');
     main.innerHTML = html;
-    var cr = $('#crumb');
     var h = main.querySelector('h1');
-    if (cr) cr.textContent = crumb || (h && h.textContent.trim()) || cr.textContent;
-    document.title = (crumb || (h && h.textContent.trim()) || 'Portal') + ' · MAM Academy';
+    /* The crumb is one name, or a trail ['Lesson plans', 'Piano 1'] — the
+       prototype's `span · chevron · b`, the last one being where you are. */
+    var trail = Array.isArray(crumb) ? crumb : [crumb || (h && h.textContent.trim()) || 'Portal'];
+    var nav = $('nav.crumbs');
+    if (nav) nav.innerHTML = trail.slice(0, -1).map(function (t) { return '<span>' + esc(t) + '</span>' + ic('chevron-right', 'sep'); }).join('')
+      + '<b id="crumb">' + esc(trail[trail.length - 1]) + '</b>';
+    document.title = trail[trail.length - 1] + ' · MAM Academy';
     if (pendingFocus) {
       pendingFocus = false;
       var sc = $('.scroll'); if (sc) sc.scrollTop = 0;
@@ -177,6 +185,8 @@
     closeMenus();
     var app = $('.app'); if (app) app.classList.remove('menu-open');
     if (R.onNav) R.onNav(r);
+    /* A screen's delegated listeners belong to that screen only. */
+    var m = $('#main'); if (m) { m.onclick = null; m.oninput = null; m.onsubmit = null; }
     R.screens[r.name].apply(null, r.args);
   }
   function go(hash) { if (('#' + hash) === location.hash) route(); else location.hash = hash; }
@@ -272,11 +282,78 @@
     });
   }
 
+
+  /* ── The prototype's dialog (`.md-wrap`), for a question that needs words:
+        "What's changing and why". Focus moves in and is trapped, Escape and the
+        scrim close it, focus returns to the opener. onSave(values) returns a
+        promise: the dialog stays open and busy until the server answers, and a
+        refusal is written beside the footer, never as a silent close. ───── */
+  var md = null;
+  function mdField(f) {
+    var id = 'mf-' + f.id, v = f.v == null ? '' : f.v, req = f.req ? ' aria-required="true"' : '';
+    var hint = f.help ? '<small id="' + id + '-h" class="mf-help">' + esc(f.help) + '</small>' : '';
+    var input = f.type === 'textarea'
+      ? '<textarea id="' + id + '" name="' + f.id + '" rows="3"' + req + '>' + esc(v) + '</textarea>'
+      : '<input id="' + id + '" name="' + f.id + '" type="' + (f.type || 'text') + '" value="' + esc(v) + '"' + req + (f.help ? ' aria-describedby="' + id + '-h"' : '') + '>';
+    return '<div class="mf' + (f.half ? ' half' : '') + '"><label for="' + id + '">' + esc(f.l) + (f.req ? '' : ' <span class="mf-opt">optional</span>') + '</label>'
+      + '<div class="mf-in">' + input + '</div>' + hint + '<small class="mf-err" id="' + id + '-e" hidden></small></div>';
+  }
+  function modalClose(silent) {
+    if (!md) return;
+    var w = md.wrap, op = md.opener; md = null; w.remove();
+    if (!silent && op && document.contains(op)) op.focus({ preventScroll: true });
+  }
+  function modalSave() {
+    if (!md || md.busy) return;
+    var cfg = md.cfg, w = md.wrap, v = {}, bad = null;
+    cfg.fields.forEach(function (f) {
+      var el = w.querySelector('[name="' + f.id + '"]'); v[f.id] = el ? el.value.trim() : '';
+      var m = el.closest('.mf'), er = m.querySelector('.mf-err');
+      var msg = f.req && !v[f.id] ? f.l + ' is needed.' : (f.check ? (f.check(v[f.id], v) || '') : '');
+      m.classList.toggle('bad', !!msg); er.hidden = !msg; er.textContent = msg;
+      if (msg) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', er.id); bad = bad || el; } else el.removeAttribute('aria-invalid');
+    });
+    if (bad) { bad.focus(); return; }
+    var btn = w.querySelector('[data-md-save]'), foot = w.querySelector('.md-ferr');
+    md.busy = true; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); foot.hidden = true;
+    Promise.resolve(cfg.onSave ? cfg.onSave(v) : null).then(function () { modalClose(); }, function (err) {
+      if (!md) return;
+      md.busy = false; btn.disabled = false; btn.removeAttribute('aria-busy');
+      foot.textContent = errText(err, 'That did not save.'); foot.hidden = false;
+    });
+  }
+  function modal(cfg) {
+    modalClose(true);
+    var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var w = document.createElement('div');
+    w.className = 'md-wrap' + (still ? ' still' : '');
+    w.innerHTML = '<div class="md-scrim" data-md-cancel></div><div class="md" role="dialog" aria-modal="true" aria-labelledby="md-t"' + (cfg.sub ? ' aria-describedby="md-s"' : '') + '>'
+      + '<header class="md-h"><div><h2 id="md-t">' + esc(cfg.title) + '</h2>' + (cfg.sub ? '<p id="md-s">' + esc(cfg.sub) + '</p>' : '') + '</div>'
+      + '<button type="button" class="ap-btn" data-md-cancel aria-label="Close">' + ic('x') + '</button></header>'
+      + '<form class="md-b" novalidate>' + (cfg.intro ? '<p class="md-intro">' + esc(cfg.intro) + '</p>' : '') + '<div class="md-grid">' + cfg.fields.map(mdField).join('') + '</div></form>'
+      + '<footer class="md-f"><p class="mf-err md-ferr" role="alert" hidden></p><span class="sp"></span>'
+      + '<button type="button" class="u-btn t sm" data-md-cancel>Cancel</button><button type="button" class="u-btn sm" data-md-save>' + esc(cfg.submit || 'Save changes') + '</button></footer></div>';
+    ($('.cl') || document.body).appendChild(w);
+    md = { wrap: w, cfg: cfg, opener: document.activeElement, busy: false };
+    var first = w.querySelector('input,textarea'); (first || w.querySelector('[data-md-save]')).focus();
+    w.addEventListener('click', function (e) {
+      if (e.target.closest('[data-md-cancel]')) { e.preventDefault(); if (!md.busy) modalClose(); }
+      else if (e.target.closest('[data-md-save]')) { e.preventDefault(); modalSave(); }
+    });
+    w.querySelector('form').addEventListener('submit', function (e) { e.preventDefault(); modalSave(); });
+  }
+  window.addEventListener('keydown', function (e) {
+    if (!md) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (!md.busy) modalClose(); return; }
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); modalSave(); return; }
+    if (e.key === 'Tab') trapTab(e, md.wrap);
+  }, true);
+
   var MX = {
     esc: esc, ic: ic, ASK_SVG: ASK_SVG, $: $, $$: $$, plural: plural, initials: initials,
     dayLabel: dayLabel, hm: hm, DOW: DOW, MON: MON,
     toast: toast, inlineErr: inlineErr, write: write, get: get, post: post, errText: errText, WORDS: WORDS,
-    paint: paint, loading: loading, loaded: loaded, failed: failed,
+    paint: paint, loading: loading, loaded: loaded, failed: failed, modal: modal, modalClose: modalClose,
     R: R, route: route, go: go, markRail: markRail, closeMenus: closeMenus, menuOpen: {},
     start: function () { wireFrame(); route(); }
   };

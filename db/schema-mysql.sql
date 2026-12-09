@@ -4857,3 +4857,51 @@ INSERT INTO schema_version (version) VALUES (128) ON DUPLICATE KEY UPDATE versio
 -- a length, so a green SQLite suite never showed it.
 ALTER TABLE admission_events MODIFY what VARCHAR(32) NOT NULL DEFAULT 'stage';
 INSERT INTO schema_version (version) VALUES (129) ON DUPLICATE KEY UPDATE version = version;
+
+-- v130: lesson plans (api/modules/academics/lib/lesson-plans.php). One plan per
+-- session: written by its teacher, reviewed by the office before the class,
+-- logged after it and signed off. 'none' and 'unlogged' are derived, never stored.
+CREATE TABLE IF NOT EXISTS lesson_plans (
+  id               INT AUTO_INCREMENT PRIMARY KEY,
+  session_id       INT NOT NULL,
+  cohort_id        INT NULL,
+  author_id        INT NULL,
+  status           VARCHAR(16) NOT NULL DEFAULT 'draft',
+  objectives_json  TEXT NULL,
+  activities_json  TEXT NULL,
+  materials        TEXT NULL,
+  homework         TEXT NULL,
+  support          TEXT NULL,
+  coverage_json    TEXT NULL,
+  family_note_hold VARCHAR(255) NULL,
+  review_note      TEXT NULL,
+  submitted_at     DATETIME NULL,
+  decided_by       INT NULL,
+  decided_at       DATETIME NULL,
+  logged_at        DATETIME NULL,
+  signed_by        INT NULL,
+  signed_at        DATETIME NULL,
+  created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_lesson_plans_session (session_id),
+  KEY idx_lesson_plans_status (status),
+  KEY idx_lesson_plans_cohort (cohort_id),
+  CONSTRAINT chk_lesson_plans_status CHECK (status IN ('draft','submitted','changes','approved','taught','signed')),
+  CONSTRAINT fk_lesson_plans_session FOREIGN KEY (session_id) REFERENCES class_sessions(id) ON DELETE CASCADE,
+  CONSTRAINT fk_lesson_plans_cohort FOREIGN KEY (cohort_id) REFERENCES cohorts(id) ON DELETE CASCADE,
+  CONSTRAINT fk_lesson_plans_author FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_lesson_plans_decided FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_lesson_plans_signed FOREIGN KEY (signed_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS lesson_plan_events (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  plan_id    INT NOT NULL,
+  actor_id   INT NULL,
+  what       VARCHAR(32) NOT NULL,
+  note       TEXT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_lesson_plan_events_plan (plan_id),
+  CONSTRAINT fk_lesson_plan_events_plan FOREIGN KEY (plan_id) REFERENCES lesson_plans(id) ON DELETE CASCADE,
+  CONSTRAINT fk_lesson_plan_events_actor FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO schema_version (version) VALUES (130) ON DUPLICATE KEY UPDATE version = version;

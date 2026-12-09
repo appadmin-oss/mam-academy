@@ -8,7 +8,7 @@ declare(strict_types=1);
 /** Latest schema version. The single source of truth for the migrators, the
  *  admin overview banner and /api/diag — bump it together with a new
  *  migration in $migrations below + db/schema-mysql.sql. */
-const MAM_SCHEMA_TARGET = 129;
+const MAM_SCHEMA_TARGET = 130;
 
 /**
  * Open (and cache) the PDO connection.
@@ -5222,6 +5222,46 @@ function mam_db_migrate(PDO $db): void {
         // (four values the code writes are longer). SQLite stores TEXT of any
         // length, so there is nothing to change here.
         129 => "SELECT 1;",
+        // v130: lesson plans (academics/lib/lesson-plans.php). One plan per
+        // session, written by its teacher, reviewed by the office before the
+        // class, logged after it and signed off. 'none' and 'unlogged' are
+        // DERIVED (no row yet; a class that ended before its log), never stored.
+        130 => "
+            CREATE TABLE IF NOT EXISTS lesson_plans (
+              id              INTEGER PRIMARY KEY AUTOINCREMENT,
+              session_id      INTEGER NOT NULL UNIQUE REFERENCES class_sessions(id) ON DELETE CASCADE,
+              cohort_id       INTEGER REFERENCES cohorts(id) ON DELETE CASCADE,
+              author_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              status          TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','submitted','changes','approved','taught','signed')),
+              objectives_json TEXT,
+              activities_json TEXT,
+              materials       TEXT,
+              homework        TEXT,
+              support         TEXT,
+              coverage_json   TEXT,
+              family_note_hold TEXT,
+              review_note     TEXT,
+              submitted_at    TEXT,
+              decided_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              decided_at      TEXT,
+              logged_at       TEXT,
+              signed_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              signed_at       TEXT,
+              created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+              updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_lesson_plans_status ON lesson_plans(status);
+            CREATE INDEX IF NOT EXISTS idx_lesson_plans_cohort ON lesson_plans(cohort_id);
+            CREATE TABLE IF NOT EXISTS lesson_plan_events (
+              id         INTEGER PRIMARY KEY AUTOINCREMENT,
+              plan_id    INTEGER NOT NULL REFERENCES lesson_plans(id) ON DELETE CASCADE,
+              actor_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+              what       TEXT NOT NULL,
+              note       TEXT,
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_lesson_plan_events_plan ON lesson_plan_events(plan_id);
+        ",
     ];
 
     foreach ($migrations as $version => $sql) {

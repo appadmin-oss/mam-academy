@@ -66,7 +66,7 @@
   }
 
   /* ── Today (`#teach/today`) ─────────────────────────────────────────────── */
-  var TASK_ICON = { password: 'key-round', register: 'clipboard-check', marking: 'pen-line', teachbacks: 'messages-square', progress: 'notebook-pen', messages: 'message-circle' };
+  var TASK_ICON = { password: 'key-round', register: 'clipboard-check', marking: 'pen-line', teachbacks: 'messages-square', progress: 'notebook-pen', messages: 'message-circle', lesson_plan: 'notebook-pen', lesson_log: 'clipboard-check' };
 
   function taskHtml(a) {
     var late = !!a.overdue || Number(a.overdue_days) > 0;
@@ -105,7 +105,7 @@
         html += '<section class="td2-hero" aria-label="Your next class">'
           + '<div class="td2-hl"><small>Next class</small><h2>' + esc(c.cohort_title || c.title || 'Your next class') + '</h2>'
           + '<p>' + esc(meta) + '</p>'
-          + (c.title && c.title !== c.cohort_title ? '<p class="td2-topic">' + esc(c.title) + '</p>' : '') + '</div>'
+          + (c.topic ? '<p class="td2-topic">' + esc(c.topic) + '</p>' : '') + '</div>'
           + (ready ? '<ul class="td2-ready">' + ready + '</ul>' : '')
           + '<img class="td2-ill" src="/assets/img/draw/draw-' + drawOf(c.course_name || c.cohort_title) + '.svg" alt="" aria-hidden="true">'
           + '<div class="td2-ha">'

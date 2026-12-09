@@ -7,6 +7,18 @@
       "owner": "academy"
     },
     {
+      "kind": "extra",
+      "match": "input.lp-in",
+      "reason": "the same field in the same place; the build names each one (\"Objective 1\", \"Step 2\") for a screen reader and the prototype leaves them unnamed, so Faithful cannot pair them by name",
+      "owner": "academy"
+    },
+    {
+      "kind": "missing",
+      "match": "input.lp-in",
+      "reason": "the same field in the same place; the build names each one (\"Objective 1\", \"Step 2\") for a screen reader and the prototype leaves them unnamed, so Faithful cannot pair them by name",
+      "owner": "academy"
+    },
+    {
       "kind": "position",
       "match": "Plan with the reviewer",
       "reason": "MAM has no lesson-plan record, so the checks are different rows; the first check pairs with a different line",
@@ -110,8 +122,7 @@
       "owner": "academy"
     },
     {
-      "kind": "extra",
-      "match": "Skip to the main content",
+      "match": "a.sr-only",
       "reason": "the skip link is off screen until focused (WCAG 2.4.1); the prototype has none",
       "owner": "design system"
     }

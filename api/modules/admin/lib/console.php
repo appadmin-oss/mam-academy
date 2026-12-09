@@ -1938,8 +1938,10 @@ function mam_console_curriculum(array $q = []): array {
         if ($editing) $editing['started'] = (int) mam_console_scalar('cur.lstarted', 'SELECT COUNT(*) FROM module_progress WHERE module_id = ?', [(int) $lq], 0);
     }
 
+    // Lesson plans and logs waiting for the office (lesson-plans.php, v130).
+    $lessonPlans = mam_console_try('cur.lesson_plans', static fn () => mam_lp_queue(), []);
     return ['programs' => $programs, 'program' => $prog, 'courses' => $courses,
-        'course' => $course, 'modules' => $modules, 'gaps' => $gaps, 'weeks' => $weeks,
+        'course' => $course, 'modules' => $modules, 'gaps' => $gaps, 'weeks' => $weeks, 'lesson_plans' => $lessonPlans,
         'coverage' => $coverage, 'editing' => $editing,
         'all_courses' => mam_console_rows('cur.allcourses',
             "SELECT c.id, c.code, c.name, c.kind, c.active, c.description, c.sort_order,

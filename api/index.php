@@ -380,6 +380,8 @@ $r->group('/instructor', function (MamRouter $r) use ($f) {
     // The teacher's desk (instructor-desk.php): availability, time off, training, family messages, Ask.
     $r->post('/availability',     $f('instructor/availability.php'),    [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit_user('iportal_avail', 60, 3600)]);
     $r->post('/time-off',         $f('instructor/time-off.php'),        [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit_user('iportal_timeoff', 30, 3600)]);
+    // Lesson plans (lesson-plans.php): save / submit / withdraw / reopen / log. The office decides on the console.
+    $r->post('/lesson-plan',      $f('instructor/lesson-plan.php'),     [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit_user('iportal_lplan', 240, 3600)]);
     $r->post('/training',         $f('instructor/training.php'),        [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit_user('iportal_training', 30, 3600)]);
     $r->get ('/thread',           $f('instructor/thread.php'),          [mw_role('instructor', 'admin')]);
     $r->post('/thread-post',      $f('instructor/thread-post.php'),     [mw_csrf(), mw_role('instructor', 'admin'), mw_rate_limit_user('iportal_thread', 60, 3600)]);

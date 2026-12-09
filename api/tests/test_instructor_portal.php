@@ -97,7 +97,7 @@ foreach ($IP_rd as $IP_r) {
 }
 t_eq(end($IP_rd)['text'], '2 students', 'the last check is the roster, counted DISTINCT');
 t_ok(!preg_grep('/plan/i', array_column($IP_rd, 'text')),
-    'no lesson-plan check: the academy keeps no plan record, so it is left out, never guessed');
+    'no lesson-plan check while the academy has not started asking for plans (lesson_plans_since unset)');
 
 foreach ($IP_t['actions'] as $IP_a) {
     t_ok(is_int($IP_a['est_min']) && $IP_a['est_min'] >= 1 && $IP_a['est_min'] <= 60,

@@ -3,7 +3,7 @@
  * GET /api/instructor/portal?screen=home|register|marking|teachbacks|report|students|earnings|more
  *                                   |classes|cohort|session|assignments|handins|gradebook|grades
  *                                   |analytics|notices|account|record
- *                                   |messages|availability|training|search
+ *                                   |messages|availability|training|search|plans|plan
  *   → the payload for ONE screen of the instructor portal v2.
  *
  * One request per screen rather than one per panel: the design is mobile-first
@@ -78,6 +78,11 @@ switch ($screen) {
     case 'availability': $mamPortalOk(['screen' => 'availability'] + mam_desk_availability($me) + ['time_off' => mam_desk_time_off_list($me)]);
     case 'training':     $mamPortalOk(['screen' => 'training']     + mam_desk_training($me));
     case 'search':       $mamPortalOk(['screen' => 'search']       + mam_desk_search_index($me));
+    // Lesson plans (academics/lib/lesson-plans.php): the four lists, and one plan.
+    case 'plans':        $mamPortalOk(['screen' => 'plans']        + mam_lp_list($me));
+    case 'plan':
+        try { $mamPortalOk(['screen' => 'plan'] + mam_lp_view($me, (int) ($_GET['id'] ?? 0))); }
+        catch (\RuntimeException $e) { mam_fail($e->getMessage() === 'not_found' ? 'not_found' : 'forbidden', $e->getMessage() === 'not_found' ? 404 : 403); }
     case 'cohort':
     case 'session':
     case 'grades':

@@ -646,6 +646,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         'run_migrations' => 'migrate',
         'vetting_record' => 'users', 'vetting_delete' => 'users', 'safeguarding_mode' => 'settings',
         // The teacher's desk (instructor-desk.php, v128): time off and training, on Staff & vetting.
+        'lesson_plan_decide' => 'curriculum', 'lesson_plan_signoff' => 'curriculum',
         'time_off_decide' => 'users', 'training_course_save' => 'users', 'training_course_retire' => 'users', 'training_booking_set' => 'users',
         // The community's moderation screen (console ?v=community, spaces.php v109).
         'space_moderate' => 'media', 'space_academy_create' => 'media', 'space_starters' => 'media', 'space_archive' => 'media',
@@ -1631,6 +1632,31 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         mam_setting_set('safeguarding_officer_user_id', (string) $uid);
         mam_audit('dso_named', 'user', $uid, []);
         header('Location: ?v=vetting&ok=' . urlencode('Safeguarding officer named. Concerns now go to them first.')); exit;
+    }
+
+    // ─── Lesson plans (academics/lib/lesson-plans.php, v130) ──────────────────
+    // The office approves a plan or asks for changes before the class, and signs
+    // the teacher's log off after it. Never the plan's own author (own_plan).
+    if (in_array($action, ['lesson_plan_decide', 'lesson_plan_signoff'], true)) {
+        $actor = mam_admin_require_actor();
+        $aid = (int) ($actor['id'] ?? 0);
+        $dec = (string) ($_POST['decision'] ?? '');
+        try {
+            if ($action === 'lesson_plan_decide') {
+                mam_lp_decide((int) ($_POST['id'] ?? 0), $dec, $aid, (string) ($_POST['note'] ?? ''));
+                $msg = $dec === 'approve' ? 'Plan approved. The teacher has been told.' : 'Sent back with your comment.';
+            } else {
+                mam_lp_signoff((int) ($_POST['id'] ?? 0), $dec, $aid, (string) ($_POST['note'] ?? ''));
+                $msg = $dec === 'sign' ? 'Log signed off.' : 'Sent back with your comment.';
+            }
+            header('Location: ?v=curriculum&part=plans&ok=' . urlencode($msg)); exit;
+        } catch (\Throwable $e) {
+            $why = ['reason_required' => 'Say what to change, in a sentence the teacher will read.',
+                    'own_plan' => 'That is your own plan: somebody else reviews it.',
+                    'needs_named_person' => 'Sign in as yourself to review a plan.',
+                    'not_submitted' => 'That plan is no longer waiting for review.', 'not_logged' => 'That log is no longer waiting.'][$e->getMessage()] ?? 'That could not be saved.';
+            header('Location: ?v=curriculum&part=plans&err=' . urlencode($why)); exit;
+        }
     }
 
     // ─── The teacher's desk (instructor-desk.php, v128) ──────────────────────
