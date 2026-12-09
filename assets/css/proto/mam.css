@@ -1,0 +1,26 @@
+/* MAM additions to the 2026-12 prototype's CSS (prototype.css is generated and
+   never edited). Three kinds of rule live here, and nothing else:
+   1. classes that replace an inline style= the prototype's markup carried
+      (the portals carry none — CLAUDE.md, "No inline styling");
+   2. the accessibility floors the prototype does not state (16px form
+      controls on a phone, a visible focus ring, reduced motion);
+   3. what the self-hosted icon sprite needs that Lucide's script used to set.
+   Values come from tokens.css; a literal here needs a reason beside it. */
+
+/* 3. Icons: the sprite's <symbol> carries stroke and fill, but a <use> only
+   inherits what the outer <svg> passes down, so state it here too. */
+svg.ac-ico { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 2. Accessibility floors */
+.cl :focus-visible { outline: 2px solid var(--u-ink); outline-offset: 2px; }
+@media (max-width: 759px) {
+  /* iOS Safari zooms into any control under 16px and never zooms back out */
+  .cl input, .cl select, .cl textarea { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Movement goes; a progress spinner keeps turning (WCAG 2.3.3 exempts it,
+     and a frozen one says the page has hung), so animations are not clamped. */
+  .cl *, .cl *::before, .cl *::after { transition-duration: 0.01ms !important; }
+}
+.cl [hidden] { display: none !important; }
+.cl .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

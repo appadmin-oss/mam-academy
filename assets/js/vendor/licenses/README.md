@@ -14,3 +14,13 @@ critical path of any public page.
 
 Full licence texts ship inside each minified file's header comment; do not strip
 the headers when updating.
+
+## Icons for the 2026-12 portals
+
+`assets/img/proto/icons.svg` is a sprite of 178 icons from **Lucide 0.460.0**
+(ISC — © Lucide Contributors 2022; portions © Cole Bemis 2013–2022 as part of
+Feather, MIT). The prototype loads Lucide from a CDN, which the CSP refuses, so
+the icons it draws are built into one self-hosted file by
+`api/tools/build-proto-assets.php --lucide=<lucide-static dir>`; the names are
+`docs/design/2026-12-prototype/icons.txt`. The ISC licence requires the copyright
+notice above to travel with the copies; it is also in the sprite's header.
