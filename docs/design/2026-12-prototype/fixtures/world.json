@@ -1,0 +1,511 @@
+{
+ "keys": [
+  "apps",
+  "classes",
+  "fams",
+  "students",
+  "staff",
+  "inv",
+  "fd",
+  "ft",
+  "d"
+ ],
+ "classes": [
+  {
+   "id": "k1",
+   "name": "Piano 1",
+   "teacher": "Mrs Adaeze Nnaji",
+   "day": "Sat",
+   "hour": 9,
+   "room": "Room 2",
+   "n": 8,
+   "cap": 10,
+   "att": 94,
+   "mode": "onsite",
+   "dur": 1,
+   "centre": "Lagos main"
+  },
+  {
+   "id": "k2",
+   "name": "Piano 3",
+   "teacher": "Mrs Adaeze Nnaji",
+   "day": "Sat",
+   "hour": 11,
+   "room": "Room 2",
+   "n": 9,
+   "cap": 10,
+   "att": 91,
+   "mode": "onsite",
+   "dur": 1,
+   "centre": "Lagos main"
+  },
+  {
+   "id": "k7",
+   "name": "Theory Grade 3",
+   "teacher": "Mrs Adaeze Nnaji",
+   "day": "Wed",
+   "hour": 17,
+   "room": "Online",
+   "n": 7,
+   "cap": 15,
+   "att": 79,
+   "mode": "online",
+   "link": "meet.mamacademy.ng/k7",
+   "last": {
+    "came": 6,
+    "for": 7,
+    "rec": true
+   },
+   "lesson": {
+    "t": "Scales and arpeggios",
+    "done": 6,
+    "of": 12
+   },
+   "dur": 1,
+   "centre": "MAM Online"
+  },
+  {
+   "id": "k8",
+   "name": "Piano 2 · Online",
+   "teacher": "Mrs Adaeze Nnaji",
+   "day": "Sat",
+   "hour": 15,
+   "room": "Online",
+   "n": 5,
+   "cap": 8,
+   "att": 90,
+   "mode": "online",
+   "link": "meet.mamacademy.ng/k8",
+   "last": {
+    "came": 4,
+    "for": 5,
+    "rec": true
+   },
+   "lesson": {
+    "t": "Minuet in G · bars 1–16",
+    "done": 6,
+    "of": 12
+   },
+   "dur": 1,
+   "centre": "MAM Online"
+  },
+  {
+   "id": "k11",
+   "name": "Piano 1 · Wednesday",
+   "teacher": "Mrs Adaeze Nnaji",
+   "day": "Wed",
+   "hour": 16,
+   "room": "Room 2",
+   "n": 5,
+   "cap": 8,
+   "att": 92,
+   "mode": "onsite",
+   "dur": 1,
+   "centre": "Lagos main"
+  }
+ ],
+ "stuKeys": [
+  "id",
+  "name",
+  "first",
+  "fam",
+  "classes",
+  "att",
+  "owed",
+  "status",
+  "no",
+  "dob",
+  "rating",
+  "prog",
+  "joined",
+  "inst",
+  "grade",
+  "teacher",
+  "school",
+  "medical",
+  "collect",
+  "consent",
+  "card",
+  "portal",
+  "notes",
+  "scope",
+  "mastery",
+  "agr",
+  "flags"
+ ],
+ "students": [
+  {
+   "id": "sf10",
+   "name": "Zainab Hassan",
+   "first": "Zainab",
+   "fam": "f1",
+   "classes": [
+    "k2"
+   ],
+   "att": 96,
+   "owed": 92500,
+   "status": "active",
+   "no": "MAM-0231",
+   "dob": "2014-02-11",
+   "rating": "on_track",
+   "prog": "Saturday academy",
+   "joined": "2023-09-09",
+   "inst": [
+    "Piano"
+   ],
+   "grade": "Grade 2",
+   "teacher": "Mrs Adaeze Nnaji",
+   "school": "Corona School",
+   "medical": "None",
+   "collect": [
+    "Ibrahim Hassan",
+    "Aunt: Tola Hassan"
+   ],
+   "consent": {
+    "photos": true,
+    "web": true,
+    "perform": true
+   },
+   "card": "MAM-0231",
+   "portal": true,
+   "notes": "",
+   "scope": "full",
+   "mastery": [
+    [
+     "Technique",
+     62
+    ],
+    [
+     "Reading",
+     55
+    ],
+    [
+     "Theory",
+     48
+    ],
+    [
+     "Performance",
+     70
+    ]
+   ],
+   "agr": "Signed",
+   "flags": [
+    [
+     "wait",
+     "New ID-card photo waiting for approval"
+    ]
+   ]
+  },
+  {
+   "id": "sf30",
+   "name": "Chidi Okonkwo",
+   "first": "Chidi",
+   "fam": "f3",
+   "classes": [
+    "k3",
+    "k7"
+   ],
+   "att": 72,
+   "owed": 185000,
+   "status": "active",
+   "no": "MAM-0252",
+   "dob": "2017-01-30",
+   "rating": "at_risk",
+   "prog": "Exam preparation",
+   "joined": "2024-09-14",
+   "inst": [
+    "Violin",
+    "Theory"
+   ],
+   "grade": "Beginner",
+   "teacher": "Mr Tunde Bello",
+   "school": "Lekki British",
+   "medical": "None",
+   "collect": [
+    "Grace Okonkwo",
+    "Driver: Musa Garba"
+   ],
+   "consent": {
+    "photos": true,
+    "web": true,
+    "perform": true
+   },
+   "card": "MAM-0252",
+   "portal": true,
+   "notes": "",
+   "scope": "full",
+   "mastery": [
+    [
+     "Technique",
+     71
+    ],
+    [
+     "Reading",
+     76
+    ],
+    [
+     "Theory",
+     63
+    ],
+    [
+     "Performance",
+     76
+    ]
+   ],
+   "agr": "Signed"
+  },
+  {
+   "id": "sf40",
+   "name": "Ngozi Eze",
+   "first": "Ngozi",
+   "fam": "f4",
+   "classes": [
+    "k1"
+   ],
+   "att": 94,
+   "owed": 0,
+   "status": "active",
+   "no": "MAM-0259",
+   "dob": "2015-04-17",
+   "rating": "on_track",
+   "prog": "Saturday academy",
+   "joined": "2023-01-14",
+   "inst": [
+    "Piano"
+   ],
+   "grade": "Grade 3",
+   "teacher": "Mrs Adaeze Nnaji",
+   "school": "Dowen College",
+   "medical": "None",
+   "collect": [
+    "Chioma Eze",
+    "Aunt: Tola Eze"
+   ],
+   "consent": {
+    "photos": false,
+    "web": false,
+    "perform": true
+   },
+   "card": "MAM-0259",
+   "portal": true,
+   "notes": "",
+   "scope": "billing_only",
+   "mastery": [
+    [
+     "Technique",
+     74
+    ],
+    [
+     "Reading",
+     83
+    ],
+    [
+     "Theory",
+     68
+    ],
+    [
+     "Performance",
+     78
+    ]
+   ],
+   "agr": "Needs renewing"
+  },
+  {
+   "id": "sf70",
+   "name": "Zara Ahmed",
+   "first": "Zara",
+   "fam": "f7",
+   "classes": [
+    "k2"
+   ],
+   "att": 100,
+   "owed": 0,
+   "status": "registering",
+   "no": "MAM-0287",
+   "dob": "2013-03-28",
+   "rating": "on_track",
+   "prog": "Saturday academy",
+   "joined": "2023-04-22",
+   "inst": [
+    "Piano"
+   ],
+   "grade": "Grade 3",
+   "teacher": "Mrs Adaeze Nnaji",
+   "school": "Loyola Jesuit",
+   "medical": "None",
+   "collect": [
+    "Fatima Ahmed",
+    "Aunt: Tola Ahmed"
+   ],
+   "consent": {
+    "photos": true,
+    "web": false,
+    "perform": true
+   },
+   "card": "MAM-0287",
+   "portal": false,
+   "notes": "",
+   "scope": "full",
+   "mastery": [
+    [
+     "Technique",
+     86
+    ],
+    [
+     "Reading",
+     71
+    ],
+    [
+     "Theory",
+     88
+    ],
+    [
+     "Performance",
+     86
+    ]
+   ],
+   "app": "a9",
+   "gs": {
+    "orient": true,
+    "docs": false,
+    "card": false,
+    "helper": "Aisha Musa"
+   }
+  },
+  {
+   "id": "sf100",
+   "name": "Adaeze Nnamdi",
+   "first": "Adaeze",
+   "fam": "f10",
+   "classes": [
+    "k8"
+   ],
+   "att": 100,
+   "owed": 0,
+   "status": "registering",
+   "no": "MAM-0378",
+   "dob": "2014-09-12",
+   "rating": "on_track",
+   "prog": "Saturday academy",
+   "joined": "2026-12-01",
+   "inst": [
+    "Piano"
+   ],
+   "grade": "Grade 2",
+   "teacher": "Mrs Adaeze Nnaji",
+   "school": "Harris Academy, London",
+   "medical": "None",
+   "collect": [
+    "Chiamaka Nnamdi"
+   ],
+   "consent": {
+    "photos": true,
+    "web": false,
+    "perform": true
+   },
+   "card": null,
+   "portal": true,
+   "notes": "",
+   "scope": "full",
+   "mastery": [
+    [
+     "Technique",
+     0
+    ],
+    [
+     "Reading",
+     0
+    ],
+    [
+     "Theory",
+     0
+    ],
+    [
+     "Performance",
+     0
+    ]
+   ],
+   "online": true,
+   "tz": {
+    "city": "London",
+    "off": -1
+   },
+   "app": "a13",
+   "gs": {
+    "orient": false,
+    "docs": true,
+    "card": false,
+    "helper": "Aisha Musa"
+   },
+   "access": {
+    "state": "ok"
+   },
+   "cur": "USD"
+  },
+  {
+   "id": "sf120",
+   "name": "Ada Ike",
+   "first": "Ada",
+   "fam": "f12",
+   "classes": [
+    "k8"
+   ],
+   "att": 64,
+   "owed": 120,
+   "status": "active",
+   "no": "MAM-0359",
+   "dob": "2012-06-30",
+   "rating": "at_risk",
+   "prog": "Exam preparation",
+   "joined": "2025-01-11",
+   "inst": [
+    "Piano"
+   ],
+   "grade": "Grade 4",
+   "teacher": "Mrs Adaeze Nnaji",
+   "school": "Bellaire High School",
+   "medical": "None",
+   "collect": [
+    "Obinna Ike"
+   ],
+   "consent": {
+    "photos": true,
+    "web": true,
+    "perform": true
+   },
+   "card": "MAM-0359 · digital",
+   "portal": true,
+   "notes": "Family travels often; check before marking absent.",
+   "scope": "full",
+   "mastery": [
+    [
+     "Technique",
+     74
+    ],
+    [
+     "Reading",
+     80
+    ],
+    [
+     "Theory",
+     69
+    ],
+    [
+     "Performance",
+     72
+    ]
+   ],
+   "online": true,
+   "tz": {
+    "city": "Houston",
+    "off": -7
+   },
+   "cur": "USD",
+   "access": {
+    "state": "paused",
+    "daysUnpaid": 9
+   },
+   "agr": "Signed"
+  }
+ ]
+}

@@ -24,3 +24,21 @@ svg.ac-ico { fill: none; stroke: currentColor; stroke-linecap: round; stroke-lin
 }
 .cl [hidden] { display: none !important; }
 .cl .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 1. Where a menu opens. The prototype measures its anchor in script and
+   writes left/top as an inline style; the frame's anchors never move, so the
+   same places are classes here. Under 640px `.sheet` (the prototype's own
+   rule, !important) takes over. */
+.cl .dd.mx-at-acct { left: 10px; top: 56px; min-width: 280px; }
+.cl .dd.mx-at-bell { right: 12px; top: 56px; width: 360px; max-height: min(70vh, 520px); }
+.cl .dd.mx-at-bell .dd-list { overflow-y: auto; }
+.cl .mx-loading, .cl .mx-fail { margin: 24px 0; font: 400 14px/1.5 var(--font); color: var(--u-mute); }
+.cl .mx-fail { color: var(--u-bad); }
+.cl .toast button { border: 0; background: none; color: inherit; font: 600 13px/1 var(--font); cursor: pointer; min-height: 32px; }
+/* A heading focused by script on navigation (so a screen reader starts at the
+   new page) is not a control: no ring on it. Keyboard users still see every
+   control's ring. */
+.cl [tabindex="-1"]:focus { outline: none; }
+/* The rail's name and subtitle stay on one line in the 248px rail. */
+.cl .cf-acct .t b, .cl .cf-acct .t small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl .cf-acct .t { min-width: 0; }

@@ -11,9 +11,9 @@ t_group('prototype assets are generated, never hand-edited');
 $PA_ROOT = dirname(MAM_API_ROOT);
 require_once MAM_API_ROOT . '/tools/build-proto-assets.php';
 
-$src = proto_css_source($PA_ROOT . '/docs/design/2026-12-prototype/src');
+$src = proto_css_source($PA_ROOT . '/docs/design/2026-12-prototype');
 $copy = (string) @file_get_contents($PA_ROOT . '/assets/css/proto/prototype.css');
-t_ok($copy !== '' && str_ends_with($copy, $src), 'prototype.css is the prototype CSS, verbatim, in build order (re-run build-proto-assets.php)');
+t_ok($copy !== '' && str_ends_with($copy, $src), 'prototype.css is the prototype CSS, verbatim, from the built index.html (re-run build-proto-assets.php)');
 
 $tok = (string) @file_get_contents($PA_ROOT . '/assets/css/proto/tokens.css');
 t_ok($tok === proto_tokens_css(proto_tokens($src)), 'tokens.css matches what the tool derives from the prototype');

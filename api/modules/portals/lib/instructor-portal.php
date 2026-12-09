@@ -141,7 +141,11 @@ function mam_iportal_home(int $instructorId): array {
         'readiness'  => ($next ?? $soon) ? mam_iportal_readiness($instructorId, $next ?? $soon) : [],
         'week'       => mam_iportal_try(fn() => mam_iportal_week($instructorId), []),
         // The rail's "My classes" (2026-12 prototype): one row per class they teach now.
-        'classes'    => mam_iportal_try(fn() => mam_iportal_my_classes($instructorId), []),
+        'classes'    => $classes = mam_iportal_try(fn() => mam_iportal_my_classes($instructorId), []),
+        // The rail's subtitle ("Piano and theory · teacher") and its Messages count.
+        'subjects'   => mam_iportal_subjects($classes),
+        'unread_messages' => (int) mam_iportal_try(static fn () => count(array_filter(
+            mam_thread_inbox($instructorId, 200), static fn ($t) => $t['unread'])), 0),
         'hour'       => (int) (new DateTimeImmutable('@' . time()))->setTimezone(mam_session_tz())->format('G'),
         'today'      => mam_session_today(),
     ];
@@ -276,6 +280,18 @@ function mam_iportal_actions(int $instructorId): array {
                   'detail' => $title !== '' ? $title : null, 'overdue' => $g['overdue'],
                   'oldest' => $g['oldest'], 'days' => mam_iportal_days_since($g['oldest']),
                   'screen' => 'session', 'arg' => $g['session']];
+    }
+
+    /* Family messages waiting (the 2026-12 prototype's "3 messages to read").
+       Family threads only — a student is never in one (guardian-comms.php). */
+    $unread = mam_iportal_try(static fn () => array_values(array_filter(
+        mam_thread_inbox($instructorId, 200), static fn ($t) => $t['unread'])), []);
+    if ($unread) {
+        $n = count($unread);
+        $oldestAt = min(array_map(static fn ($t) => (string) ($t['last']['at'] ?? $t['at']), $unread));
+        $out[] = ['kind' => 'messages', 'count' => $n,
+                  'label' => $n . ' message' . ($n === 1 ? '' : 's') . ' to read', 'detail' => 'Families',
+                  'oldest' => $oldestAt, 'days' => mam_iportal_days_since($oldestAt), 'screen' => 'messages'];
     }
 
     // Oldest first: the queue is ordered by who has been waiting, not by kind.
@@ -1287,7 +1303,7 @@ function mam_iportal_record(int $me, int $studentId): array {
    answered from a record is left out, never shown as a guess. */
 
 /** Minutes a job usually takes, said as "about" on the screen. Never a deadline. */
-const MAM_IPORTAL_EST_MIN = ['password' => 2, 'register' => 2, 'marking' => 4, 'teachbacks' => 3, 'progress' => 3];
+const MAM_IPORTAL_EST_MIN = ['password' => 2, 'register' => 2, 'marking' => 4, 'teachbacks' => 3, 'progress' => 3, 'messages' => 1];
 
 function mam_iportal_est_min(array $a): int {
     $per = MAM_IPORTAL_EST_MIN[$a['kind'] ?? ''] ?? 3;
@@ -1341,6 +1357,27 @@ function mam_iportal_readiness(int $me, array $s, ?array $work = null): array {
 }
 
 /**
+ * "Piano and theory" from the courses a teacher's classes belong to — the
+ * rail's subtitle. Words only, in the order first met, lower-cased after the
+ * first so it reads as a phrase; empty when they teach nothing yet.
+ */
+function mam_iportal_subjects(array $classes): string {
+    $seen = [];
+    foreach ($classes as $c) {
+        $n = trim((string) ($c['course_name'] ?? ''));
+        if ($n === '') continue;
+        $n = preg_replace(['/\s+(grade|level|stage)\s*\d+.*$/i', '/\s+of\s+music$/i', '/^music\s+/i'], '', $n);
+        $k = strtolower($n);
+        if (!isset($seen[$k])) $seen[$k] = $n;
+    }
+    $w = array_values($seen);
+    foreach ($w as $i => $x) if ($i > 0) $w[$i] = strtolower($x);
+    if (count($w) <= 1) return $w[0] ?? '';
+    $last = array_pop($w);
+    return implode(', ', $w) . ' and ' . $last;
+}
+
+/**
  * The seven days from today (Lagos), each with the classes this teacher has on
  * it. A day with none says Free — that is information, not an empty state.
  */
@@ -1349,7 +1386,7 @@ function mam_iportal_week(int $me): array {
     $end = $today->modify('+6 days')->format('Y-m-d') . ' 23:59:59';
     [$tsq, $tsa] = mam_teaching_session_sql('cs', $me);
     $rows = mam_db_all(
-        "SELECT cs.id, cs.title, cs.scheduled_at, co.id AS cohort_id, co.title AS cohort_title
+        "SELECT cs.id, cs.title, cs.scheduled_at, cs.duration_min, co.id AS cohort_id, co.title AS cohort_title
            FROM class_sessions cs JOIN cohorts co ON co.id = cs.cohort_id
           WHERE $tsq AND cs.status IN ('scheduled','held')
             AND cs.scheduled_at >= ? AND cs.scheduled_at <= ?
@@ -1363,6 +1400,11 @@ function mam_iportal_week(int $me): array {
     foreach ($rows as $r) {
         $k = substr((string) $r['scheduled_at'], 0, 10);
         if (!isset($days[$k])) continue;
+        /* "This week" is what is still AHEAD (the 2026-12 prototype): a class
+           that has already finished today is not listed, so a teacher whose
+           Saturday is over reads "Free", not three classes they have taught. */
+        $ts = mam_session_ts((string) $r['scheduled_at']);
+        if ($ts !== null && $ts + 60 * max(1, (int) ($r['duration_min'] ?? 60)) <= time()) continue;
         $days[$k]['sessions'][] = ['id' => (int) $r['id'], 'cohort_id' => (int) $r['cohort_id'],
             'time' => substr((string) $r['scheduled_at'], 11, 5), 'title' => (string) ($r['cohort_title'] ?: $r['title'])];
     }

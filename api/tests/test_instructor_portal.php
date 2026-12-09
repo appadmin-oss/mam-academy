@@ -109,6 +109,30 @@ t_eq(mam_iportal_est_min(['kind' => 'marking', 'count' => 3]), 3 * MAM_IPORTAL_E
 t_eq(mam_iportal_est_min(['kind' => 'marking', 'count' => 500]), 60, '…capped, so a backlog reads as a backlog');
 t_ok(is_int($IP_t['hour']) && $IP_t['hour'] >= 0 && $IP_t['hour'] <= 23, 'the greeting\'s hour is the server\'s Lagos hour');
 
+/* The 2026-12 rebuild's three additions to the home payload. */
+t_eq(mam_iportal_subjects([['course_name' => 'Piano'], ['course_name' => 'Theory of Music'], ['course_name' => 'Piano']]),
+    'Piano and theory', 'the rail\'s subtitle names each subject once, as a phrase');
+t_eq(mam_iportal_subjects([]), '', '…and nothing for a teacher with no classes');
+$IP_doneAt = time() - 7200;
+if (mam_session_today($IP_doneAt) === mam_session_today()) {
+    $IP_done = mam_db_insert('class_sessions', ['cohort_id' => $IP_cohort, 'title' => 'Finished earlier',
+        'scheduled_at' => mam_session_wall($IP_doneAt), 'status' => 'held', 'duration_min' => 60, 'kind' => 'class']);
+    $IP_wk = array_column(mam_iportal_home($IP_ins)['week'][0]['sessions'], 'id');
+    t_ok(!in_array($IP_done, $IP_wk, true), 'the week lists what is still ahead: a class that finished today is not in it');
+    t_ok(in_array($IP_running, $IP_wk, true), '…while one under way still is');
+}
+$IP_par = mam_db_insert('users', ['name' => 'Ife Parent', 'email' => 'ip_par@test.local',
+    'role' => 'parent', 'password_hash' => 'x', 'status' => 'active']);
+mam_db_insert('parent_links', ['parent_id' => $IP_par, 'student_id' => $IP_s1]);
+$IP_th = mam_thread_open($IP_s1, 'Practice at home', 'academic', $IP_par);
+mam_thread_add_participant($IP_th, $IP_ins);
+mam_thread_post($IP_th, $IP_par, 'A question about practice.');
+$IP_msg = array_values(array_filter(mam_iportal_home($IP_ins)['actions'], fn ($a) => $a['kind'] === 'messages'));
+t_eq((int) ($IP_msg[0]['count'] ?? 0), 1, 'an unread family message is a job on Today');
+t_eq((string) ($IP_msg[0]['screen'] ?? ''), 'messages', '…that opens Messages');
+mam_thread_mark_read($IP_th, $IP_ins);
+t_ok(!array_filter(mam_iportal_home($IP_ins)['actions'], fn ($a) => $a['kind'] === 'messages'), '…and goes once it is read');
+
 /* A teacher with nothing left today still gets a class card: the next one after today. */
 $IP_tIns = mam_db_insert('users', ['name' => 'Bola Later', 'email' => 'ip_today_ins@test.local',
     'role' => 'instructor', 'password_hash' => 'x', 'status' => 'active']);
